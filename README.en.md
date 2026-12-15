@@ -12,7 +12,7 @@
   <a href="PATCHNOTES.en.md">Release notes</a>
 </p>
 
-**4Open** brings together a C++ client, five .NET 10 servers and tools for managing the game world. Our goal is to restore the gameplay of the Czech edition of 4Story and give the community a way to study, fix and develop the whole system on a local PC.
+**4Open** is an independent, community-developed version of 4Story. Our goal is to preserve the original gameplay while giving players and developers the freedom to run, customize and expand their own game worlds. The project includes a C++ client, five .NET 10 servers and tools for managing the game.
 
 > [!IMPORTANT]
 > **4Open is in development.** To run the game locally, you need your own copies of `TGLOBAL_RAGEZONE.bak` and `TGAME_RAGEZONE.bak`. The repository does not include these database backups. You can [build the servers](#development-and-testing) and work on the code without them.
