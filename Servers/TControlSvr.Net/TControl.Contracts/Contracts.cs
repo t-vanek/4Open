@@ -96,6 +96,8 @@ public sealed record Service(uint Id, byte GroupId, byte TypeId, byte InstanceId
     public string? ControlMode { get; init; }
     public long? LinkGeneration { get; init; }
     public DateTimeOffset? ConnectedAtUtc { get; init; }
+    public string? HostLabel { get; init; }
+    public bool LocalMetrics { get; init; }
 }
 public sealed record Snapshot(Cursor Cursor, AutoStartSetting AutoStart,
     NamedItem[] Groups, NamedItem[] Machines, NamedItem[] ServiceTypes,
@@ -111,6 +113,7 @@ public sealed record Telemetry(Guid ServerEpoch, long SampleSequence,
 {
     public DateTimeOffset? CapturedAtUtc { get; init; }
     public DateTimeOffset? LastMonitorCycleUtc { get; init; }
+    public PolicyObservation? Observation { get; init; }
 }
 public sealed record ServiceSample(uint ServiceId, DateTimeOffset ReceivedAt,
     uint Sessions, uint Users, uint ActiveUsers, uint PeakUsers, DateTimeOffset? PeakAt,

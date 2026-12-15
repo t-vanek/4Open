@@ -26,6 +26,47 @@ public sealed class ServiceMonitoringTests
             new(Epoch, sample, [measurement], []) { CapturedAtUtc = time, LastMonitorCycleUtc = time });
     }
 
+    [Fact]
+    public void AdviceRequiresTheExactTopologyAndServerEpoch()
+    {
+        var state = State();
+        var observation = new PolicyObservation(2, [new(66562, Recommendation.Observe, PolicyReason.None, [])], [900u]);
+        MonitoringFrame Read(Telemetry t) => MonitoringFrame.Create(state with { Latest = t }, 1, Start);
+        Assert.False(Read(state.Latest).HasObservation);
+        var telemetry = state.Latest with { Observation = observation };
+        var current = Read(telemetry);
+        Assert.True(current.HasObservation);
+        Assert.Equal(Recommendation.Observe, current.Advice[66562].Recommendation);
+        Assert.Equal(900u, Assert.Single(current.MissingPolicySources));
+        foreach (var other in new[] { telemetry with { ServerEpoch = Guid.NewGuid() },
+            telemetry with { Observation = observation with { TopologySequence = 1 } } })
+        {
+            var frame = Read(other);
+            Assert.False(frame.HasObservation);
+            Assert.Empty(frame.Advice);
+            Assert.Empty(frame.MissingPolicySources);
+        }
+    }
+
+    [Fact]
+    public void HistorySkipsDuplicatesAndBreaksLinesOnReconnectAndLostMonitoring()
+    {
+        var history = new ServiceMetricsHistory();
+        void Add(int second, long link = 7, bool live = true)
+        {
+            var state = State(connection: link, seconds: second);
+            var sample = state.Latest.Services.Single() with { ReceivedAt = Start.AddSeconds(second), LinkGeneration = link };
+            var frame = MonitoringFrame.Create(state with { Latest = state.Latest with { Services = [sample] } }, 1, Start)
+                with { Source = live ? MonitoringSource.Live : MonitoringSource.Offline, ServerNow = sample.ReceivedAt };
+            var service = state.Services.Single();
+            history.Observe(frame, service, ServiceHealthEvaluator.Evaluate(frame, service));
+        }
+
+        Add(0); Add(0); Add(3); Add(5); Add(10, 8); Add(11, 8, false); Add(15, 8); Add(20, 8);
+        Assert.Equal(5, history.Count);
+        Assert.Equal(new[] { false, true, true, false }, history.Since(Start.AddSeconds(5)).Select(x => x.Gap));
+    }
+
     [Theory]
     [InlineData(0, ServiceResponse.Healthy)]
     [InlineData(60000, ServiceResponse.Healthy)]

@@ -1,6 +1,36 @@
-# TControl 2.0.0-preview.8, 4OpenAdmin.Client 0.2.0-preview.8 a Avalonia 0.1.6
+# TControl 2.0.0-preview.9, 4OpenAdmin.Client 0.2.0-preview.9 a Avalonia 0.1.9
 
 TControl.Host je alternativní spustitelný server pro .NET 10. Jedna osobní relace přes SignalR na `/admin/v2` slouží ke čtení, povoleným změnám a příjmu událostí. Host používá stávající herní konektory, plánovač i správce procesů. V tomto režimu se neotevírá starý port 3615. Spouštějte jediného správce pro dané prostředí. Každé prostředí potřebuje vlastní databázi správy a vlastní soukromý adresář stavu procesů.
+
+## Závislosti služeb v preview.9
+
+Z preview.8 stačí nasadit nový host a desktop. Databáze, profily i oprávnění zůstávají stejné. Při přechodu ze staršího vydání nejprve projděte příslušné migrační kroky níže. Starší desktop může nová data ignorovat. Nový desktop s preview.8 nadále zobrazí monitoring, vyhodnocení podmínek bude nedostupné.
+
+**Pravidla slouží pouze k simulaci.** Ani stav „Blokováno“ nebo „Údržba“ nezastaví dnešní AutoStart, ruční spuštění ani restart. Zásahy stále vyžadují oprávnění, aktuální náhled a potvrzení. Pro skutečnou odstávku ověřte restart každého člena skupiny.
+
+### Konfigurace
+
+1. V detailu služby ověřte čísla ID. V příkladu má World ve skupině 1 ID 66305, Map 01 má ID 66561. Zkontrolujte skutečnou topologii svého prostředí.
+2. Do konfigurace hostitele v `appsettings.json` vložte sekci z [příkladu pravidel](service-policies.example.json) se svými ID. Soubor příkladu se automaticky nenačítá. Alternativně nastavte `ServicePolicies__Rules__0__ServiceId`, `ServicePolicies__Rules__0__TargetId` a `ServicePolicies__Rules__0__Kind`.
+3. Po restartu hostitele otevřete **Služby → Topologie → Závislosti**. Zkontrolujte také chybějící ID. Po odstranění sekce a restartu hostitele zůstanou jen vestavěné kontroly a vliv restartu spravovaného Worldu ve skupině.
+
+Každé pravidlo popisuje službu `ServiceId` ve vztahu k cíli `TargetId`. ID musí být nenulové. Identické vazby se sloučí. Konfigurace přijme nejvýše 1 024 pravidel a 1 024 ID v poli `Maintenance` pro simulaci údržby. Neplatný druh nebo překročení limitu odmítne host při startu. Chybějící službu a cyklus lze naopak diagnostikovat za provozu.
+
+| Kind | Význam při simulaci |
+| --- | --- |
+| `Requires` | Spravovaný cílový proces musí běžet. U vzdálené služby se ověřuje odezva. |
+| `RequiresHealthy` | Navíc vyžaduje odpověď z aktuálního spojení starou nejvýše 60 sekund. |
+| `After`, `Before` | Pořadí při spuštění. `Before` se zobrazuje jako obrácené `After`. |
+| `Wants` | Volitelná vazba může upozornit na omezený provoz. Sama nebrání návrhu spuštění. |
+| `ConflictsWith` | Vzájemný konflikt. Bez potvrzení zastavení cíle nelze potvrdit splnění podmínky. |
+| `RequiresRegistration` | V2 zatím nepřenáší potvrzení registrace Map ve Worldu. Výsledek u existujícího cíle zůstane neověřený. |
+| `StopWith` | Informativní vztah pro společnou odstávku. Nerozšiřuje plán zastavení. |
+
+`WorldRestart` je vyhrazená vazba. Host ji vytváří ze stavu restartu spravovaných Worldů ve stejné skupině. Samotné zařazení do skupiny nedokládá herní spojení. Pro běžící služby systém rozlišuje problémy procesu, odezvy a závislostí. Pro návrh spuštění vyžaduje zastavený spravovaný proces, odpojené spojení, povolený AutoStart a restart, splněné povinné podmínky a uplynulou prodlevu. Při rozpracovaném zásahu doporučí vyčkat.
+
+### Přenos a konzistence
+
+Host pořídí stav procesů a snímek v jedné operaci přes `ControlMailbox`. Podmínky následně vyhodnotí mimo frontu v pořadí od předpokladů k závislým službám. Výsledek `Telemetry.Observation` posílá stávající relací SignalR. Při stáří monitorovacího cyklu od pěti sekund výsledek označí za neověřený. Klient kontroluje epochu serveru a pořadové číslo topologie. Při ztrátě živých dat v detailu skryje doporučení.
 
 ## Přechod na preview.8
 
@@ -90,6 +120,8 @@ Následující příkazy se spouštějí v Bash z kořene repozitáře. Vyžaduj
 dotnet test Servers/TControlSvr.Net/TControlSvr.slnx -c Release
 dotnet test Tools/4OpenAdmin/4OpenAdmin.slnx -c Release
 dotnet publish Servers/TControlSvr.Net/TControl.Host -c Release -o ./out/control
+# Windows x64 se stejnou cílovou platformou pro přímé i nepřímé odkazy na TControl.Server
+dotnet publish Servers/TControlSvr.Net/TControl.Host -c Release -r win-x64 --self-contained false -p:IsRidAgnostic=false -o ./out/control-win-x64
 dotnet publish Tools/4OpenAdmin/src/4OpenAdmin.Console -c Release -o ./out/admin
 dotnet publish Tools/4OpenAdmin/src/4OpenAdmin.Avalonia -c Release -o ./out/desktop
 ```

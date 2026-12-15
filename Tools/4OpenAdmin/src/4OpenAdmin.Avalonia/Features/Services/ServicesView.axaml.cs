@@ -12,7 +12,7 @@ public sealed partial class ServicesView : UserControl
         InitializeComponent();
         SizeChanged += (_, e) =>
         {
-            var narrow = e.NewSize.Width < 936;
+            var narrow = e.NewSize.Width < 980;
             Classes.Set("narrow", narrow);
             Overview.IsVisible = !narrow || !DetailPanel.IsVisible;
             Grid.SetColumn(LastMeasurement, narrow ? 1 : 0);
@@ -20,7 +20,7 @@ public sealed partial class ServicesView : UserControl
             Facts.ColumnDefinitions[1].Width = narrow ? GridLength.Star : new GridLength(0);
             LastMeasurement.Margin = narrow ? new Thickness(18,0,0,0) : new Thickness(0,14,0,0);
             Grid.SetColumn(DetailPanel, narrow ? 0 : 1);
-            DetailPanel.Width = narrow ? double.NaN : e.NewSize.Width < 1140 ? 310 : 346;
+            DetailPanel.Width = narrow ? double.NaN : Math.Clamp(e.NewSize.Width * 0.36, 420, 470);
             DetailPanel.Margin = new Thickness(narrow ? 0 : 16, 0, 0, 0);
         };
         DetailPanel.PropertyChanged += (_, e) =>
@@ -30,9 +30,9 @@ public sealed partial class ServicesView : UserControl
         };
         Overview.SizeChanged += (_, e) =>
         {
-            Classes.Set("compact", e.NewSize.Width < 930);
-            Search.Width = Math.Clamp(e.NewSize.Width - 465, 100, 202);
-            GroupText.IsVisible = e.NewSize.Width >= 780;
+            Classes.Set("compact", e.NewSize.Width < 842);
+            Search.MaxWidth = 340;
+            GroupText.IsVisible = e.NewSize.Width >= 748;
         };
         BackToList.Click += (_, _) => ReturnToList();
     }

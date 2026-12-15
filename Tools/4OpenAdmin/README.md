@@ -1,6 +1,6 @@
-# 4OpenAdmin.Client 0.2.0-preview.8
+# 4OpenAdmin.Client 0.2.0-preview.9
 
-Avalonia 0.1.8 discovers a trusted TControl.Host preview.8 instance on startup and after logout.
+Avalonia 0.1.10 discovers a trusted TControl.Host preview.9 instance on startup and after logout.
 Use [the deployment guide](DISCOVERY.md) to install a profile for LAN or VPN use.
 Without an installed profile the only default is https://localhost:7443/.
 The operator signs in directly in Avalonia, including MFA, without a browser or local listener.
@@ -16,6 +16,29 @@ and `game-operation GUID`. Only confirmation can send a message. Keep the operat
 connection is interrupted. Sent means that the transport write completed. The game has no receipt
 for player display. The client never resends a message after a lost response. See the host README
 for game group restrictions, permissions and the required database upgrade.
+
+## Service dependencies and charts
+
+The four counters filter the whole environment. Outages can also require action, so the counts overlap.
+A stale snapshot hides live counts and disables management actions. The priority banner remains visible across
+searches and filters. Affected rows show the problem and the detail recommends a next step.
+The **Historie** tab keeps the last 30 observed changes per service in memory during the session.
+It resets on logout or a new server epoch. Use **Moje zásahy** for the operator’s recorded actions.
+Confirmed actions stay on the services page. Open the operation from the result banner to review individual steps.
+Only unread exceptional results from the operator’s own submissions or restored journal appear here.
+Live service issues remain visible independently of read status.
+
+Open **Služby → Topologie** to follow dependencies on the left and inspect affected services on the right.
+The arrows beside the service name browse the filtered set. Selecting a node opens its detail.
+Unverified Map registration by itself does not indicate an outage.
+See the [host configuration](../../Servers/TControlSvr.Net/TControl.Host/README.md) for rule types and examples.
+The report is advisory only. Existing AutoStart, restart settings and confirmed actions operate independently.
+The same SignalR session carries optional policy telemetry. Preview.8 still supports the monitoring view.
+
+The **Výkon** tab shows 5, 15 or 60 minutes of users, sessions and latency.
+Each service retains up to 720 samples in memory, at most one every five seconds.
+Missing data and replaced connections break the line. Logout and a new server epoch clear the history.
+Platform measurements require fresh local host telemetry.
 
 ## Desktop notifications
 
@@ -68,10 +91,10 @@ localized state, and a virtualized list. Select a row to inspect the last known 
 Click a column header to cycle through ascending, descending and default group/ID order.
 Ascending reply age shows the newest replies first. Monitoring puts disconnected services
 and timeouts first. Missing measurements sort last in both directions. Use the grouping
-selector in the filters to split results by group, type or monitoring status. The selected
+selector to split results by group (default), operational state, type, host or response status. The selected
 order applies within each section. Clearing filters preserves sorting and grouping.
 
-A dash indicates missing or stale data. The header offers environment-wide AutoStart.
+A dash indicates missing or stale data. The navigation sidebar offers environment-wide AutoStart.
 The selected service offers Start, Stop, Reconnect and automatic restart policy. Review the
 impact, including other managed services in the same group when stopping a World process.
 

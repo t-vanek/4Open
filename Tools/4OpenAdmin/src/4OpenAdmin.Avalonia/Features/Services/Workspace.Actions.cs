@@ -11,6 +11,7 @@ public sealed record ReviewRow(string Service, string Process, string Restart, s
 public sealed partial class Workspace
 {
     [ObservableProperty] private string autoState = "", actionNotice = "";
+    [ObservableProperty] private bool repairRestart, showRestartOption;
     [ObservableProperty] private bool moreActions, suggestReconnect, expandedActions;
     [ObservableProperty] private bool canReadGame, canReadServices, showActions, reviewing;
     [ObservableProperty] private bool canStart, canStop, canReconnect, canRestart, canAuto;
@@ -37,6 +38,8 @@ public sealed partial class Workspace
         if (_session is not { } session) return;
         bool supported = session is IServiceManagement { SupportsServicePlans: true };
         CanReadServices = supported && session.Permissions.Contains("operations.read.own");
+        if (!CanReadServices || !session.Permissions.Contains("services.read") ||
+            _hideSubmission != 0 && Environment.TickCount64 >= _hideSubmission) ClearSubmission();
         var selected = frame.Services.GetValueOrDefault(Services.Selected?.Id ?? 0);
         ShowActions = selected != null;
         string Reason(string permission) => !supported ? "Pro ovládání je potřeba TControl preview.7 nebo novější." :
@@ -59,7 +62,9 @@ public sealed partial class Workspace
         CanRestart = RestartHint == "";
         CanAuto = AutoHint == "";
         AutoState = frame.AutoStart.Enabled ? "Zapnutý" : "Vypnutý";
-        MoreActions = CanRestart || CanStop;
+        RepairRestart = CanRestart && selected?.RestartPersisted == false;
+        ShowRestartOption = CanRestart && !RepairRestart;
+        MoreActions = ShowRestartOption || CanStop;
         SuggestReconnect = CanReconnect && Services.Selected?.Health.Response == ServiceResponse.Timeout;
         ActionNotice = frame.Source != MonitoringSource.Live ? "Zásahy vyžadují aktuální snímek." :
             CanStart || CanReconnect || MoreActions ? "" :
@@ -110,6 +115,20 @@ public sealed partial class Workspace
         var frame = _session!.ReadMonitoring();
         UpdateServiceActions(frame);
         var selected = frame.Services.GetValueOrDefault(Services.Selected?.Id ?? 0);
+        // The repair button must never toggle a policy that was saved between refreshes.
+        bool repairing = action == "RepairRestart";
+        if (repairing)
+        {
+            if (!RepairRestart || selected == null)
+            {
+                Message = selected?.RestartPersisted == true
+                    ? $"{selected.Name}   ·   Nastavení restartu už je uložené."
+                    : "Oprava už není dostupná. Zkontrolujte aktuální stav služby.";
+                return;
+            }
+            action = "RestartPolicy";
+        }
+        else if (action == "RestartPolicy" && RepairRestart) return;
         bool? enabled = action switch
         {
             "AutoStart" => !frame.AutoStart.Enabled,
@@ -124,11 +143,23 @@ public sealed partial class Workspace
         if (!allowed) return;
         var revision = _selectionRevision;
         var query = new ServiceActionQuery(Guid.NewGuid(), action == "AutoStart" ? 0 : selected!.Id, action, enabled);
-        var plan = await api.PreviewServiceActionAsync(query, _stop.Token);
+        ServiceActionPlan plan;
+        try { plan = await api.PreviewServiceActionAsync(query, _stop.Token); }
+        catch (Exception ex) when (ex is not OperationCanceledException || !_stop.IsCancellationRequested)
+        {
+            if (_session != session || query.ServiceId != 0 && revision != _selectionRevision) return;
+            var targetLabel = query.ServiceId == 0 ? "AutoStart" : selected!.Name;
+            var reason = ex is ControlException error && ReasonText(error.Code) != error.Code
+                ? ReasonText(error.Code) : "Ověřte spojení s TControlem a zkuste vytvořit nový náhled.";
+            Message = $"{targetLabel}   ·   Náhled se nepodařilo vytvořit. {reason}";
+            return;
+        }
         if (_session != session || query.ServiceId != 0 && revision != _selectionRevision) return;
         _reviewGeneration = frame.Generation;
         var latest = _session.ReadMonitoring();
-        if (plan.ServiceId != query.ServiceId || plan.Action != action || plan.Enabled != enabled || !Valid(latest, plan))
+        if (plan.ServiceId != query.ServiceId || plan.Action != action || plan.Enabled != enabled ||
+            repairing && !plan.Targets.Any(t => t.ServiceId == query.ServiceId && !t.RestartPersisted && t.RestartEnabled == enabled) ||
+            !Valid(latest, plan))
         {
             Message = "Stav služby se změnil. Počkejte na aktuální snímek.";
             return;

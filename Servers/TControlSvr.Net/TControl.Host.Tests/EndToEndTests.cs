@@ -64,6 +64,9 @@ public sealed class EndToEndTests(ITestOutputHelper output)
         });
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
+            ["ServicePolicies:Rules:0:ServiceId"] = Proto.MakeSvrId(2, Proto.SVRGRP_MAPSVR, 1).ToString(),
+            ["ServicePolicies:Rules:0:TargetId"] = Proto.MakeSvrId(2, Proto.SVRGRP_WORLDSVR, 1).ToString(),
+            ["ServicePolicies:Rules:0:Kind"] = "RequiresHealthy",
             ["Identity:KeyDirectory"] = Path.Combine(dir.FullName, "keys"),
             ["Permissions:4"] = "services.read,services.autostart.write,operations.read.own",
             ["ConnectionStrings:ControlState"] = isolated,
@@ -282,6 +285,9 @@ public sealed class EndToEndTests(ITestOutputHelper output)
                             Assert.Equal(1L, monitored.LinkGeneration);
                             Assert.Equal(monitored.LinkGeneration, frame.Samples[mapId].LinkGeneration);
                             Assert.Equal(128u, frame.Samples[mapId].Users);
+                            Assert.True(frame.HasObservation);
+                            Assert.Equal(CheckState.Missing, Assert.Single(frame.Advice[mapId].Checks).State);
+                            Assert.Equal(Recommendation.Degraded, frame.Advice[mapId].Recommendation);
                             Assert.Equal(ServiceResponse.Healthy, ServiceHealthEvaluator.Evaluate(frame, monitored).Response);
                             Assert.NotNull(reader.State.Latest.CapturedAtUtc);
                             Assert.NotNull(reader.State.Latest.LastMonitorCycleUtc);

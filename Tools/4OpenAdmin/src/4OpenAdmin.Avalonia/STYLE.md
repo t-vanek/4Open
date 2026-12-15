@@ -1,6 +1,6 @@
-# 4OpenAdmin · Vizuální styl 0.1.8
+# 4OpenAdmin · Vizuální styl 0.1.10
 
-Desktopová aplikace používá Avalonia 11.3.23 a .NET 10. Spuštění sestaveného balíčku v grafickém prostředí zajišťuje příkaz `dotnet 4OpenAdmin.Avalonia.dll`. Po ověření [profilu prostředí](../../DISCOVERY.md) se zobrazí jméno prostředí a pole pro jméno a heslo. TControl.Host 2.0.0-preview.8 podle nastavení účtu vyžádá kód MFA v dalším kroku. Pokud je stejný účet aktivní v konzoli, nejprve se z ní odhlaste.
+Desktopová aplikace používá Avalonia 11.3.23 a .NET 10. Spuštění sestaveného balíčku v grafickém prostředí zajišťuje příkaz `dotnet 4OpenAdmin.Avalonia.dll`. Po ověření [profilu prostředí](../../DISCOVERY.md) se zobrazí jméno prostředí a pole pro jméno a heslo. TControl.Host 2.0.0-preview.9 podle nastavení účtu vyžádá kód MFA v dalším kroku. Pokud je stejný účet aktivní v konzoli, nejprve se z ní odhlaste.
 
 ## Rozložení
 
@@ -8,7 +8,13 @@ Na přihlášení je původní ilustrace 4Open z `.github/assets/4Open-README.pn
 
 Přihlašovací okno má velikost 720 × 720, minimálně 460 × 540. Panel široký 420 používá pole vysoká 44 a hlavní tlačítko vysoké 46. Stav, chybová zpráva a zrušení mají vyhrazený prostor pod tlačítkem. Řazení klávesou Tab začíná jménem a heslem. Ve Windows zjišťuje okno Caps Lock ze stavu klávesnice. Jinde jej odhaduje z velikosti zadaných latinských písmen a stavu Shift.
 
-Výchozí velikost hlavního okna je 1200 × 800, minimální 860 × 650 v logických jednotkách. Navigace má šířku 160, 178 nebo 198. Záhlaví má výšku 104, v nízkém okně 82. Vnější odsazení začíná na 16. Pod šířkou 936 bodů pracovního prostoru se seznam služeb a detail střídají. Delší obsah má vlastní svislý posuvník.
+Výchozí velikost hlavního okna je 1200 × 800, minimální 860 × 650 v logických jednotkách. Navigace má šířku 160, 178 nebo 198. Záhlaví má výšku 104, v nízkém okně 82. Vnější odsazení začíná na 16. Pod šířkou 980 bodů pracovního prostoru se seznam služeb a detail střídají. Delší obsah má vlastní svislý posuvník.
+
+## Přehled služeb
+
+Čtyři tlačítka se souhrnnými počty slouží jako filtry. Pod nimi je místo pro nejdůležitější problém a další krok. Každý řádek má značku typu, název, hostitele nebo krátké vysvětlení problému a jeden slovně vyjádřený provozní stav. Pod šířkou seznamu 842 bodů se skryje sloupec skupiny a čas odpovědi. Hráči a odezva zůstávají vidět.
+
+Detail má při zobrazení vedle seznamu šířku 420 až 470 bodů. Karty Přehled, Výkon, Závislosti a Historie oddělují zásahy od diagnostiky. V topologii ukazuje šipka směr vlivu. Zlatooranžová zvýrazňuje vazbu k ověření, stav vysvětluje text na kartě.
 
 ## Ilustrace a ikony
 

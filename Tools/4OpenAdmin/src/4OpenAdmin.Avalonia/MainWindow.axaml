@@ -183,9 +183,11 @@
         </Grid>
         <ProgressBar VerticalAlignment="Top" IsVisible="{Binding Busy}" IsIndeterminate="True" Height="3"
                      Foreground="{StaticResource Gold}" IsHitTestVisible="False"/>
-        <Border Grid.Row="1" Margin="24,0,24,16" IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+        <Grid Grid.Row="1" IsVisible="{Binding !#ServicesPage.IsSelected}">
+        <Border Margin="24,0,24,16" IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
           <TextBlock Foreground="{StaticResource Amber}" Text="{Binding Message}" TextWrapping="Wrap"/>
         </Border>
+        </Grid>
       </Grid>
     </Grid>
     <Grid IsVisible="{Binding SignedIn}" IsEnabled="{Binding !Reviewing}">

@@ -109,7 +109,8 @@ public partial class WorkspaceTests
             var group = q.ServiceId == 101 && q.Action == "Stop";
             var targets = frame.Services.Values.Where(s => q.ServiceId == 0 || q.ServiceId == s.Id || group && s.GroupId == 1)
                 .OrderBy(s => s.Id).Select(s => new ServiceActionTarget(s.Id, s.Name, s.GroupId, s.StatusCode,
-                    true, true, true, s.LinkState == "Connected", 3, Guid.NewGuid(), Guid.NewGuid(),
+                    true, s.RestartEnabled == true, s.RestartPersisted == true, s.LinkState == "Connected", 3,
+                    Guid.NewGuid(), Guid.NewGuid(),
                     s.Id == 102 ? null : 125, frame.ServerNow)).ToArray();
             Reviewed = new(Guid.NewGuid(), frame.Cursor.ServerEpoch, frame.ServerNow.AddSeconds(30), q.ServiceId,
                 q.Action, q.Enabled, frame.AutoStart, group, targets, 45);

@@ -14,7 +14,7 @@
 
 The Windows client now runs exclusively on **64-bit systems**. The optional modern graphics mode adds dynamic shadows, water reflections and wind animation for vegetation. Regular teleports no longer replay the opening cutscene. On two tested routes, loading the destination map alone took 93–110 ms, down from 625–1,125 ms.
 
-[GRAFIKA 4.12](#grafika-412) · [GRAFIKA 4.8.2](#grafika-482) · [For players](#notes-players) · [Added](#notes-added) · [Fixed](#notes-fixed) · [Performance](#notes-performance) · [Removed](#notes-removed) · [Servers and tools](#notes-servers) · [4OpenAdmin 0.1.8](#4openadmin-018) · [Limitations](#notes-limits) · [History](#notes-history)
+[GRAFIKA 4.12](#grafika-412) · [GRAFIKA 4.8.2](#grafika-482) · [For players](#notes-players) · [Added](#notes-added) · [Fixed](#notes-fixed) · [Performance](#notes-performance) · [Removed](#notes-removed) · [Servers and tools](#notes-servers) · [4OpenAdmin 0.1.10](#4openadmin-0110) · [Limitations](#notes-limits) · [History](#notes-history)
 
 <a name="grafika-412"></a>
 
@@ -239,6 +239,24 @@ The **original 524 ms stall** occurred in version 4.7.1. It did not recur on ret
 - **Client settings.** Updated branding text, local connection settings, renderer selection, and chat and inventory layouts. The changes cover ultrawide displays at 3,440 × 1,440.
 - **Data checks.** Added tools for comparing client files, exporting audio, translating text, tracking the sources of restored data and checking differences against the reference client. Added tracking for the imported object package on Windows.
 - **Profiling.** Graphics comparison tools record frame times, texture uploads, UI preparation, character rendering and now also time spent waiting for map objects to load.
+
+<a name="4openadmin-0110"></a>
+
+### 4OpenAdmin 0.1.10 · Service overview
+
+- Select a counter to see all services, healthy services, outages or issues requiring attention. Live counts disappear when TControl monitoring goes offline.
+- Each row shows one operational state and a short explanation of any issue. The priority banner offers the next step even for services outside the filter. Repairing a setting that has already been saved cannot toggle automatic restart.
+- The topology shows dependencies and affected services. Arrows browse services and page through longer lists of connections. Opening a node sends no service command.
+- The detail separates overview, performance, dependencies and history. History retains up to 30 observed changes in the current session. Operations still provides the action log.
+
+<a name="4openadmin-019"></a>
+
+### 4OpenAdmin 0.1.9 and TControl preview.9 · Service dependencies
+
+- The service overview shows each issue and its next step. The highest-priority issue stays visible above filtered results. Confirming an action keeps its progress and outcome on the same page.
+- The topology view explains why a service would wait and lists affected services. Conditions run in simulation only. AutoStart and confirmed actions keep their existing behavior.
+- TControl checks startup order, cycles, conflicts, dependency health and World restart settings. Map registration with World remains unverified. Upgrading from preview.8 requires no database changes.
+- The performance tab charts players, sessions and latency over 5, 15 or 60 minutes within the current session. Gaps mark missing measurements. Services can also be grouped by host.
 
 <a name="4openadmin-018"></a>
 

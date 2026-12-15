@@ -20,6 +20,18 @@ public sealed partial class Workspace
         if (value) Notifications.IsOpen = false;
     }
 
+    private bool ShowServiceResult(Guid id)
+    {
+        if (Reviewing || _session is not { } session || session.Completion.IsCompleted || !CanReadServices ||
+            !session.Permissions.Contains("services.read") || !session.Permissions.Contains("operations.read.own") ||
+            History.FirstOrDefault(x => x.ServiceAction && x.Id == id) is not { } row) return false;
+        SelectTab("services");
+        Operations.Select(id);
+        Operations.ShowTargets(row);
+        Operations.Lookup = id.ToString();
+        return true;
+    }
+
     private bool NavigateNotification(NotificationEntry item)
     {
         if (Reviewing || _session is not { } session || session.Completion.IsCompleted) return false;
@@ -37,12 +49,7 @@ public sealed partial class Workspace
                 Page = 0;
                 return true;
             case NotificationKind.Operation:
-                if (!CanReadServices || !rights.Contains("services.read") || !rights.Contains("operations.read.own") ||
-                    History.FirstOrDefault(x => x.ServiceAction && x.Id == item.OperationId) is not { } row) return false;
-                SelectTab("services");
-                Operations.Select(item.OperationId);
-                Operations.ShowTargets(row);
-                Operations.Lookup = item.OperationId.ToString();
+                if (!ShowServiceResult(item.OperationId)) return false;
                 break;
             case NotificationKind.Announcement:
                 if (!CanReadGame || !rights.Contains("game.operations.read.own") ||

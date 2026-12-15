@@ -4,7 +4,7 @@
     <RootNamespace>FourOpen.Admin.Client</RootNamespace>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <Version>0.2.0-preview.8</Version>
+    <Version>0.2.0-preview.9</Version>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="4OpenAdmin.Client.Tests" />

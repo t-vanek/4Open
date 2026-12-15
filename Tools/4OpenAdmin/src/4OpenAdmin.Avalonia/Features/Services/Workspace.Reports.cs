@@ -13,6 +13,7 @@ public sealed partial class Workspace
     private void ResetManagement()
     {
         CancelService();
+        ClearSubmission();
         CanAudit = CanReadGame = CanReadServices = CanRead = false;
         SelectTab("");
         Operations.Bind(null, false);
@@ -26,6 +27,7 @@ public sealed partial class Workspace
 
     private void AddResult(HistoryRow row)
     {
+        UpdateSubmission(row);
         var index = History.ToList().FindIndex(h => h.ServiceAction && h.Id == row.Id);
         if (index < 0) { History.Insert(0, row); return; }
         var old = History[index];
@@ -60,9 +62,11 @@ public sealed partial class Workspace
             Message = "Nelze uložit identifikátor operace pro případ výpadku. Příkaz nebyl odeslán.";
             return;
         }
-        // Open the pending detail immediately. A list query here would race the submission.
+        // Stay in Services. Prepare the local detail without racing the submission with a history query.
+        ClearSubmission();
+        _submission = id;
+        _submissionTarget = plan.Targets.FirstOrDefault(t => t.ServiceId == plan.ServiceId)?.Name ?? "AutoStart";
         SelectTab("services");
-        Page = 3;
         Operations.Lookup = id.ToString();
         Operations.Select(id);
         AddResult(id, "Odesílám", ActionName(plan), true);
@@ -77,7 +81,7 @@ public sealed partial class Workspace
         {
             if (_session != session) return;
             AddResult(id, "Rejected", ReasonText(ex.Code), false);
-            NotifyResult(NotificationKind.Operation, id, "Rejected", ActionName(plan) + "  ·  " + ReasonText(ex.Code));
+            NotifyResult(NotificationKind.Operation, id, "Rejected", (plan.Targets.FirstOrDefault(x => x.ServiceId == plan.ServiceId)?.Name ?? "AutoStart") + "  ·  " + ReasonText(ex.Code));
             Finish(id);
         }
         catch
@@ -179,21 +183,42 @@ public sealed partial class Workspace
         }
         string summary = string.Join("\n", lines);
         lines.AddRange(effects.Select(e => $"{e.Service}   ·   {e.Outcome}"));
+        var affected = report.Steps.Where(x => x.Persisted == false).Select(x => x.ServiceId).Distinct().ToArray();
         var row = new HistoryRow(id, result.State, string.Join("\n", lines), pending, true)
-            { Summary = summary, Effects = effects.ToArray(), TargetId = plan.ServiceId, Targets = plan.Targets };
+            { Summary = summary, Effects = effects.ToArray(), TargetId = plan.ServiceId, Targets = plan.Targets,
+                FailedRestartId = affected.Length == 1 ? affected[0] : null };
         AddResult(row);
         Operations.ShowTargets(row);
         if (!pending)
         {
+            bool restartFailed = result.ReasonCode == "RestartNotPersisted" || report.Steps.Any(x => x.Persisted == false);
+            var subject = targetName ?? "AutoStart";
+            var context = unverified || result.State == "Unknown"
+                ? $"{subject}   ·   Před dalším pokynem ověřte aktuální stav. Příkaz se nebude opakovat."
+                : result.ReasonCode is { } code && ReasonText(code) != code
+                    ? $"{subject}   ·   {ReasonText(code)}"
+                    : $"{subject}   ·   V detailu zásahu zkontrolujte jednotlivé kroky.";
+            if (restartFailed)
+            {
+                var stopped = report.Steps.Any(x => x is { Effect: "Stop", Success: true } && x.ServiceId == plan.ServiceId);
+                var outcome = stopped ? $"Proces {subject} byl zastaven." : $"Zásah u služby {subject} vyžaduje kontrolu.";
+                var member = affected.Length == 1 ? plan.Targets.FirstOrDefault(x => x.ServiceId == affected[0])?.Name : null;
+                context = member != null
+                    ? $"{outcome} U služby {member} zkontrolujte a znovu uložte nastavení restartu."
+                    : $"{outcome} V detailu zásahu zkontrolujte, kde je třeba znovu uložit restart.";
+            }
             NotifyResult(NotificationKind.Operation, id, unverified && result.State == "Applied" ? "Unverified" : result.State,
-                result.ReasonCode == "RestartNotPersisted" && report.Steps.Any(x => x is { Effect: "Stop", Success: true } && x.ServiceId == plan.ServiceId)
-                    ? $"{targetName}  ·  Proces byl zastaven." : lines[0], result.ReasonCode == "RestartNotPersisted" || report.Steps.Any(x => x.Persisted == false));
+                context, restartFailed);
             Finish(id);
         }
     }
 
     internal static string ReasonText(string reason) => reason switch
     {
+        "NotStopped" => "Proces už běží nebo je služba stále připojená. Ověřte její stav.",
+        "NotManaged" => "Proces spravuje jiný systém. Ověřte ho přímo na serveru.",
+        "Unchanged" => "Toto nastavení už platí. Není potřeba další zásah.",
+        "DependencyUnavailable" => "TControl nemohl požadavek dokončit. Ověřte dostupnost serveru.",
         "TargetChanged" => "Cíl nebo stav služby se změnil. Vytvořte nový náhled.",
         "VersionConflict" => "Nastavení změnil jiný operátor. Vytvořte nový náhled.",
         "PlanExpired" => "Platnost pokynu skončila.", "PlanConsumed" => "Náhled byl již použit.",

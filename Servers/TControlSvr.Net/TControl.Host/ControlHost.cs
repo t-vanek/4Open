@@ -106,6 +106,9 @@ public static class ControlHost
         services.AddOpenTelemetry().ConfigureResource(r => r.AddService("TControl.Host"))
             .WithTracing(o => { o.AddSource(ControlTelemetry.Name); if (export) o.AddOtlpExporter(); })
             .WithMetrics(o => { o.AddMeter(ControlTelemetry.Name); if (export) o.AddOtlpExporter(); });
+        services.Configure<PolicyOptions>(config.GetSection("ServicePolicies"),
+            binder => binder.ErrorOnUnknownConfiguration = true);
+        services.AddSingleton<ServicePolicyEvaluator>();
         services.AddSingleton<Projection>();
         services.AddHostedService(sp => sp.GetRequiredService<Projection>());
         services.AddSingleton<ISettingsSink>(sp => sp.GetRequiredService<Projection>());

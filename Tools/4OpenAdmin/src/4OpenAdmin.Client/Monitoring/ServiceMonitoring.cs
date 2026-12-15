@@ -23,14 +23,32 @@ public sealed record MonitoringFrame(MonitoringSource Source, long Generation, C
     ImmutableDictionary<byte, string> Machines, ImmutableDictionary<byte, string> Types,
     ImmutableDictionary<uint, Service> Services, ImmutableDictionary<uint, Sample> Samples)
 {
-    internal static MonitoringFrame Create(Snapshot state, long generation, DateTimeOffset received) =>
-        new(MonitoringSource.Synchronizing, generation, state.Cursor, state.Latest.SampleSequence,
+    public ImmutableDictionary<byte, FourOpen.Control.Contracts.V2.MachineSample> MachineSamples { get; init; }
+        = ImmutableDictionary<byte, FourOpen.Control.Contracts.V2.MachineSample>.Empty;
+    public ImmutableDictionary<uint, ServiceAdvice> Advice { get; init; } = ImmutableDictionary<uint, ServiceAdvice>.Empty;
+    public ImmutableArray<uint> MissingPolicySources { get; init; } = [];
+    public bool HasObservation { get; init; }
+
+    internal static MonitoringFrame Create(Snapshot state, long generation, DateTimeOffset received)
+    {
+        // Topology and telemetry travel independently. Never attach a decision to a different snapshot.
+        var observation = state.Latest.Observation;
+        if (state.Cursor.ServerEpoch != state.Latest.ServerEpoch ||
+            observation?.TopologySequence != state.Cursor.Sequence) observation = null;
+        return new(MonitoringSource.Synchronizing, generation, state.Cursor, state.Latest.SampleSequence,
             received, state.Latest.CapturedAtUtc ?? received, state.Latest.LastMonitorCycleUtc, state.AutoStart,
             state.Groups.ToImmutableDictionary(x => x.Id, x => x.Name),
             state.Machines.ToImmutableDictionary(x => x.Id, x => x.Name),
             state.ServiceTypes.ToImmutableDictionary(x => x.Id, x => x.Name),
             state.Services.ToImmutableDictionary(x => x.Id),
-            state.Latest.Services.ToImmutableDictionary(x => x.ServiceId));
+            state.Latest.Services.ToImmutableDictionary(x => x.ServiceId))
+        {
+            MachineSamples = state.Latest.Machines.ToImmutableDictionary(x => x.MachineId),
+            HasObservation = observation != null,
+            Advice = observation?.Services.ToImmutableDictionary(x => x.ServiceId) ?? ImmutableDictionary<uint, ServiceAdvice>.Empty,
+            MissingPolicySources = observation?.MissingSources.ToImmutableArray() ?? []
+        };
+    }
 }
 
 public readonly record struct ServiceHealth(ServiceStatus Process, ServiceResponse Response, bool IsProblem);

@@ -7,7 +7,8 @@ using TControl.Server.Control;
 namespace TControl.Host;
 
 public sealed class Projection(ControlMailbox mailbox, IOptions<ControlServerOptions> options, Sessions sessions,
-    IDbContextFactory<ControlDb> factory, IHubContext<ControlHub, IAdminEventsV2> hub, ILogger<Projection> log)
+    IDbContextFactory<ControlDb> factory, IHubContext<ControlHub, IAdminEventsV2> hub, ILogger<Projection> log,
+    ServicePolicyEvaluator policies)
     : BackgroundService, ISettingsSink
 {
     private readonly Guid _epoch = Guid.NewGuid();
@@ -57,7 +58,12 @@ public sealed class Projection(ControlMailbox mailbox, IOptions<ControlServerOpt
         await using var db = await factory.CreateDbContextAsync(token);
         // Also reconcile an ambiguous commit (e.g. the caller disconnected while SQL committed).
         Committed((await db.Settings.AsNoTracking().SingleAsync(s => s.Id == 1, token)).Value());
-        var snapshot = await mailbox.ExecuteAsync(service => Capture(service, _setting!), token);
+        var (snapshot, processes) = await mailbox.ExecuteAsync(service =>
+        {
+            long tick = Environment.TickCount64;
+            return (Capture(service, _setting!), service.State.Services.Values.Where(x => x.Process != null)
+                .ToDictionary(x => x.Id, x => new ProcessObservation(service.ProcessBusy(x), tick < x.RestartAfterTick)));
+        }, token);
         var previous = _current;
         var changes = new List<ServiceChange>();
         var old = previous?.Services.ToDictionary(s => s.Id);
@@ -75,7 +81,9 @@ public sealed class Projection(ControlMailbox mailbox, IOptions<ControlServerOpt
         AutoStartChange? auto = null;
         if (previous != null && previous.AutoStart != snapshot.AutoStart)
             auto = new(new(_epoch, ++_sequence), snapshot.AutoStart);
-        _current = snapshot with { Cursor = new(_epoch, _sequence) };
+        snapshot = snapshot with { Cursor = new(_epoch, _sequence) };
+        snapshot = snapshot with { Latest = snapshot.Latest with { Observation = policies.Evaluate(snapshot, processes) } };
+        _current = snapshot;
         var enabled = await db.Operators.Where(a => a.Enabled).Select(a => new Operator(a.Id, a.Role, a.Stamp)).ToListAsync(token);
         var clients = hub.Clients.Clients(sessions.Recipients(enabled.ToHashSet(), out var ended));
         foreach (var (connection, session) in ended)
@@ -108,7 +116,9 @@ public sealed class Projection(ControlMailbox mailbox, IOptions<ControlServerOpt
             RestartPersisted = s.Process == null ? null : s.RestartPersisted,
             ControlMode = s.Process == null ? "MonitorOnly" : "Managed",
             LinkGeneration = s.LinkGeneration,
-            ConnectedAtUtc = s.ConnectedAtUtc
+            ConnectedAtUtc = s.ConnectedAtUtc,
+            HostLabel = s.Machine.Name,
+            LocalMetrics = s.Process != null && s.Machine.MachineId == options.Value.LocalMachineId
         }).ToArray();
         var samples = state.Services.Values.Where(s => s.ReceivedAt.HasValue).Select(s => new ServiceSample(
             s.Id, s.ReceivedAt!.Value, s.Sessions, s.Users, s.ActiveUser, s.MaxUser, Time(s.PickTime),

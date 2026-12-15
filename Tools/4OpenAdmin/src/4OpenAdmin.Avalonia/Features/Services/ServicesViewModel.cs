@@ -44,34 +44,43 @@ public sealed partial class ServicesViewModel : ObservableObject
     [ObservableProperty] private bool empty, hasFilters;
     [ObservableProperty] private string query = "";
     [ObservableProperty] private bool onlyProblems, onlyUnverified;
-    public bool ShowingAll => !OnlyProblems && !OnlyUnverified;
+    public bool ShowingAll => !OnlyProblems && !OnlyUnverified && !OnlyRunning && !OnlyOutages;
     [ObservableProperty] private string[] groups = [AllGroups], types = [AllTypes];
     private const string AllGroups = "Všechny skupiny", AllTypes = "Všechny typy", AllStates = "Všechny stavy";
     [ObservableProperty] private string? group = AllGroups, type = AllTypes, state = AllStates;
-    public string[] States { get; } = [AllStates, "V pořádku", "Bez odezvy", "Čekání", "Bez dat",
-        "Připojeno", "Odpojeno", "Neověřeno", "Běží", "Zastaveno", "Spouští se", "Zastavuje se",
-        "Pozastaveno", "Pozastavuje se", "Obnovuje se"];
+    public string[] States { get; } = [AllStates, "V provozu", "Výpadek", "Vyžaduje zásah", "Omezený provoz",
+        "Spouštění", "Zastavování", "Obnovování", "Zastaveno", "Pozastaveno", "Neověřeno", "Bez odezvy", "Odpojeno"];
 
-    partial void OnQueryChanged(string value) => Filter();
-    partial void OnGroupChanged(string? value) => Filter();
-    partial void OnTypeChanged(string? value) => Filter();
-    partial void OnStateChanged(string? value) => Filter();
+    private void ChangeFilter()
+    {
+        if (Topology && Inspecting) CloseDetail();
+        Filter();
+    }
+
+    partial void OnQueryChanged(string value) => ChangeFilter();
+    partial void OnGroupChanged(string? value) => ChangeFilter();
+    partial void OnTypeChanged(string? value) => ChangeFilter();
+    partial void OnStateChanged(string? value) => ChangeFilter();
     partial void OnOnlyProblemsChanged(bool value)
     {
-        if (value) OnlyUnverified = false;
+        if (value) OnlyRunning = OnlyOutages = OnlyUnverified = false;
         OnPropertyChanged(nameof(ShowingAll));
         Filter();
     }
 
     partial void OnOnlyUnverifiedChanged(bool value)
     {
-        if (value) OnlyProblems = false;
+        if (value) OnlyRunning = OnlyOutages = OnlyProblems = false;
         OnPropertyChanged(nameof(ShowingAll));
         Filter();
     }
     partial void OnSelectedChanged(ServiceRowViewModel? value) => UpdateDetail();
 
-    [RelayCommand] private void ShowAll() => OnlyProblems = OnlyUnverified = false;
+    [RelayCommand] private void ShowAll()
+    {
+        OnlyRunning = OnlyOutages = OnlyProblems = OnlyUnverified = false;
+        if (State is "Odpojeno" or "Bez odezvy") State = AllStates;
+    }
     [RelayCommand] private void ShowUnverified() => OnlyUnverified = true;
     [RelayCommand]
     private void CloseDetail()
@@ -96,8 +105,17 @@ public sealed partial class ServicesViewModel : ObservableObject
         Inspecting = false;
         _returnSelection = null;
         _frame = null;
+        Topology = false;
+        DetailTab = "overview";
+        PeriodIndex = 0;
+        PolicySummary = OfflineLabel = TimeoutLabel = "";
+        UpdateDiagnostics();
         _byId.Clear();
         _all = [];
+        MatchRestart(null);
+        RefreshPriority();
+        Live = false;
+        Summarize();
         Selected = null;
         Rows.Clear();
         Order = new();
@@ -106,10 +124,9 @@ public sealed partial class ServicesViewModel : ObservableObject
         Groups = [AllGroups];
         Types = [AllTypes];
         Summary = Message = Attention = SourceLabel = "";
-        Live = false;
     }
 
-    internal void Update(MonitoringFrame frame)
+    internal void Update(MonitoringFrame frame, IReadOnlyList<string>? permissions = null)
     {
         uint? reselect = null;
         if (Inspecting && (_frame?.Cursor.ServerEpoch != frame.Cursor.ServerEpoch ||
@@ -132,13 +149,13 @@ public sealed partial class ServicesViewModel : ObservableObject
         Message = frame.Source switch
         {
             MonitoringSource.Live => $"TControl   ·   Snímek {age}",
-            MonitoringSource.Offline => $"Spojení s TControlem přerušeno   ·   Snímek {age}",
+            MonitoringSource.Offline => $"Spojení s TControlem přerušeno. Zkontrolujte síť nebo VPN. Poslední snímek {age}",
             MonitoringSource.Delayed when frame.LastCycle is { } cycle &&
                 frame.ServerNow - cycle >= TimeSpan.FromSeconds(5) => "TControl   ·   Monitorovací cyklus je opožděný",
             MonitoringSource.Delayed => $"TControl   ·   Opožděná data   ·   Snímek {age}",
             _ => "TControl   ·   Ověřuji aktuálnost dat…"
         };
-        Summary = $"Skupiny  {frame.Groups.Count}    ·    {(Live ? "Snímek" : "Poslední snímek")}  {ServiceRowViewModel.Time(frame.CapturedAt, frame.ServerNow)}";
+        Summary = Live ? "Provoz a správa herních serverů" : "Čekáme na obnovení monitoringu";
 
         foreach (var removed in _byId.Keys.Where(id => !frame.Services.ContainsKey(id)).ToArray())
             _byId.Remove(removed);
@@ -146,7 +163,8 @@ public sealed partial class ServicesViewModel : ObservableObject
         {
             if (!_byId.TryGetValue(service.Id, out var row))
                 _byId.Add(service.Id, row = new(service.Id));
-            row.Update(frame, service);
+            row.Topology = Topology;
+            row.Update(frame, service, permissions);
         }
         _all = _byId.Values.OrderBy(r => frame.Services[r.Id].GroupId).ThenBy(r => r.Id).ToArray();
         var groups = _all.Select(r => r.Group).Distinct().Prepend(AllGroups).ToArray();
@@ -163,7 +181,15 @@ public sealed partial class ServicesViewModel : ObservableObject
             Types = types;
             Type = types.Contains(previous) ? previous : AllTypes;
         }
-        int problems = _all.Count(r => r.Problem);
+        RefreshPriority();
+        Summarize();
+        OfflineLabel = $"Odpojeno  {_all.Count(r => r.Disconnected)}";
+        TimeoutLabel = $"Bez odezvy  {_all.Count(r => r.Health.Response == ServiceResponse.Timeout)}";
+        PolicySummary = !Live ? "Čekáme na aktuální snímek." :
+            !frame.HasObservation ? "Vyhodnocení chybí. Ověřte verzi TControlu (preview.9)." :
+            frame.MissingPolicySources.Length > 0 ? $"V pravidlech chybí služby  #{string.Join(", #", frame.MissingPolicySources)}" :
+            $"Návrhy nemění běh služeb";
+        int problems = _all.Count(r => r.HasIssue);
         Attention = !Live ? "Stav nelze ověřit" : problems != 0 ? $"Ke kontrole   {problems}" :
             _all.Any(r => !r.Good) ? "Neúplné ověření" : _all.Length == 0 ? "" : "Vše v pořádku";
         Filter();
@@ -171,8 +197,12 @@ public sealed partial class ServicesViewModel : ObservableObject
         UpdateDetail();
     }
 
-    private void UpdateDetail() => Detail = Selected != null && _frame != null
-        ? ServiceDetailViewModel.From(Selected, _frame) : null;
+    private void UpdateDetail()
+    {
+        Detail = Selected != null && _frame != null ? ServiceDetailViewModel.From(Selected, _frame) : null;
+        UpdateDiagnostics();
+        RefreshGraph();
+    }
 
     private void Filter()
     {
@@ -180,18 +210,21 @@ public sealed partial class ServicesViewModel : ObservableObject
         bool Contains(string text) => text.Contains(query, StringComparison.OrdinalIgnoreCase);
         bool Matches(ServiceRowViewModel r) =>
             (Group is null or AllGroups || r.Group == Group) && (Type is null or AllTypes || r.Type == Type) &&
-            (State is null or AllStates || r.Status == State || r.Process == State || r.Link == State) &&
+            (State is null or AllStates || (State is "Odpojeno" or "Bez odezvy" ? r.Status == State : r.LastLiveLabel == State)) &&
             (query.Length == 0 || Contains(r.Name) || Contains(r.Group) || Contains(r.Type) || Contains(r.Machine) ||
-                Contains(r.Id.ToString()) || Contains(r.Process) || Contains(r.Link) || Contains(r.Status));
-        HasFilters = OnlyProblems || OnlyUnverified || query.Length != 0 || Group is not (null or AllGroups) ||
+                Contains(r.StateLabel) || Contains(r.Id.ToString()) || Contains(r.Issue?.Summary ?? "") || Contains(r.Process) || Contains(r.Link) || Contains(r.Status));
+        HasFilters = OnlyRunning || OnlyOutages || OnlyProblems || OnlyUnverified || query.Length != 0 || Group is not (null or AllGroups) ||
             Type is not (null or AllTypes) || State is not (null or AllStates);
         var matches = _all.Where(Matches).ToArray();
         AllLabel = $"Všechny  {matches.Length}";
-        ProblemLabel = $"Ke kontrole  {matches.Count(r => r.Problem)}";
+        bool AttentionNeeded(ServiceRowViewModel r) => r.LastLiveIssue;
+        ProblemLabel = $"Ke kontrole  {matches.Count(AttentionNeeded)}";
         UnverifiedLabel = $"Neověřené  {matches.Count(r => r.Unverified)}";
-        var visible = Arrange(OnlyProblems ? matches.Where(r => r.Problem).ToArray() :
+        var visible = Arrange(OnlyRunning ? matches.Where(r => r.LastLiveCondition == ServiceCondition.Running).ToArray() :
+            OnlyOutages ? matches.Where(r => r.LastLiveCondition == ServiceCondition.Outage).ToArray() :
+            OnlyProblems ? matches.Where(AttentionNeeded).ToArray() :
             OnlyUnverified ? matches.Where(r => r.Unverified).ToArray() : matches);
-        CountLabel = $"Zobrazeno {visible.Length} z {_all.Length} služeb" +
+        CountLabel = (Live ? "Zobrazeno" : "Poslední výběr") + $" {visible.Length} z {_all.Length} služeb" +
             (Grouping is null or NoGrouping ? "" : $"    ·    {Grouping}");
         // Keep the list, realized containers, scroll offset and selection across telemetry ticks.
         var selection = Selected;
@@ -213,5 +246,6 @@ public sealed partial class ServicesViewModel : ObservableObject
         }
         if (!Inspecting) Selected = selection != null && wanted.Contains(selection) ? selection : null;
         Empty = Rows.Count == 0;
+        RefreshGraph();
     }
 }

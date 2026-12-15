@@ -11,6 +11,7 @@ public sealed record HistoryEffect(string Service, string Outcome, bool Attentio
 public sealed record HistoryRow(Guid Id, string Status, string Detail, bool Pending, bool ServiceAction = false)
 {
     internal uint TargetId { get; init; }
+    internal uint? FailedRestartId { get; init; }
     internal ServiceActionTarget[]? Targets { get; init; }
     public HistoryEffect[] Effects { get; init; } = [];
     public string Summary { get; init; } = Detail;
@@ -97,6 +98,7 @@ public sealed partial class Workspace : ObservableObject
     internal async Task Attach(IDesktopAdminSession session)
     {
         _session = session;
+        Services.GroupByEnvironment();
         Services.PropertyChanged += SelectionChanged;
         SignedIn = true;
         Message = "";
@@ -117,7 +119,7 @@ public sealed partial class Workspace : ObservableObject
             return;
         }
         var frame = session.ReadMonitoring();
-        Services.Update(frame);
+        Services.Update(frame, session.Permissions);
         var choices = frame.Groups.Where(g => g.Key > 0).OrderBy(g => g.Key)
             .Select(g => new TargetGroup(g.Key, g.Value)).ToArray();
         if (!TargetGroups.SequenceEqual(choices))

@@ -14,7 +14,7 @@
 
 Klient pro Windows přešel výhradně na **64 bitů**. Volitelný grafický režim přináší dynamické stíny, odrazy na vodě a pohyb vegetace. Běžné teleporty už neopakují úvodní scénu. Na dvou testovaných trasách se samotné načtení cílové mapy zkrátilo z 625–1 125 ms na 93–110 ms.
 
-[GRAFIKA 4.12](#grafika-412) · [GRAFIKA 4.8.2](#grafika-482) · [Pro hráče](#pro-hrace) · [Přidáno](#novinky) · [Opraveno](#opravy) · [Výkon](#mereni) · [Odebráno](#odebrane-funkce) · [Server a nástroje](#provoz) · [4OpenAdmin 0.1.8](#4openadmin-018) · [Omezení](#limity) · [Historie](#zmeny)
+[GRAFIKA 4.12](#grafika-412) · [GRAFIKA 4.8.2](#grafika-482) · [Pro hráče](#pro-hrace) · [Přidáno](#novinky) · [Opraveno](#opravy) · [Výkon](#mereni) · [Odebráno](#odebrane-funkce) · [Server a nástroje](#provoz) · [4OpenAdmin 0.1.10](#4openadmin-0110) · [Omezení](#limity) · [Historie](#zmeny)
 
 <a name="grafika-412"></a>
 
@@ -239,6 +239,24 @@ Na třetí trase trvalo načtení mapy **78 ms**. Celý první interval po telep
 - **Nastavení klienta.** Aktualizovány texty značky, místní připojení, volba vykreslování a rozložení chatu a inventáře. Úpravy zahrnují i širokoúhlé rozlišení 3 440 × 1 440.
 - **Kontrola dat.** Přibyly nástroje pro porovnávání klientských souborů, export zvuků, překlady, evidenci původu obnovených dat a kontrolu rozdílů proti referenčnímu klientovi. Doplněno sledování importovaného balíku objektů ve Windows.
 - **Měření.** Nástroje pro porovnání grafických režimů zaznamenávají časy snímků, nahrávání textur, přípravu rozhraní, vykreslování postav a nově také čekání na načítání objektů mapy.
+
+<a name="4openadmin-0110"></a>
+
+### 4OpenAdmin 0.1.10 · Přehled služeb
+
+- Kliknutím na počty nad seznamem zobrazíte všechny služby, služby v provozu, výpadky nebo problémy k řešení. Při ztrátě spojení s TControlem se aktuální počty skryjí.
+- V řádku vidíte jeden provozní stav a stručný důvod potíží. Upozornění nad seznamem nabídne další krok i u služby mimo filtr. Oprava již uloženého nastavení nemůže přepnout automatický restart.
+- Topologie ukazuje vazby vybrané služby i dopad na ostatní služby. Šipkami lze procházet služby a delší seznamy vazeb. Otevření karty nic nespouští.
+- Detail odděluje přehled, výkon, závislosti a historii. Ta zachová až 30 pozorovaných změn v aktuální relaci. Evidenci zásahů dál najdete v Operacích.
+
+<a name="4openadmin-019"></a>
+
+### 4OpenAdmin 0.1.9 a TControl preview.9 · Závislosti služeb
+
+- Přehled služeb ukazuje problém a další krok přímo u služby. Nejdůležitější problém zůstane nahoře i při filtrování. Po potvrzení uvidíte průběh a výsledek zásahu bez přepnutí do historie.
+- V přehledu **Topologie** lze projít vazby a zjistit, proč by služba čekala nebo které další služby by ovlivnila odstávka. Podmínky běží v simulaci. AutoStart i potvrzované zásahy fungují dosavadním způsobem.
+- TControl kontroluje pořadí startu, cykly, konflikty, zdraví závislostí a nastavení restartu Worldu. Registraci Map ve Worldu zatím nelze potvrdit. Ze stávajícího preview.8 není potřeba měnit databázi.
+- Karta **Výkon** ukazuje hráče, relace a odezvu za posledních 5, 15 nebo 60 minut v rámci přihlášení. Výpadky jsou vidět jako mezery. Služby lze seskupit i podle hostitele.
 
 <a name="4openadmin-018"></a>
 

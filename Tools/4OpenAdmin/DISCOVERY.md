@@ -1,4 +1,4 @@
-# 4OpenAdmin 0.1.8 · Přihlášení v Avalonii
+# 4OpenAdmin 0.1.10 · Přihlášení v Avalonii
 
 ## Pro operátora
 
@@ -8,9 +8,21 @@ Je-li k dispozici několik prostředí bez výchozí volby, vyberte jedno podle 
 
 ## Služby
 
-Kliknutí na název sloupce přepíná vzestupné, sestupné a výchozí pořadí podle skupiny a ID. **Odpověď** se řadí podle stáří měření. Pomlčka patří vždy za známé hodnoty. **Seskupit služby** umožňuje členění podle skupiny, typu nebo stavu. Řazení se uplatní v každé sekci zvlášť. **Zrušit filtry** zachová řazení i seskupení. Ctrl+F přejde na hledání.
+Čtyři počty nahoře platí pro celé prostředí. Kliknutím zrušíte předchozí filtry a zobrazíte vybraný seznam. **V provozu** ukazuje služby s ověřenou odpovědí a bez hlášeného problému. **Výpadky** zahrnují ztrátu spojení a překročení limitu odpovědi. **K řešení** ukazuje problémy, u kterých správce může něco udělat. Výpadek může patřit do obou výběrů. Zastavená služba s vypnutým restartem se sama o sobě nepočítá jako výpadek.
 
-**Ke kontrole** označuje problémové služby. **Neověřené** ukazuje zbývající služby bez potvrzené zdravé odpovědi. Při ztrátě spojení je seznam historický. K ovládání je třeba čerstvý snímek a odpovídající oprávnění. Přes **Další akce** se dostanete ke správě restartu a zastavení. U Worldu porovnejte dopad na proces a na automatický restart jednotlivých členů. Esc zruší náhled. V úzkém okně se po zavření detailu vrátíte do seznamu.
+Kliknutí na název sloupce přepíná vzestupné, sestupné a výchozí pořadí podle skupiny a ID. **Odpověď** se řadí podle stáří měření. Pomlčka patří vždy za známé hodnoty. **Seskupit služby** umožňuje členění podle skupiny, provozu, typu, hostitele nebo stavu odpovědi. Řazení se uplatní v každé sekci zvlášť. **Zrušit filtry** zachová řazení i seskupení. Ctrl+F přejde na hledání.
+
+**Neověřené** ukazuje zbývající služby bez potvrzené zdravé odpovědi. Při ztrátě spojení je seznam historický. K ovládání je třeba čerstvý snímek a odpovídající oprávnění. Přes **Další akce** se dostanete ke správě restartu a zastavení. U Worldu porovnejte dopad na proces a na automatický restart jednotlivých členů. Esc zruší náhled. V úzkém okně se po zavření detailu vrátíte do seznamu.
+
+Nad seznamem najdete nejdůležitější aktuální problém i při zapnutých filtrech. **Otevřít službu** zobrazí detail, **Vše k řešení** ukáže problémové služby napříč skupinami. V řádku služby je stručný popis problému. Další krok je v detailu. Při neuloženém nastavení restartu použijte **Přejít k opravě** a zvolte **Opravit uložení restartu**. Akce vyžaduje oprávnění a nové potvrzení.
+
+Po potvrzení zůstanete na stránce **Služby**. Průběh i výsledek najdete nahoře. Přes **Zobrazit zásah** otevřete příslušnou operaci. Pokud se změna podařila jen částečně, ověřte jednotlivé kroky před dalším pokynem. Po přečtení výsledku hlášení zmizí, aktuální závada u služby zůstane vidět až do změny stavu.
+
+V **Topologii** přepínejte služby šipkami u názvu. Vlevo jsou vazby vybrané služby, vpravo služby, které může ovlivnit. Kliknutím na kartu otevřete **Závislosti**. Klávesou Esc se vrátíte. Neověřená registrace Mapy ve Worldu sama o sobě neznamená výpadek. Simulace neprovádí zásahy a nemění nastavení AutoStartu.
+
+**Historie** ukazuje nejvýše 30 změn stavu nebo popisu problému pozorovaných během přihlášení včetně úvodního stavu. Nová instance TControlu nebo odhlášení tento místní záznam vymaže. Pro evidenci provedených akcí otevřete **Moje zásahy**.
+
+Na kartě **Výkon** zvolte 5, 15 nebo 60 minut. Mezera v grafu označuje chybějící měření nebo změnu spojení. Historie se sbírá v paměti po dobu relace. CPU, RAM a zatížení sítě se vztahují k místnímu hostiteli.
 
 **Předměty** a **Oznámení** mají samostatný výběr skupiny. Před odesláním zkontrolujte adresáty i počty dostupných cílů. Nepodporované znaky nahraďte podle upozornění pod textem zprávy.
 
@@ -24,7 +36,7 @@ Zastavení Worldu najdete také přes službu Map zahrnutou v plánu. V detailu 
 
 ## Jednorázové nastavení pro správce
 
-1. Nasaďte TControl.Host 2.0.0-preview.8 před aktualizací desktopu. Stávající soubor profilů zůstává platný. Před aktualizací nechte doběhnout frontu, zastavte hostitele a zálohujte databázi správy. Spusťte nový host s `--init-db` pro doplnění `ServiceHistoryIndex` a indexů auditu. Na preview.7 lze vyhledat vlastní operaci podle ID a zobrazit nejvýše 100 posledních událostí auditu. Na preview.6 zůstane ovládání služeb vypnuté. Při připojení k preview.5 bude ověření stavu služeb omezené. Starší služba TControl.Server na TCP 3615 toto přihlášení nepodporuje. Pro jedno prostředí provozujte jediného správce. Nastavte HTTPS, důvěryhodný certifikát a veřejné jméno služby v `Identity__Issuer`. Zkontrolujte, že DNS funguje také přes VPN.
+1. Pro vyhodnocení podmínek nasaďte TControl.Host 2.0.0-preview.9. Přechod z preview.8 nevyžaduje migraci. Stávající soubor profilů zůstává platný. Před aktualizací nechte doběhnout frontu, zastavte hostitele a zálohujte databázi správy. Při přechodu ze starší verze než preview.8 spusťte nový host s `--init-db` pro doplnění `ServiceHistoryIndex` a indexů auditu. Na preview.7 lze vyhledat vlastní operaci podle ID a zobrazit nejvýše 100 posledních událostí auditu. Na preview.6 zůstane ovládání služeb vypnuté. Při připojení k preview.5 bude ověření stavu služeb omezené. Starší služba TControl.Server na TCP 3615 toto přihlášení nepodporuje. Pro jedno prostředí provozujte jediného správce. Nastavte HTTPS, důvěryhodný certifikát a veřejné jméno služby v `Identity__Issuer`. Zkontrolujte, že DNS funguje také přes VPN.
 2. V prostředí se stejnou konfigurací jako hostitel vytvořte profil. Níže uvedená doména je pouze příklad. Výstup obsahuje název a issuer. Neobsahuje klíče, hesla ani připojení k databázi.
 
 ```bash
@@ -61,6 +73,6 @@ Samostatná konzole podporuje `--discover`, `--discover --profile "4Open • Pro
 
 ## Ovládání služeb
 
-Po výběru řádku otevřete náhled a zkontrolujte cíl, skupinu, dotčené služby i čas měření. Platí 30 sekund. Při ztrátě spojení nebo změně cíle vytvořte nový náhled. Zastavení Worldu potlačí automatické restarty spravovaných členů skupiny. Po spuštění Worldu je povolte jednotlivě podle plánu údržby. Globální AutoStart má samostatné tlačítko v záhlaví.
+Po výběru řádku otevřete náhled a zkontrolujte cíl, skupinu, dotčené služby i čas měření. Platí 30 sekund. Při ztrátě spojení nebo změně cíle vytvořte nový náhled. Zastavení Worldu potlačí automatické restarty spravovaných členů skupiny. Po spuštění Worldu je povolte jednotlivě podle plánu údržby. Globální AutoStart má samostatné tlačítko dole v navigaci.
 
 Výsledek najdete v Operacích. Po ztrátě odpovědi klient ověřuje původní ID. Pokud zápis na disk selhal jen u některých služeb, vyberte příslušnou službu a použijte **Opravit uložení restartu**. Při nejistém výsledku ověřte stav před dalším příkazem. Identifikátory čekajících operací se ukládají v místním profilu uživatele pod `4OpenAdmin/Pending` odděleně podle adresy serveru a účtu.

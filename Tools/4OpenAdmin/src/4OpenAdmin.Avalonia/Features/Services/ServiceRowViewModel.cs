@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using FourOpen.Admin.Client;
 using FourOpen.Control.Contracts.V2;
+using TControl.Protocol;
 using Sample = FourOpen.Control.Contracts.V2.ServiceSample;
 
 namespace FourOpen.Admin.Desktop;
@@ -9,8 +10,11 @@ public sealed partial class ServiceRowViewModel(uint id) : ObservableObject
 {
     public uint Id { get; } = id;
     [ObservableProperty] private string name = "", group = "", type = "", machine = "";
-    [ObservableProperty] private string process = "", link = "", status = "", reply = "", players = "", ping = "";
-    [ObservableProperty] private bool good, warning;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(VisibleStatus)), NotifyPropertyChangedFor(nameof(DetailTitle))]
+    private string status = "";
+    [ObservableProperty] private string process = "", link = "", reply = "", players = "", ping = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(Normal)), NotifyPropertyChangedFor(nameof(VisibleStatus))] private bool good;
+    [ObservableProperty] private bool warning;
     [ObservableProperty] private string? section;
     internal byte GroupId { get; private set; }
     [ObservableProperty] private string restart = "";
@@ -21,18 +25,26 @@ public sealed partial class ServiceRowViewModel(uint id) : ObservableObject
     internal long? ReplyAgeTicks { get; private set; }
     internal Sample? Last { get; private set; }
 
-    internal void Update(MonitoringFrame frame, Service service)
+    internal void Update(MonitoringFrame frame, Service service, IReadOnlyList<string>? permissions = null)
     {
         Name = service.Name;
         GroupId = service.GroupId;
         Group = $"{service.GroupId} · {frame.Groups.GetValueOrDefault(service.GroupId, "—")}";
         Type = frame.Types.GetValueOrDefault(service.TypeId, service.TypeId.ToString());
-        IsMap = Type.Equals("Map", StringComparison.OrdinalIgnoreCase);
-        IsRelay = Type.Equals("Relay", StringComparison.OrdinalIgnoreCase);
-        IsWorld = Type.Equals("World", StringComparison.OrdinalIgnoreCase);
+        var iconType = Type.ToUpperInvariant() switch
+        {
+            "MAP" => Proto.SVRGRP_MAPSVR,
+            "RELAY" => Proto.SVRGRP_RLYSVR,
+            "WORLD" => Proto.SVRGRP_WORLDSVR,
+            _ => service.TypeId
+        };
+        IsMap = iconType == Proto.SVRGRP_MAPSVR;
+        IsRelay = iconType == Proto.SVRGRP_RLYSVR;
+        IsWorld = iconType == Proto.SVRGRP_WORLDSVR;
         Restart = (service.RestartEnabled switch { true => "Povolen", false => "Zakázán", _ => "Neznámý" })
             + (service.RestartPersisted == false ? " · neuložen" : "");
-        Machine = frame.Machines.GetValueOrDefault(service.MachineId, service.MachineId.ToString());
+        Machine = string.IsNullOrWhiteSpace(service.HostLabel)
+            ? frame.Machines.GetValueOrDefault(service.MachineId, service.MachineId.ToString()) : service.HostLabel;
         var health = ServiceHealthEvaluator.Evaluate(frame, service);
         Process = health.Process switch
         {
@@ -53,9 +65,13 @@ public sealed partial class ServiceRowViewModel(uint id) : ObservableObject
             ServiceResponse.Unverified => "Neověřeno", _ => "Bez dat"
         };
         Health = health;
+        UpdatePolicy(frame);
+        Metrics.Observe(frame, service, health);
         bool live = frame.Source == MonitoringSource.Live;
         Good = live && !Problem && health.Response == ServiceResponse.Healthy;
-        Warning = live && Problem;
+        Issue = ServiceIssue.Find(frame, service, health, Advice, permissions);
+        Present(frame, service);
+        Warning = live && (HasIssue || Problem);
         frame.Samples.TryGetValue(Id, out var sample);
         if (sample != null) Last = sample;
         ReplyAgeTicks = Last != null && (!live || frame.ServerNow - Last.ReceivedAt >= TimeSpan.FromSeconds(-1))
@@ -98,7 +114,7 @@ public sealed record ServiceDetailViewModel(string Identity, string Reason, stri
                 _ => "Chybí čas poslední odpovědi a začátku spojení."
             };
         return new($"{row.Group}   /   {row.Machine}   /   #{row.Id}",
-            reason,
+            row.Issue?.Next ?? reason,
             last == null ? "—" : ServiceRowViewModel.Time(last.ReceivedAt, frame.ServerNow),
             last?.Users.ToString() ?? "—", last == null ? "—" : $"{last.PingMs} ms",
             last?.PeakUsers.ToString() ?? "—", last?.StopCount.ToString() ?? "—");

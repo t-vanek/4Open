@@ -31,6 +31,10 @@ public sealed record ServiceOrder(ServiceColumn Column = ServiceColumn.Default, 
     public string Reply => Label(ServiceColumn.Reply, "Odpověď");
     public string Players => Label(ServiceColumn.Players, "Hráči");
     public string Ping => Label(ServiceColumn.Ping, "Ping");
+    public string? CompactColumn => Column switch
+    {
+        ServiceColumn.Group => Group, ServiceColumn.Reply => Reply, _ => null
+    };
     public string? HiddenColumn => Column switch
     {
         ServiceColumn.Link => Link, ServiceColumn.Process => Process, _ => null
@@ -42,8 +46,9 @@ public sealed partial class ServicesViewModel
     private static readonly StringComparer Names = StringComparer.Create(
         CultureInfo.GetCultureInfo("cs-CZ"), CompareOptions.IgnoreCase | CompareOptions.NumericOrdering);
     private const string NoGrouping = "Bez seskupení", ByGroup = "Podle skupiny",
-        ByType = "Podle typu", ByStatus = "Podle stavu";
-    public string[] Groupings { get; } = [NoGrouping, ByGroup, ByType, ByStatus];
+        ByCondition = "Podle provozu", ByType = "Podle typu", ByStatus = "Podle stavu", ByHost = "Podle hostitele";
+    public string[] Groupings { get; } = [NoGrouping, ByGroup, ByCondition, ByType, ByHost, ByStatus];
+    internal void GroupByEnvironment() => Grouping = ByGroup;
     [ObservableProperty] private string? grouping = NoGrouping;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(StatusHeader))]
     private ServiceOrder order = new();
@@ -54,12 +59,12 @@ public sealed partial class ServicesViewModel
     partial void OnOrderChanged(ServiceOrder value) => Filter();
     partial void OnGroupingChanged(string? value) => Filter();
 
-    private static int Severity(ServiceRowViewModel row) => row.Health.Response switch
+    private static int Severity(ServiceRowViewModel row) => (int)row.Condition * 10 + (row.Health.Response switch
     {
         ServiceResponse.Disconnected => 0, ServiceResponse.Timeout => 1,
         ServiceResponse.Unverified => 2, ServiceResponse.NoData => 3,
         ServiceResponse.Waiting => 4, _ => 5
-    };
+    });
 
     // Stable LINQ ordering leaves ties in the original group/ID order.
     private IEnumerable<ServiceRowViewModel> SortRows(IEnumerable<ServiceRowViewModel> rows)
@@ -90,7 +95,8 @@ public sealed partial class ServicesViewModel
 
     private ServiceRowViewModel[] Arrange(ServiceRowViewModel[] rows)
     {
-        if (Grouping is null or NoGrouping)
+        var grouping = Topology && Grouping is null or NoGrouping ? ByGroup : Grouping;
+        if (grouping is null or NoGrouping)
         {
             foreach (var row in rows) row.Section = null;
             return Order.Column == ServiceColumn.Default ? rows : SortRows(rows).ToArray();
@@ -98,14 +104,16 @@ public sealed partial class ServicesViewModel
 
         // Stable secondary ordering within each section. Sorting its own column reverses sections.
         var sorted = SortRows(rows);
-        var sections = Grouping switch
+        var sections = grouping switch
         {
+            ByHost => sorted.GroupBy(r => r.Machine).OrderBy(g => g.Key, Names),
             ByType => sorted.GroupBy(r => r.Type).OrderBy(g => g.Key, Names),
+            ByCondition => sorted.GroupBy(r => r.StateLabel).OrderBy(g => g.First().Condition),
             ByStatus => sorted.GroupBy(r => r.Status).OrderBy(g => Severity(g.First())),
             _ => sorted.GroupBy(r => r.Group).OrderBy(g => g.First().GroupId)
         };
-        bool reverse = Order.Descending && (Grouping, Order.Column) is
-            (ByGroup, ServiceColumn.Group) or (ByStatus, ServiceColumn.Status);
+        bool reverse = Order.Descending && (grouping, Order.Column) is
+            (ByGroup, ServiceColumn.Group) or (ByStatus or ByCondition, ServiceColumn.Status);
         int i = 0;
         foreach (var section in reverse ? sections.Reverse() : sections)
         {

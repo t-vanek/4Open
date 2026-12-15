@@ -14,6 +14,7 @@ public sealed partial class Workspace
     public Workspace()
     {
         Notifications = new(NavigateNotification);
+        Notifications.Center.Changed += RefreshOperationWarning;
         Operations.Received += Display;
         Operations.Legacy += (id, status, detail, pending) =>
         {
