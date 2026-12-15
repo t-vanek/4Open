@@ -3,7 +3,7 @@ using System.Text.Json;
 namespace TControl.Server.Ops;
 
 internal sealed record OwnedProcessRecord(uint ServiceId, int ProcessId, long StartedUtc,
-    string Executable, string PipeName, string Token, bool Restart);
+    string Executable, string PipeName, string Token, bool Restart, string? BootId = null);
 
 /// <summary>Private local state, never sent to a manager. One supervisor owns the directory at a time.</summary>
 internal sealed class OwnedProcessStore : IDisposable
@@ -35,7 +35,8 @@ internal sealed class OwnedProcessStore : IDisposable
         var record = JsonSerializer.Deserialize<OwnedProcessRecord>(File.ReadAllBytes(path));
         if (record is null || record.ServiceId != id || record.ProcessId < 0 || string.IsNullOrWhiteSpace(record.Executable)
             || (record.ProcessId > 0 && (record.StartedUtc <= 0 || record.Token is not { Length: 64 }
-                || !record.Token.All(Uri.IsHexDigit) || record.PipeName is not { Length: 37 }
+                || !record.Token.All(Uri.IsHexDigit) || record.PipeName is not { Length: 38 }
+                || !Guid.TryParseExact(record.PipeName.AsSpan(6), "N", out _)
                 || !record.PipeName.StartsWith("4open-", StringComparison.Ordinal))))
             throw new IOException("Invalid owned-process identity.");
         return record;

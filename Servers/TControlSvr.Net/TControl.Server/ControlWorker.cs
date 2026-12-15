@@ -10,11 +10,11 @@ using TControl.Server.Ops;
 
 namespace TControl.Server;
 
-internal enum BatchKind { Packet, ManagerConnected, ManagerDisconnected, ServerConnected, ServerDisconnected, Tick, StopCompleted }
+internal enum BatchKind { Packet, ManagerConnected, ManagerDisconnected, ServerConnected, ServerDisconnected, Tick, Admin }
 
 /// <summary>One unit of work for the single batch task.</summary>
 internal readonly record struct BatchItem(BatchKind Kind, PacketConnection? Conn = null, byte[]? Packet = null,
-    ServiceInstance? Service = null, ProcessStopResult? StopResult = null);
+    ServiceInstance? Service = null, Action<ControlService>? Action = null);
 
 /// <summary>
 /// Hosted service that boots the control server: load config → open DB (optional) → load topology + events
@@ -31,10 +31,14 @@ public sealed class ControlWorker : BackgroundService
     private readonly IFileDeploy _fileDeploy;
     private readonly IOperatorAuthenticator? _authenticator;
 
+    private readonly ControlMailbox? _mailbox;
+
     public ControlWorker(IOptions<ControlServerOptions> opt, ILoggerFactory loggerFactory,
-        IServiceController svcCtl, IPlatformMonitor platform, IFileDeploy fileDeploy, IOperatorAuthenticator? authenticator = null)
+        IServiceController svcCtl, IPlatformMonitor platform, IFileDeploy fileDeploy, IOperatorAuthenticator? authenticator = null,
+        ControlMailbox? mailbox = null)
     {
         _opt = opt.Value;
+        _mailbox = mailbox;
         _loggerFactory = loggerFactory;
         _log = loggerFactory.CreateLogger<ControlWorker>();
         _svcCtl = svcCtl;
@@ -47,7 +51,7 @@ public sealed class ControlWorker : BackgroundService
     {
         if (_opt.Port is < 1 or > 65535 || _opt.RestartDelaySeconds is < 1 or > 3600 || _opt.MaxUploadBytes <= 0)
             throw new InvalidOperationException("Invalid Control port, restart delay or upload limit.");
-        var state = new ControlState { AutoStart = _opt.AutoStart };
+        var state = new ControlState { AutoStart = _mailbox?.AutoStart ?? _opt.AutoStart };
 
         ControlDatabase? db = null;
         if (!string.IsNullOrWhiteSpace(_opt.Db.GlobalConnectionString))
@@ -81,10 +85,10 @@ public sealed class ControlWorker : BackgroundService
 
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
         var token = lifetime.Token;
-        var batch = Channel.CreateUnbounded<BatchItem>(new UnboundedChannelOptions { SingleReader = true });
+        var batch = Channel.CreateBounded<BatchItem>(new BoundedChannelOptions(512) { SingleReader = true });
         var service = new ControlService(state, db, _loggerFactory.CreateLogger<ControlService>(), _svcCtl, _platform, _fileDeploy,
-            _authenticator, _opt, token,
-            result => batch.Writer.TryWrite(new BatchItem(BatchKind.StopCompleted, StopResult: result)));
+            _authenticator, _opt, token);
+        _mailbox?.Attach(action => batch.Writer.TryWrite(new BatchItem(BatchKind.Admin, Action: action)));
         var batchTask = RunBatchAsync(batch.Reader, service, token);
         var timerTask = RunTimerAsync(batch.Writer, token);
         var connectors = state.Services.Values
@@ -92,15 +96,16 @@ public sealed class ControlWorker : BackgroundService
             .ToArray();
 
         var server = new PacketServer(_loggerFactory.CreateLogger<PacketServer>());
-        var listener = server.ListenAsync(
+        var listener = _mailbox is not null ? Task.Delay(Timeout.Infinite, token) : server.ListenAsync(
             _opt.Port,
-            onPacket: (conn, data) => { batch.Writer.TryWrite(new BatchItem(BatchKind.Packet, conn, data)); return ValueTask.CompletedTask; },
-            onConnected: conn => { batch.Writer.TryWrite(new BatchItem(BatchKind.ManagerConnected, conn)); return ValueTask.CompletedTask; },
-            onDisconnected: conn => { batch.Writer.TryWrite(new BatchItem(BatchKind.ManagerDisconnected, conn)); return ValueTask.CompletedTask; },
+            onPacket: (conn, data) => batch.Writer.WriteAsync(new BatchItem(BatchKind.Packet, conn, data), token),
+            onConnected: conn => batch.Writer.WriteAsync(new BatchItem(BatchKind.ManagerConnected, conn), token),
+            onDisconnected: conn => batch.Writer.WriteAsync(new BatchItem(BatchKind.ManagerDisconnected, conn), token),
             token: token);
         try { await await Task.WhenAny(new[] { listener, batchTask, timerTask }.Concat(connectors)); }
         finally
         {
+            _mailbox?.Attach(null);
             lifetime.Cancel();
             batch.Writer.TryComplete();
             try { await Task.WhenAll(new[] { listener, batchTask, timerTask }.Concat(connectors)); }
@@ -122,8 +127,11 @@ public sealed class ControlWorker : BackgroundService
                     case BatchKind.ManagerDisconnected: service.OnManagerDisconnected(item.Conn!); break;
                     case BatchKind.ServerConnected: service.OnServerConnected(item.Conn!, item.Service!); break;
                     case BatchKind.ServerDisconnected: service.OnServerDisconnected(item.Conn!, item.Service!); break;
-                    case BatchKind.Tick: await service.OnTickAsync(); break;
-                    case BatchKind.StopCompleted: service.CompleteStop(item.StopResult!); break;
+                    case BatchKind.Tick:
+                        if (_mailbox != null) service.State.AutoStart = _mailbox.AutoStart;
+                        await service.OnTickAsync();
+                        break;
+                    case BatchKind.Admin: item.Action!(service); break;
                 }
             }
         }
@@ -136,7 +144,7 @@ public sealed class ControlWorker : BackgroundService
         try
         {
             while (await timer.WaitForNextTickAsync(token))
-                writer.TryWrite(new BatchItem(BatchKind.Tick));
+                await writer.WriteAsync(new BatchItem(BatchKind.Tick), token);
         }
         catch (OperationCanceledException) { }
     }
@@ -156,9 +164,9 @@ public sealed class ControlWorker : BackgroundService
             }
             await PacketClient.RunConnectionAsync(
                 svc.DialHost, svc.Port, logger,
-                onPacket: (conn, data) => { writer.TryWrite(new BatchItem(BatchKind.Packet, conn, data)); return ValueTask.CompletedTask; },
-                onConnected: conn => { writer.TryWrite(new BatchItem(BatchKind.ServerConnected, conn, Service: svc)); return ValueTask.CompletedTask; },
-                onDisconnected: conn => { writer.TryWrite(new BatchItem(BatchKind.ServerDisconnected, conn, Service: svc)); return ValueTask.CompletedTask; },
+                onPacket: (conn, data) => writer.WriteAsync(new BatchItem(BatchKind.Packet, conn, data), token),
+                onConnected: conn => writer.WriteAsync(new BatchItem(BatchKind.ServerConnected, conn, Service: svc), token),
+                onDisconnected: conn => writer.WriteAsync(new BatchItem(BatchKind.ServerDisconnected, conn, Service: svc), token),
                 token, svc.PeerTls);
             try { await Task.Delay(delay, token); } catch (OperationCanceledException) { break; }
         }

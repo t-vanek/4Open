@@ -115,6 +115,8 @@ public class ProcessPersistenceTests
             await ProcessAndMonitorTests.WaitFor(() => File.ReadAllText(marker).EndsWith("|stopped", StringComparison.Ordinal));
             await using var replacement = Controller(directory);
             Assert.False(replacement.GetRestartIntent(service));
+            // The final marker is written just before Main returns, while the OS still sees a live PID.
+            await ProcessAndMonitorTests.WaitFor(() => replacement.GetStatus(service) == Proto.SvcStopped);
             Assert.Equal(Proto.SvcStopped, replacement.GetStatus(service));
         }
         finally

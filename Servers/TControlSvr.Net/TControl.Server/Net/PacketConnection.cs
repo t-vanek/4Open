@@ -19,8 +19,11 @@ public sealed class PacketConnection : IAsyncDisposable
     private readonly Stream? _stream;
     private readonly ILogger _logger;
     private readonly PacketFramer _framer = new();
-    private readonly Channel<byte[]> _sendQueue =
-        Channel.CreateUnbounded<byte[]>(new UnboundedChannelOptions { SingleReader = true });
+    private sealed record Outgoing(byte[] Bytes, TaskCompletionSource<PacketWriteOutcome>? Completion = null,
+        CancellationToken Cancellation = default, Func<bool>? StillAllowed = null);
+    public Guid LinkId { get; } = Guid.NewGuid();
+    private readonly Channel<Outgoing> _sendQueue =
+        Channel.CreateBounded<Outgoing>(new BoundedChannelOptions(256) { SingleReader = true });
     private readonly CancellationTokenSource _cts = new();
 
     private Func<PacketConnection, byte[], ValueTask>? _onPacket;
@@ -40,8 +43,20 @@ public sealed class PacketConnection : IAsyncDisposable
     /// <summary>Per-connection peer state (a <c>ManagerSession</c> or <c>ServerSession</c>).</summary>
     public object? State { get; set; }
 
-    public void Send(byte[] packet) => _sendQueue.Writer.TryWrite(packet);
+    public void Send(byte[] packet)
+    {
+        if (!_sendQueue.Writer.TryWrite(new(packet))) Close(); // resync on reconnect instead of silently losing a frame
+    }
     public void Send(PacketWriter writer) => Send(writer.ToArray());
+
+    // A successful stream write cannot certify delivery to a game client.
+    public Task<PacketWriteOutcome> WriteTracked(byte[] packet, CancellationToken token, Func<bool>? stillAllowed = null)
+    {
+        var completion = new TaskCompletionSource<PacketWriteOutcome>(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (token.IsCancellationRequested || !_sendQueue.Writer.TryWrite(new(packet, completion, token, stillAllowed)))
+            completion.TrySetResult(PacketWriteOutcome.NotSent);
+        return completion.Task;
+    }
 
     public void Close()
     {
@@ -104,19 +119,49 @@ public sealed class PacketConnection : IAsyncDisposable
     {
         try
         {
-            await foreach (var packet in _sendQueue.Reader.ReadAllAsync(token))
+            await foreach (var message in _sendQueue.Reader.ReadAllAsync(token))
             {
-                int sent = 0;
-                if (_stream is not null) { await _stream.WriteAsync(packet, token); sent = packet.Length; }
-                while (sent < packet.Length)
-                    sent += await _socket.SendAsync(packet.AsMemory(sent), SocketFlags.None, token);
+                if (message.Cancellation.IsCancellationRequested || message.StillAllowed?.Invoke() == false)
+                {
+                    message.Completion?.TrySetResult(PacketWriteOutcome.NotSent);
+                    continue;
+                }
+                using var linked = message.Cancellation.CanBeCanceled
+                    ? CancellationTokenSource.CreateLinkedTokenSource(token, message.Cancellation) : null;
+                var cancellation = linked?.Token ?? token;
+                try
+                {
+                    var packet = message.Bytes;
+                    if (_stream != null) await _stream.WriteAsync(packet, cancellation);
+                    else
+                    {
+                        int sent = 0;
+                        while (sent < packet.Length)
+                        {
+                            int count = await _socket.SendAsync(packet.AsMemory(sent), SocketFlags.None, cancellation);
+                            if (count == 0) throw new IOException("Socket closed during write.");
+                            sent += count;
+                        }
+                    }
+                    message.Completion?.TrySetResult(PacketWriteOutcome.Sent);
+                }
+                catch
+                {
+                    message.Completion?.TrySetResult(PacketWriteOutcome.Unknown);
+                    throw;
+                }
             }
         }
         catch (OperationCanceledException) { }
         catch (SocketException) { }
         catch (IOException) { }
         catch (ObjectDisposedException) { }
-        finally { Close(); }
+        finally
+        {
+            _sendQueue.Writer.TryComplete();
+            while (_sendQueue.Reader.TryRead(out var pending)) pending.Completion?.TrySetResult(PacketWriteOutcome.NotSent);
+            Close();
+        }
     }
 
     public async ValueTask DisposeAsync()
@@ -130,9 +175,13 @@ public sealed class PacketConnection : IAsyncDisposable
             try { await _sendLoop; } catch { }
         }
 
+        else while (_sendQueue.Reader.TryRead(out var pending)) pending.Completion?.TrySetResult(PacketWriteOutcome.NotSent);
+
         try { _socket.Shutdown(SocketShutdown.Both); } catch { }
         if (_stream is not null) await _stream.DisposeAsync();
         _socket.Dispose();
         _cts.Dispose();
     }
 }
+
+public enum PacketWriteOutcome { NotSent, Sent, Unknown }

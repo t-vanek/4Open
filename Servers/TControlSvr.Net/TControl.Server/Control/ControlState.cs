@@ -37,7 +37,7 @@ public sealed class ControlState
     public ServiceInstance? FindService(byte group, byte type, byte id) => FindService(Proto.MakeSvrId(group, type, id));
 
     public ManagerSession? FindManager(uint id) => Managers.FirstOrDefault(m => m.Id == id);
-    public ManagerSession? FindManagerByName(string strId) => Managers.FirstOrDefault(m => m.StrId == strId);
+    public ManagerSession? FindManagerByName(string strId) => Managers.FirstOrDefault(m => string.Equals(m.StrId, strId, StringComparison.OrdinalIgnoreCase));
 
     public IEnumerable<ServiceInstance> Connected => Services.Values.Where(s => s.Conn is not null);
     public IEnumerable<ServiceInstance> ConnectedOfType(byte type) => Connected.Where(s => s.SvrType.Type == type);

@@ -1,5 +1,10 @@
 # TControlSvr.Net
 
+For the **TControl 2.0 preview**, see [TControl.Host](TControl.Host/README.md).
+It exposes a single authenticated SignalR session per operator and reuses the
+existing worker without listening on the legacy TCP port. The instructions
+below describe the standalone TControl.Server and the shared game connectors.
+
 A C#/.NET 10 port of the C++/ATL **TControlSvr** — the 4Story cluster's **operations / control hub**.
 It authenticates GM admin tools, monitors the game-server cluster, and relays GM commands to the world /
 map / login / relay servers. Byte-compatible with this repo's protocol (`Lib/Own/TProtocol/…/CTProtocol.h`)

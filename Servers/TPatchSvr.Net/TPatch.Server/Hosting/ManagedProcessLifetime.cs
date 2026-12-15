@@ -23,15 +23,18 @@ public sealed class ManagedProcessLifetime(IHostApplicationLifetime lifetime, IL
         if (OperatingSystem.IsLinux() && setsid() < 0 && getsid(0) != Environment.ProcessId)
             throw new System.ComponentModel.Win32Exception(Marshal.GetLastPInvokeError(), "Cannot detach the managed process session.");
         using var process = Process.GetCurrentProcess();
-        string identity = $"READY {process.Id.ToString(CultureInfo.InvariantCulture)} {process.StartTime.ToUniversalTime().Ticks.ToString(CultureInfo.InvariantCulture)}";
+        string identity = $"READY {process.Id.ToString(CultureInfo.InvariantCulture)} {ProcessBirth.Read(process).ToString(CultureInfo.InvariantCulture)}";
         byte[] expected = Encoding.ASCII.GetBytes(token);
+        using var pipe = new NamedPipeServerStream(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte,
+            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+        bool accepted = false;
         while (!stoppingToken.IsCancellationRequested)
         {
             try
             {
-                using var pipe = new NamedPipeServerStream(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte,
-                    PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+                if (accepted) { pipe.Disconnect(); accepted = false; }
                 await pipe.WaitForConnectionAsync(stoppingToken);
+                accepted = true;
                 using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
                 timeout.CancelAfter(TimeSpan.FromSeconds(5));
                 using var reader = new StreamReader(pipe, Encoding.UTF8, false, 1024, leaveOpen: true);
@@ -76,4 +79,24 @@ public sealed class ManagedProcessLifetime(IHostApplicationLifetime lifetime, IL
 
     [DllImport("libc", SetLastError = true)] private static extern int setsid();
     [DllImport("libc", SetLastError = true)] private static extern int getsid(int processId);
+}
+
+// Linux Process.StartTime uses a boot-time estimate that can differ between runtimes.
+// Field 22 of /proc/<pid>/stat is an exact count of clock ticks since boot.
+internal static class ProcessBirth
+{
+    internal static long Read(Process process)
+    {
+        if (!OperatingSystem.IsLinux()) return process.StartTime.ToUniversalTime().Ticks;
+        string stat = File.ReadAllText($"/proc/{process.Id}/stat");
+        int end = stat.LastIndexOf(')'); // comm can itself contain spaces and parentheses
+        string[] fields = stat[(end + 1)..].Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (end < 0 || fields.Length <= 19 ||
+            !long.TryParse(fields[19], NumberStyles.None, CultureInfo.InvariantCulture, out var ticks) || ticks <= 0)
+            throw new IOException("Cannot read process birth time.");
+        return ticks;
+    }
+
+    internal static string? BootId() => OperatingSystem.IsLinux()
+        ? Guid.Parse(File.ReadAllText("/proc/sys/kernel/random/boot_id").Trim()).ToString("N") : null;
 }

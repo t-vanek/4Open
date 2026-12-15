@@ -1,0 +1,44 @@
+# 4OpenAdmin 0.1.3 · Přihlášení v Avalonii
+
+## Pro operátora
+
+Spusťte `4OpenAdmin.Avalonia.exe` v balíčku Windows x64 nebo `dotnet 4OpenAdmin.Avalonia.dll` v přenosném balíčku. Potřebujete grafické prostředí a aktuální .NET 10 Runtime. Aplikace načte profil, ověří server a zobrazí formulář se jménem prostředí. Zkontrolujte název, zadejte vlastní jméno a heslo a stiskněte **Přihlásit se** nebo Enter. Podržením tlačítka s okem můžete heslo dočasně zobrazit. Při zapnutém MFA se po přijetí hesla zobrazí druhý krok. Do 90 sekund zadejte aktuální šestimístný kód z ověřovací aplikace a stiskněte **Ověřit kód**. Platnost jednotlivých kódů se tím neprodlužuje. Klávesou Escape zrušíte probíhající ověřování. Po odhlášení se znovu načtou profily a ověří server. Desktop neotevírá prohlížeč, WebView ani místní port.
+
+Je-li k dispozici několik prostředí bez výchozí volby, vyberte jedno podle názvu a stiskněte **Ověřit server**. Při chybě zkontrolujte VPN a připojení. Ověření lze zrušit a spustit znovu. Po neúspěšném přihlášení zadejte heslo a nový kód znovu. Používáte-li stejný účet v konzoli, nejprve tam ukončete relaci příkazem `disconnect`.
+
+## Jednorázové nastavení pro správce
+
+1. Nasaďte TControl.Host 2.0.0-preview.5 před aktualizací desktopu. Stávající soubor profilů zůstává platný. Oproti preview.4 se schéma databáze nemění. Starší služba TControl.Server na TCP 3615 toto přihlášení nepodporuje. Pro jedno prostředí provozujte jediného správce. Nastavte HTTPS, důvěryhodný certifikát a veřejné jméno služby v `Identity__Issuer`. Zkontrolujte, že DNS funguje také přes VPN.
+2. V prostředí se stejnou konfigurací jako hostitel vytvořte profil. Níže uvedená doména je pouze příklad. Výstup obsahuje název a issuer. Neobsahuje klíče, hesla ani připojení k databázi.
+
+```bash
+Identity__Issuer=https://control.example.org/ dotnet TControl.Host.dll --export-profile "4Open • Produkce" > 4openadmin.profiles.json
+```
+
+3. Ověřte vytvořený soubor a bezpečně jej přeneste vedle `4OpenAdmin.Avalonia.dll`. Zápis povolte jen správci. Profil určuje, kam aplikace může odeslat přihlašovací údaje. V řízené instalaci můžete místo toho nastavit `FOUROPENADMIN_PROFILES` na absolutní cestu k souboru v UTF-8. Chybějící nebo neplatný explicitní soubor přihlášení zastaví. Aktuální pracovní adresář se k vyhledání profilu nepoužívá.
+4. Spusťte aplikaci na stanici operátora. Pokud není nastavena proměnná ani nainstalovaný soubor, klient ověřuje pouze vývojový `https://localhost:7443/`. Vzdálený server bez důvěryhodného profilu nevyhledává. Není zapotřebí procházet podsíť ani používat mDNS.
+
+## Více prostředí a DNS SRV
+
+Soubor `4openadmin.profiles.example.json` obsahuje dva příklady. Do instalace vložte pouze skutečně používané profily a vlastní názvy služeb. Pro automatické vybrání jednoho z více profilů přidejte vedle pole `Profiles` položku `"DefaultProfile": "4Open • Produkce"`. Názvy musí být jedinečné i bez rozlišení velikosti písmen. Při výpadku produkce se klient nepřepne na test.
+
+Bez `SrvDomain` profil obsahuje právě jednu adresu v `Issuers`. Používejte kanonickou HTTPS adresu s malými písmeny v názvu serveru, bez cesty, parametrů a explicitního portu 443. Jiné porty uveďte. Při změně IP stačí aktualizovat DNS.
+
+Při nastaveném `SrvDomain` se klient dotazuje na `_4openadmin._tcp.<SrvDomain>.`. Například pro testovací prostředí z ukázky lze použít následující záznamy.
+
+```dns
+_4openadmin._tcp.ops.example.org. 300 IN SRV 10 5 7443 test-a.example.org.
+_4openadmin._tcp.ops.example.org. 300 IN SRV 10 1 7443 test-b.example.org.
+```
+
+Použijte pouze cíle téže služby v jednom prostředí. Klient vybírá mezi předem povolenými dvojicemi jména a portu podle priority a váhy. Odlišný cíl neobdrží údaje. Výběr se během relace nemění. Časový limit pro objevení a ověření je tři sekundy. Při chybě se klient sám nepokouší přihlásit k dalšímu cíli.
+
+## Bezpečnost a kompatibilita
+
+Klient kontroluje certifikát a metadata `/.well-known/openid-configuration` včetně přesného issueru, cest k autorizaci a výměně kódu, S256 a rozsahů openid, offline_access a control. Nepovoluje přesměrování HTTP. Pokud starší hostitel vrátí HTML místo nativní výzvy, heslo se neodešle.
+
+Jde o vlastní přihlašovací rozhraní mezi 4OpenAdmin a TControl.Host. Desktop zpracovává heslo a MFA v paměti. Maskovaná pole mají vypnutou historii úprav a po odeslání nebo změně prostředí se vyprázdní. Hodnoty se neukládají do profilu ani do aplikačního logu. Okamžité přepsání všech kopií řetězců v paměti .NET nelze zaručit. Vypněte záznam těl požadavků a citlivých hlaviček i na případném proxy serveru.
+
+Klient získá výzvu s CSRF tokenem přes `GET /connect/authorize` s hlavičkou `X-4OpenAdmin-Native: 2`. Údaje odešle přes HTTPS na stejný server s odpovídající cookie. Platí kontroly účtu, MFA a limit pokusů. Pro registrovaný druhý faktor server po ověření hesla vrátí HTTP 202 a náhodný jednorázový identifikátor. Druhý požadavek obsahuje kód, identifikátor a původní parametry autorizace. Heslo se neposílá znovu. Chybný kód spotřebuje výzvu. Při vypršení výzvy nebo restartu serveru je nutné nové přihlášení. Autorizační odpověď OpenIddict zpracuje přímo v paměti, ověří registrované URI a state a vymění jednorázový kód s PKCE S256. Na návratovou adresu nic neposílá. Otevře jednu osobní relaci SignalR pro čtení a povolené změny. Obnova používá tokeny pouze v paměti.
+
+Samostatná konzole podporuje `--discover`, `--discover --profile "4Open • Produkce"` a `--server https://control.example.org/`. V konzoli zůstává interaktivní přihlášení přes systémový prohlížeč. Pro používání Avalonie není konzole potřeba.

@@ -18,6 +18,10 @@ public sealed class ServiceInstance
     public TMachine Machine { get; init; } = new();
 
     public uint Status { get; set; } = Proto.SvcStopped;
+    public uint Sessions { get; set; }
+    public uint Users { get; set; }
+    public uint PingMs { get; set; }
+    public DateTimeOffset? ReceivedAt { get; set; }
     public uint MaxUser { get; set; }
     public uint ActiveUser { get; set; }
     public uint StopCount { get; set; }

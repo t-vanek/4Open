@@ -1,0 +1,117 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="using:FourOpen.Admin.Desktop" x:Class="FourOpen.Admin.Desktop.LoginWindow" x:DataType="d:LoginViewModel"
+        Title="4OpenAdmin · Přihlášení" Width="720" Height="720" MinWidth="460" MinHeight="540"
+        WindowStartupLocation="CenterScreen" RequestedThemeVariant="Dark" Background="{DynamicResource Night}"
+        Foreground="{DynamicResource Body}" FontFamily="avares://Avalonia.Fonts.Inter/Assets#Inter">
+  <Window.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceInclude Source="Theme/Palette.axaml"/>
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </Window.Resources>
+  <Window.Styles>
+    <StyleInclude Source="Theme/Controls.axaml"/>
+    <Style Selector="TextBox">
+      <Setter Property="Height" Value="44"/>
+    </Style>
+    <Style Selector="Button.primary">
+      <Setter Property="Height" Value="46"/>
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+      <Setter Property="FontSize" Value="15"/>
+    </Style>
+  </Window.Styles>
+  <Grid RowDefinitions="*,410,52">
+    <Grid IsHitTestVisible="False" VerticalAlignment="Bottom">
+      <Image Name="Banner" Source="{StaticResource Brand}" Stretch="Uniform" RenderOptions.BitmapInterpolationMode="HighQuality"/>
+      <Border>
+        <Border.Background>
+          <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+            <GradientStop Color="#00091522" Offset="0.58"/>
+            <GradientStop Color="#88091522" Offset="0.8"/>
+            <GradientStop Color="#091522" Offset="1"/>
+          </LinearGradientBrush>
+        </Border.Background>
+      </Border>
+    </Grid>
+    <ContentControl Grid.Row="1" Classes="frame" Width="420" HorizontalAlignment="Center" Padding="30,22">
+      <Grid RowDefinitions="34,44,174,46,8,*">
+        <Grid ColumnDefinitions="*,Auto,*">
+          <Border Height="1" Background="{StaticResource Rule}"/>
+          <TextBlock Grid.Column="1" Text="4OPEN ADMIN" Classes="kicker" VerticalAlignment="Center" Margin="14,0"/>
+          <Border Grid.Column="2" Height="1" Background="{StaticResource Rule}"/>
+        </Grid>
+        <Grid Grid.Row="1" IsVisible="{Binding Verified}" ColumnDefinitions="*,Auto">
+          <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <Path Classes="icon" Data="{StaticResource LinkIcon}" Stroke="{StaticResource Jade}"/>
+            <TextBlock Text="{Binding EnvironmentName}" ToolTip.Tip="{Binding Endpoint}" MaxWidth="220"
+                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="{StaticResource Gold}"/>
+          </StackPanel>
+          <Button Grid.Column="1" Name="Switch" Content="Změnit" IsVisible="{Binding MultipleEnvironments}" IsEnabled="{Binding !SigningIn}"
+                  Command="{Binding ChangeEnvironmentCommand}" AutomationProperties.Name="Změnit prostředí" MinHeight="30"
+                  Padding="10,4" FontSize="13" VerticalAlignment="Center" TabIndex="6"/>
+        </Grid>
+        <StackPanel Grid.Row="2" IsVisible="{Binding !Verified}" Spacing="20" VerticalAlignment="Center">
+          <TextBlock Classes="heading" FontSize="23" Text="Výběr prostředí" IsVisible="{Binding MultipleEnvironments}"/>
+          <ComboBox Name="EnvironmentPicker" ItemsSource="{Binding Environments}" SelectedItem="{Binding EnvironmentName, Mode=TwoWay}"
+                    IsVisible="{Binding MultipleEnvironments}" IsEnabled="{Binding !SigningIn}" PlaceholderText="Vybrat prostředí"
+                    AutomationProperties.Name="Prostředí" HorizontalAlignment="Stretch" Height="44"/>
+          <TextBlock Classes="heading" FontSize="23" Text="Připojení k serveru" IsVisible="{Binding !MultipleEnvironments}"/>
+        </StackPanel>
+        <Button Grid.Row="3" Name="Verify" Content="Ověřit server" IsVisible="{Binding !Verified}" IsEnabled="{Binding CanDiscover}"
+                IsDefault="{Binding !Verified}" Classes="primary" Command="{Binding DiscoverCommand}"/>
+        <Grid Grid.Row="2" Grid.RowSpan="2" RowDefinitions="174,46" IsVisible="{Binding Verified}">
+          <StackPanel IsVisible="{Binding !MfaStep}" IsEnabled="{Binding !SigningIn}" Spacing="12" Margin="0,6,0,0">
+            <StackPanel>
+              <TextBlock Classes="field" Text="Uživatelské jméno"/>
+              <TextBox Name="Operator" Text="{Binding OperatorName, Mode=TwoWay}" MaxLength="50" TabIndex="1"
+                       IsUndoEnabled="False" AutomationProperties.Name="Uživatelské jméno"/>
+            </StackPanel>
+            <StackPanel>
+              <Grid>
+                <TextBlock Classes="field" Text="Heslo"/>
+                <TextBlock Name="CapsWarning" Text="Zapnutý Caps Lock" HorizontalAlignment="Right" FontSize="13"
+                           IsVisible="False" Foreground="{StaticResource Amber}"/>
+              </Grid>
+              <Grid>
+                <TextBox Name="PasswordBox" Text="{Binding Password, Mode=TwoWay}" MaxLength="256" PasswordChar="●" TabIndex="2"
+                         Padding="12,8,50,8" IsUndoEnabled="False" AutomationProperties.Name="Heslo"/>
+                <Button Name="Reveal" HorizontalAlignment="Right" Margin="3" Width="40" MinHeight="36" Padding="6"
+                        Background="Transparent" BorderThickness="0" TabIndex="4" ToolTip.Tip="Podržením zobrazíte heslo"
+                        AutomationProperties.Name="Podržením zobrazíte heslo">
+                  <Path Classes="icon" Stroke="{StaticResource Muted}" Data="M2,12 C7,3 17,3 22,12 C17,21 7,21 2,12 Z M15,12 A3,3 0 1 1 9,12 A3,3 0 1 1 15,12"/>
+                </Button>
+              </Grid>
+            </StackPanel>
+          </StackPanel>
+          <Button Grid.Row="1" Name="SubmitLogin" Classes="primary" IsVisible="{Binding !MfaStep}" TabIndex="3"
+                  IsDefault="{Binding !MfaStep}" Command="{Binding LoginCommand}" Content="Přihlásit se"/>
+          <StackPanel IsVisible="{Binding MfaStep}" IsEnabled="{Binding WaitingForMfa}" Spacing="12" Margin="0,10,0,0">
+            <TextBlock Classes="heading" Text="Dvoufázové ověření" FontSize="23"/>
+            <TextBlock Text="Šestimístný kód z ověřovací aplikace" FontSize="14"/>
+            <TextBox Name="OtpBox" Text="{Binding Otp, Mode=TwoWay}" MaxLength="6" TabIndex="1" PasswordChar="●" FontSize="18"
+                     TextAlignment="Center" IsUndoEnabled="False" AutomationProperties.Name="Kód MFA"/>
+          </StackPanel>
+          <Button Grid.Row="1" Name="SubmitMfa" Classes="primary" IsVisible="{Binding MfaStep}" IsEnabled="{Binding WaitingForMfa}" TabIndex="2"
+                  IsDefault="{Binding WaitingForMfa}" Command="{Binding SubmitCodeCommand}" Content="Ověřit kód"/>
+        </Grid>
+        <ProgressBar Grid.Row="4" Height="3" IsVisible="{Binding Busy}" IsIndeterminate="True" Foreground="{StaticResource Gold}"/>
+        <Grid Grid.Row="5" ColumnDefinitions="*,Auto">
+          <TextBlock Text="{Binding LoginStatus}" HorizontalAlignment="Center" VerticalAlignment="Center" Classes="caption" TextWrapping="Wrap"
+                     IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNullOrEmpty}}"/>
+          <TextBlock Text="{Binding Message}" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{StaticResource Amber}"
+                     IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+          <Button Grid.Column="1" Name="Cancel" Content="Zrušit" MinHeight="32" Padding="12,5" Margin="6,0,0,0" TabIndex="5"
+                  VerticalAlignment="Center" IsVisible="{Binding SigningIn}" Command="{Binding CancelLoginCommand}"/>
+        </Grid>
+      </Grid>
+    </ContentControl>
+    <Grid Grid.Row="2" Width="420" ColumnDefinitions="*,Auto" HorizontalAlignment="Center" VerticalAlignment="Center">
+      <TextBlock Classes="caption" Text="{Binding Version}"/>
+      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="7" IsVisible="{Binding Verified}">
+        <Ellipse Width="7" Height="7" Fill="{StaticResource Jade}"/>
+        <TextBlock Text="Server ověřen" Foreground="{StaticResource Jade}" FontSize="13"/>
+      </StackPanel>
+    </Grid>
+  </Grid>
+</Window>

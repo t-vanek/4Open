@@ -6,6 +6,14 @@ namespace TControl.Protocol.Tests;
 public class CodecTests
 {
     [Fact]
+    public void Invalid_string_length_cannot_overflow_the_remaining_packet()
+    {
+        var reader = new PacketReader(new PacketWriter(Msg.CT_ITEMFIND_ACK).WriteInt32(int.MaxValue).ToArray());
+        Assert.Empty(reader.ReadString());
+        Assert.Equal(0, reader.Remaining);
+    }
+
+    [Fact]
     public void Header_size_and_id_round_trip()
     {
         var w = new PacketWriter(Msg.CT_OPLOGIN_ACK);

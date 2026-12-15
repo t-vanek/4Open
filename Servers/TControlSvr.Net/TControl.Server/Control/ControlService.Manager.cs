@@ -23,11 +23,9 @@ public sealed partial class ControlService
             return;
         }
 
-        if (_state.FindManagerByName(id) is { } already)
+        if (_state.FindManagerByName(id) is not null)
         {
-            // C++: duplicate operator -> close the already-logged-in session and reject this one.
-            already.Conn.Close();
-            mgr.Conn.Close();
+            mgr.Send(BuildOpLoginAck(2, 0, 0));
             return;
         }
 
@@ -57,7 +55,7 @@ public sealed partial class ControlService
         string id = r.ReadString();
         string pw = r.ReadString();
         int authority = await OpLoginAuthorityAsync(id, pw);
-        if (authority == 0)
+        if (authority == 0 || _state.FindManagerByName(id) != null)
         {
             mgr.Send(new PacketWriter(Msg.CT_STLOGIN_ACK).WriteByte(1).WriteByte(0).ToArray());
             return;
@@ -95,42 +93,67 @@ public sealed partial class ControlService
         uint serviceId = r.ReadUInt32();
         byte start = r.ReadByte();
         if (_state.FindService(serviceId) is not { } svc) return;
-        if (_pendingStops.ContainsKey(svc.Id)) { SendControlResult(mgr, false); return; }
+        ChangeProcess(svc, start != 0, success => SendControlResult(mgr, success), legacy: true);
+    }
 
-        // C++ inits bRet=0; only the default (non STOPPED/RUNNING) case sets ACK_FAILED(1).
-        byte ret = 0;
+    // Only the worker batch calls this. The potentially long stop wait runs off the batch thread.
+    public Task<bool> ManageProcessAsync(uint id, bool start)
+    {
+        if (_state.FindService(id) is not { Process: not null } svc ||
+            _pendingStops.Values.Any(p => p.Service.Group.GroupId == svc.Group.GroupId &&
+                (p.Service.IsWorld || svc.IsWorld))) return Task.FromResult(false);
+        var finished = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        ChangeProcess(svc, start, success => finished.TrySetResult(success), legacy: false);
+        return finished.Task;
+    }
+
+    public bool Reconnect(uint id)
+    {
+        if (_state.FindService(id)?.Conn is not { } link) return false;
+        link.Conn.Close();
+        return true;
+    }
+
+    private void ChangeProcess(ServiceInstance svc, bool start, Action<bool> complete, bool legacy)
+    {
+        if (_pendingStops.ContainsKey(svc.Id)) { complete(false); return; }
         uint status = _svcCtl.GetStatus(svc) ?? svc.Status;
         switch (status)
         {
             case Proto.SvcStopped:
-                if (start != 0 && _svcCtl.Start(svc))
+                if (start && _svcCtl.Start(svc))
                 {
                     SetRestartIntent(svc, true);
                     SetServiceStatus(svc, Proto.SvcRunning, 0);
-                    ret = 1;
                     _log.LogInformation("Start service {Name}", svc.Name);
+                    complete(true);
+                    return;
                 }
                 break;
             case Proto.SvcRunning:
-                if (start == 0)
+                if (!start)
                 {
                     SetServiceStatus(svc, Proto.SvcStopPending, 0);
-                    BeginStop(svc, mgr);
+                    BeginStop(svc, complete);
                     return;
                 }
-                else if (!svc.ManagerControl) { SetRestartIntent(svc, true); ret = 1; }
+                if (!svc.ManagerControl) { SetRestartIntent(svc, true); complete(true); return; }
                 break;
             default:
-                ret = Proto.AckFailed;
-                break;
+                // Preserve the original CT_* acknowledgement for an unsupported process status.
+                complete(legacy && Proto.AckFailed == 1);
+                return;
         }
-        mgr.Send(new PacketWriter(Msg.CT_SERVICECONTROL_ACK).WriteByte(ret).ToArray());
+        complete(false);
     }
 
     /// <summary>Toggle auto-start; broadcast the new state to managers. C++ OnCT_SERVICEAUTOSTART_REQ.</summary>
     private void OnCT_SERVICEAUTOSTART_REQ(PacketReader r)
     {
-        _state.AutoStart = r.ReadByte() != 0;
+        if (r.Remaining != 1) return;
+        byte value = r.ReadByte();
+        if (value > 1) return;
+        _state.AutoStart = value == 1;
         BroadcastToManagers(new PacketWriter(Msg.CT_SERVICEAUTOSTART_ACK).WriteByte(_state.AutoStart ? (byte)1 : (byte)0).ToArray());
     }
 
@@ -140,6 +163,7 @@ public sealed partial class ControlService
         long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         foreach (var svc in _state.Services.Values)
         {
+            svc.ReceivedAt = null;
             svc.MaxUser = 0;
             svc.StopCount = 0;
             svc.LatestStop = 0;
@@ -182,7 +206,11 @@ public sealed partial class ControlService
         }
         svc.ActiveUser = activeUser;
 
-        uint ping = (uint)Math.Max(0, now - tick);
+        uint ping = unchecked((uint)now - tick);
+        svc.Sessions = session;
+        svc.Users = user;
+        svc.PingMs = ping;
+        svc.ReceivedAt = DateTimeOffset.UtcNow;
         foreach (var m in _state.Managers)
             m.Send(BuildServiceData(svc, session, user, ping, activeUser));
     }

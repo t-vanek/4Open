@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <Version>2.0.0-preview.5</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../TControl.Contracts/TControl.Contracts.csproj" />
+    <ProjectReference Include="../TControl.Server/TControl.Server.csproj" />
+    <PackageReference Include="WolverineFx" Version="6.59.1" />
+    <PackageReference Include="WolverineFx.RuntimeCompilation" Version="6.59.1" />
+    <PackageReference Include="OpenIddict.Server.AspNetCore" Version="7.10.1" />
+    <PackageReference Include="OpenIddict.Validation.AspNetCore" Version="7.10.1" />
+    <PackageReference Include="OpenIddict.Validation.ServerIntegration" Version="7.10.1" />
+    <PackageReference Include="OpenIddict.EntityFrameworkCore" Version="7.10.1" />
+    <InternalsVisibleTo Include="TControl.Host.Tests" />
+    <ProjectReference Include="../TControl.Operations/TControl.Operations.csproj" />
+    <PackageReference Include="Microsoft.AspNetCore.SignalR.Protocols.MessagePack" Version="10.0.13" />
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" Version="1.22.0" />
+    <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.22.0" />
+    <ProjectReference Include="../TControl.GameCommands/TControl.GameCommands.csproj" />
+  </ItemGroup>
+</Project>

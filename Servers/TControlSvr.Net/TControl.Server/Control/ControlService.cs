@@ -48,6 +48,8 @@ public sealed partial class ControlService
         _stopCompletion = stopCompletion;
     }
 
+    public DateTimeOffset LastMonitorCycle { get; private set; }
+    public PlatformSample? LastPlatform { get; private set; }
     public ControlState State => _state;
 
     // ===== connection lifecycle (all invoked on the batch task) =====
@@ -83,6 +85,7 @@ public sealed partial class ControlService
 
     public void OnServerDisconnected(PacketConnection conn, ServiceInstance svc)
     {
+        CancelSearches(conn);
         if (svc.Conn?.Conn != conn) return;
         svc.Conn = null;
         svc.RecvTick = 0;
@@ -183,7 +186,9 @@ public sealed partial class ControlService
             case Msg.CT_SERVICEMONITOR_REQ: OnCT_SERVICEMONITOR_REQ(srv, r); break;
             case Msg.CT_CHATBAN_ACK: OnCT_CHATBAN_ACK(r); break;
             case Msg.CT_MONSPAWNFIND_ACK: OnCT_MONSPAWNFIND_ACK(r); break;
-            case Msg.CT_ITEMFIND_ACK: OnCT_ITEMFIND_ACK(r); break;
+            case Msg.CT_ITEMFIND_ACK:
+                if (!TryCompleteSearch(srv, packet)) OnCT_ITEMFIND_ACK(r);
+                break;
             case Msg.CT_ITEMSTATE_ACK: OnCT_ITEMSTATE_ACK(r, packet); break;
             case Msg.CT_CASTLEINFO_ACK: OnCT_CASTLEINFO_ACK(r, packet); break;
             case Msg.CT_CASTLEGUILDCHG_ACK: OnCT_CASTLEGUILDCHG_ACK(r, packet); break;
@@ -279,7 +284,9 @@ public sealed partial class ControlService
             }
         }
 
-        if (_platform.Sample(_options.LocalMachineId) is { } sample)
+        LastMonitorCycle = DateTimeOffset.UtcNow;
+        LastPlatform = _platform.Sample(_options.LocalMachineId);
+        if (LastPlatform is { } sample)
             foreach (var manager in _state.Managers.Where(m => m.Authority <= (byte)ManagerClass.Service))
                 manager.Send(new PacketWriter(Msg.CT_PLATFORM_ACK).WriteByte(_options.LocalMachineId)
                     .WriteUInt32(sample.Cpu).WriteUInt32(sample.Mem).WriteFloat(sample.Net));

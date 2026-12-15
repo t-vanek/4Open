@@ -13,6 +13,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="TControl.Data.Tests" />
     <ProjectReference Include="..\TControl.Protocol\TControl.Protocol.csproj" />
   </ItemGroup>
 

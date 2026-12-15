@@ -29,7 +29,8 @@ public sealed class PacketReader
     public ushort Id => PacketHeader.ReadId(_buf);
     public int Remaining => Math.Max(0, _end - _pos);
 
-    private bool CanRead(int length) => _pos + length <= _end;
+    // Subtraction preserves the zero-fill contract even when a declared length would overflow the offset.
+    private bool CanRead(int length) => length >= 0 && length <= _end - _pos;
 
     public byte ReadByte()
     {

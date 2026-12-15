@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>FourOpen.Admin.Client</RootNamespace>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <Version>0.2.0-preview.5</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="4OpenAdmin.Client.Tests" />
+    <InternalsVisibleTo Include="TControl.Host.Tests" />
+    <ProjectReference Include="../../../../Servers/TControlSvr.Net/TControl.Contracts/TControl.Contracts.csproj" />
+    <PackageReference Include="DnsClient" Version="1.8.0" />
+    <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="10.0.13" />
+    <ProjectReference Include="../../../../Servers/TControlSvr.Net/TControl.Protocol/TControl.Protocol.csproj" />
+    <PackageReference Include="Microsoft.AspNetCore.SignalR.Protocols.MessagePack" Version="10.0.13" />
+  </ItemGroup>
+</Project>

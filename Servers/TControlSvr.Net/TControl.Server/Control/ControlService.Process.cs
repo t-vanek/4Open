@@ -7,14 +7,14 @@ public sealed record ProcessStopResult(uint ServiceId, Guid OperationId, bool Su
 
 public sealed partial class ControlService
 {
-    private sealed record PendingStop(Guid Id, ServiceInstance Service, ManagerSession Manager);
+    private sealed record PendingStop(Guid Id, ServiceInstance Service, Action<bool> Complete);
     private readonly Dictionary<uint, PendingStop> _pendingStops = new();
     private readonly Dictionary<uint, Task> _stopTasks = new();
     private readonly ConcurrentQueue<ProcessStopResult> _stopResults = new();
 
-    private void BeginStop(ServiceInstance service, ManagerSession manager)
+    private void BeginStop(ServiceInstance service, Action<bool> complete)
     {
-        var pending = new PendingStop(Guid.NewGuid(), service, manager);
+        var pending = new PendingStop(Guid.NewGuid(), service, complete);
         _pendingStops.Add(service.Id, pending);
         Task<bool> operation;
         try { operation = _svcCtl.StopAsync(service, _operationCancellation.Token); }
@@ -61,7 +61,7 @@ public sealed partial class ControlService
             SetServiceStatus(service, Proto.SvcStopped, 0);
         }
         else SetServiceStatus(service, _svcCtl.GetStatus(service) ?? Proto.SvcRunning, 0);
-        SendControlResult(pending.Manager, result.Success);
+        pending.Complete(result.Success);
     }
 
     private static void SendControlResult(ManagerSession manager, bool success)

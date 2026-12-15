@@ -1,0 +1,161 @@
+# TControl 2.0.0-preview.5, 4OpenAdmin.Client 0.2.0-preview.5 a Avalonia 0.1.3
+
+TControl.Host je alternativní spustitelný server pro .NET 10. Jedna osobní relace přes SignalR na `/admin/v2` slouží ke čtení, povoleným změnám a příjmu událostí. Host používá stávající herní konektory, plánovač i správce procesů. V tomto režimu se neotevírá starý port 3615. Spouštějte jediného správce pro dané prostředí. Každé prostředí potřebuje vlastní databázi správy a vlastní soukromý adresář stavu procesů.
+
+## Přechod z preview.4
+
+Nejdříve aktualizujte TControl.Host a potom desktop. Profily, databázové schéma, klíče a registrace MFA se nemění. Server nadále obsluhuje dosavadní konzoli i desktop 0.1.2. Verze 0.1.3 vyžaduje nativní protokol 2. Při odpovědi staršího serveru se odeslání hesla zastaví.
+
+Pro účet s druhým faktorem vrací autorizační endpoint po správném heslu jednorázovou výzvu s platností 90 sekund. Výzva patří ke konkrétnímu účtu, jeho bezpečnostnímu razítku, roli a autorizačním parametrům včetně PKCE, state a ochrany CSRF. Server před přijetím kódu znovu ověří aktivaci účtu. V paměti udržuje nejvýše 512 současných výzev. Po restartu je nutné zadat heslo znovu. Audit rozlišuje MfaRequired, Denied a Verified. Klient získá autorizační kód až po dokončení všech požadovaných kroků.
+
+## Přechod z preview.3
+
+Aktualizujte hostitele před nasazením nového desktopu. Databázové schéma se nemění. TControl.Host nově poskytuje nativní výzvu na autorizačním endpointu pro 4OpenAdmin. Dřívější postup v konzoli nadále funguje. V prostředí s nastaveným `Identity__Issuer` použijte `dotnet TControl.Host.dll --export-profile "4Open • Produkce" > 4openadmin.profiles.json`. Soubor přeneste vedle knihovny desktopu a zabezpečte ho proti změnám. Podrobnosti jsou v `Tools/4OpenAdmin/DISCOVERY.md` a v balíčku v `desktop/DISCOVERY.md`.
+
+## Přechod z preview.2
+
+Zastavte předchozího hostitele, zazálohujte samostatnou databázi správy i klíče a se stejnou konfigurací spusťte `dotnet TControl.Host.dll --init-db`. Příkaz doplní tabulku GameReports. Lze jej spustit opakovaně. Běžný účet služby potřebuje práva SELECT, INSERT a UPDATE nad GameReports. Před nasazením ověřte obnovu ze zálohy. Do herní databáze se tato tabulka neinstaluje.
+
+## Herní příkazy v preview.3
+
+Modul TControl.GameCommands používá lokální handlery Wolverine. Čekání na World probíhá mimo frontu ControlWorker. Na stejné relaci lze souběžně volat až čtyři metody. Do konzole přibyly následující příkazy.
+
+| Konzole | Metoda klienta | Význam |
+|---|---|---|
+| `items 1 77` | FindItemsAsync | Vyhledá předmět číslo 77 ve skupině 1 |
+| `items 1 0 Café` | FindItemsAsync | Hledá podle názvu, nejvýše 128 znaků Latin-1 |
+| `announce 1 Restart za 15 minut.` | PreviewAnnouncementAsync | Vrátí náhled pro jednu skupinu |
+| `announce all Restart za 15 minut.` | PreviewAnnouncementAsync | Výslovný výběr všech povolených skupin |
+| `send PREVIEW_GUID` | SendAnnouncementAsync | Vypíše OperationId a potvrdí konkrétní náhled |
+| `game-operation GUID` | GetGameOperationAsync | Načte vlastní výsledek podle OperationId |
+
+World je identifikován službou i konkrétním TCP spojením. Protokol vrací 32bitové číslo dotazu. Limit čekání je 3 s, nejvýše 32 služeb World v dotazu, 128 rozpracovaných požadavků na World a 2 048 položek v jedné odpovědi. Výsledek každého World má vlastní stav. `EmptyUnverified` znamená, že World vrátil nulu záznamů, což se může stát také při chybě herní databáze. Rozlišují se i stavy Timeout, Malformed, TooManyItems, Disconnected a Unavailable.
+
+Náhled platí 60 sekund a je v paměti konkrétního hostitele. Platí limit 16 aktivních náhledů na osobu a 256 celkem. Text musí mít 1 až 1 024 bajtů v Latin-1 bez řídicích znaků. České znaky mimo tuto sadu vyžadují dohodnutou změnu herního protokolu. Ve skupině mají přednost připojené služby Relay. Pokud žádná není připojená, použijí se připojené Map dané skupiny. Nedostupné skupiny zůstávají v přehledu. Změna příjemců nebo výměna spojení před potvrzením vrací Rejected s důvodem TargetChanged. Připravte nový náhled.
+
+Před zápisem se společně uloží úmysl, identifikátor náhledu a seznam cílů. Text se do evidence operací ani do auditu neukládá. Potvrzený náhled se spotřebuje. Opakování téhož OperationId a PreviewId vrátí uložený výsledek. Záměna náhledu vrátí OperationConflict. `Sent` dokládá zápis do spojení s herní službou. Zobrazení zprávy hráčům nelze ověřit. `Partial` znamená úspěch u části cílů. Při výpadku zkontrolujte jednotlivé cíle podle OperationId. Stav Accepted bez uloženého výsledku se po restartu změní na Unknown. Server oznámení automaticky neopakuje.
+
+Výchozí rozsah zahrnuje všechny nenulové skupiny. Omezte jej pro roli například hodnotou `GameGroups__Roles__5=1,2` a pro účet pomocí `GameGroups__Operators__<GUID>=2,3`. V tomto příkladu má účet role 5 přístup pouze ke skupině 2. Použijte GUID operátora včetně pomlček. Omezení platí pro herní příkazy a čtení jejich výsledků. Přehled infrastruktury nadále vyžaduje services.read a je společný. Při vlastních seznamech oprávnění musí mít odesílatel i game.operations.read.own.
+
+## Desktopový klient
+
+Spusťte `dotnet out/desktop/4OpenAdmin.Avalonia.dll` nebo ze zdrojů `dotnet run --project Tools/4OpenAdmin/src/4OpenAdmin.Avalonia -c Release`. Použijte .NET 10 a grafické prostředí. Klient ověří server podle profilu a zobrazí formulář s účtem a heslem přímo v Avalonii. Případné MFA následuje ve druhém kroku. Prohlížeč ani volný místní port nepotřebuje. Bez nainstalovaného profilu zkouší pouze místní vývojový server. Při přechodu z konzole nejprve zadejte `disconnect`. Pro jednu osobu zůstává jedna relace.
+
+Záložky zpřístupní služby, hledání, potvrzení oznámení a historii oznámení v aktuální relaci podle oprávnění. Poslední snímek zůstane při výpadku viditelný s časem pořízení, změny se zablokují. Po obnovení se klient znovu dotáže na neuzavřené operace. Po odhlášení lze výsledek znovu dohledat ručně podle uloženého OperationId.
+
+## Změny v preview.2
+
+- `TControl.Persistence` obsahuje databázový model, aktualizaci schématu a audit.
+- `TControl.Security` ověřuje hesla a druhý faktor, řídí osobní relace a vyhodnocuje oprávnění.
+- `TControl.Operations` zpracovává zápisy a obnovuje nedokončené operace. Wolverine volá handlery lokálně.
+- `TControl.Host` propojuje moduly, OpenIddict, SignalR a OpenTelemetry. Server nabízí JSON i MessagePack. Nový klient standardně používá MessagePack.
+
+**Přechod z preview.1** vyžaduje zastavení starého hostitele a zálohu databáze. Spusťte `dotnet TControl.Host.dll --init-db` s připojením k dosavadní samostatné databázi správy. Aktualizace doplní tabulky Audit, Dispatches a Factors, upraví registraci OpenIddict a zachová účty, nastavení i výsledky operací. Pokud najde jen část nových tabulek, skončí chybou. Před spuštěním produkčního serveru zaregistrujte druhý faktor operátorům a ověřte dostupnost stejných klíčů Data Protection při správě účtů i za běhu.
+
+## Izolovaná zkouška
+
+Následující příkazy se spouštějí v Bash z kořene repozitáře. Vyžadují .NET 10 SDK a platný lokální certifikát pro localhost, kterému důvěřuje klient i prohlížeč. Na podporovaných platformách lze použít `dotnet dev-certs https --trust`. Certifikáty v testech se vytvářejí jen pro daný běh.
+
+```bash
+dotnet test Servers/TControlSvr.Net/TControlSvr.slnx -c Release
+dotnet test Tools/4OpenAdmin/4OpenAdmin.slnx -c Release
+dotnet publish Servers/TControlSvr.Net/TControl.Host -c Release -o ./out/control
+dotnet publish Tools/4OpenAdmin/src/4OpenAdmin.Console -c Release -o ./out/admin
+dotnet publish Tools/4OpenAdmin/src/4OpenAdmin.Avalonia -c Release -o ./out/desktop
+```
+
+V prvním terminálu přejděte do adresáře s hostem. Vlastní heslo o 14 až 256 znacích zadejte do skrytého vstupu. Přihlášení podporuje 1 až 50 ASCII písmen, číslic nebo znaků `._@-`. Velikost písmen v přihlašovacím jménu nehraje roli.
+
+```bash
+cd out/control
+umask 077
+export DOTNET_ENVIRONMENT=Development
+export ASPNETCORE_URLS=https://localhost:7443
+export ConnectionStrings__LocalState="Data Source=$PWD/state.db"
+dotnet TControl.Host.dll --init-db
+read -rsp 'Heslo operátora: ' password
+printf '%s\n' "$password" | dotnet TControl.Host.dll --create-operator alice 4
+unset password
+dotnet TControl.Host.dll
+```
+
+Ve druhém terminálu spusťte `dotnet out/admin/4OpenAdmin.Console.dll --server https://localhost:7443`. Otevře se systémový prohlížeč. Pro konzoli musí být návratový port `127.0.0.1:49174` volný. Klient ověřuje parametr state a používá Authorization Code s PKCE S256. Přístupový token platí 15 minut. Konzole a `AdminSessionV2.SignInAsync` zahájí obnovu po 85 % platnosti. Po obměně tokenu uzavřou starý WebSocket, obnoví původní relaci na novém spojení a stáhnou aktuální snímek. Obnovovací token je jen v paměti. Po osmi hodinách je třeba nové přihlášení. Při neúspěšné obnově klient relaci ukončí. Pro ověření souběhu použijte druhý osobní účet.
+
+Bez herní databáze nebo konfigurace serverů je topologie prázdná. Na izolované instanci zkuste postupně `status`, `probe`, `autostart on`, `operation GUID`, `refresh`, `status` a `disconnect`. Hodnotu GUID nahraďte ID vypsaným před zápisem. Změna AutoStart je globální a může spustit nakonfigurované služby. V existujícím prostředí ji zkoušejte jen po schválení.
+
+## Druhý faktor a oprávnění
+
+Příkaz `dotnet TControl.Host.dll --enroll-mfa alice` spusťte v soukromém terminálu bez přesměrování nebo nahrávání výstupu. Zobrazenou adresu otpauth předejte jen vlastníkovi účtu. Do autentizační aplikace lze ručně zadat hodnotu `secret` z adresy a vybrat TOTP, SHA-1, šest číslic a interval 30 sekund. Při přihlášení zadejte jednorázový kód. Zajistěte správný čas na obou zařízeních. Starší nebo již přijatý krok se odmítne. Opětovné spuštění příkazu nahradí klíč a zneplatní staré relace.
+
+V produkci se MFA vyžaduje ve výchozím nastavení. Pro vývoj je registrace volitelná. Po registraci musí daný účet zadávat kód vždy. Klíče TOTP jsou chráněny ASP.NET Core Data Protection. V produkci se svazek klíčů chrání certifikátem `Identity__EncryptionFile`. Při výměně certifikátu nebo přesunu na jiný server zachovejte možnost dešifrovat původní klíče. Klíče a certifikát bezpečně zálohujte odděleně od SQL databáze.
+
+Oprávnění vyhodnocuje server u každého příkazu. Výchozí seznam pro každou roli lze omezit přes `Permissions__1` až `Permissions__7`. Například `Permissions__4=services.read,services.start,operations.read.own` umožní roli 4 číst stav, spouštět služby a dohledávat vlastní operace. Zastavení služby i změna AutoStart budou odmítnuty. Neznámé položky a pokusy o rozšíření nad základní práva role se ignorují. Pro vstup do relace musí zůstat `services.read`.
+
+| Oprávnění | Výchozí role |
+|---|---|
+| `services.read` | 1 až 7 |
+| `services.start`, `services.stop`, `services.reconnect` | 1 až 4 |
+| `services.autostart.write`, `operations.read.own` | 1 až 4 |
+| `deployment.preversions.read` | 1 a 2 |
+| `audit.read` | 1 |
+| `items.search`, `announcements.send.all` | 1 |
+| `announcements.send`, `game.operations.read.own` | 1 až 5 |
+
+## Účty a SQL Server
+
+V2 má vlastní účty v tabulce Operators. Původní TOPLogin vrací pouze úroveň a v dostupných migracích chybí jeho tělo. Účty se automaticky nepárují ani nepřenášejí. Správce zřídí jeden účet každé osobě. `--disable-operator alice` deaktivuje účet a změní jeho bezpečnostní identifikátor. Každý požadavek kontroluje aktivní účet. Publikování událostí kontroluje příjemce při každé aktualizaci. Dosud vydané tokeny tím ztratí přístup.
+
+SQL Server používá samostatnou prázdnou databázi s výchozím schématem dbo. `--init-db` vytvoří přes EF Core tabulky, nainstaluje pevnou proceduru `dbo.TOPLoginV2` z Accounts.cs a zaregistruje veřejného klienta OpenIddict. Při prvním spuštění převezme `Control:AutoStart`. Další spuštění uloženou hodnotu zachovají. Podporována je nová instalace a přechod z preview.1 i preview.2. Nepoužívejte ji nad herní databází ani sdílenou databází aplikací.
+
+Procedura přijímá jediný parametr `@Login nvarchar(50)`. Vyhledá aktivní účet s platnou rolí pevným příkazem SELECT. Ověření hesla provede na serveru ASP.NET Core PasswordHasher s náhodnou solí a PBKDF2. Heslo se do SQL neposílá. V původní vrstvě TControl.Data se procedury vybírají z pevného seznamu. Poziční parametry zůstaly zachované. Tato změna nepokrývá případné dynamické SQL uvnitř původních procedur z databázové zálohy.
+
+Pro běžnou službu oddělte přihlašovací údaje k databázi od účtu, který vytváří schéma a zřizuje operátory. Povolte spuštění TOPLoginV2, čtení Id, Role, Stamp a Enabled z Operators a potřebné operace nad tabulkami OpenIddict, Settings, Receipts, Outbox a Dispatches. Tabulka Factors potřebuje čtení a aktualizaci LastStep, Audit potřebuje čtení a vkládání záznamů. Běžný účet nepotřebuje oprávnění měnit schéma nebo zřizovat operátory. Omezte přístup k zálohám, hashům, certifikátům a konfiguraci. Do logů neukládejte těla požadavků, tokeny ani návratové URL s kódem.
+
+## Provozní konfigurace
+
+Pro jiné prostředí než Development nastavte následující hodnoty pomocí chráněné konfigurace. Klíče jsou uvedeny ve formátu proměnných prostředí.
+
+| Klíč | Význam |
+|---|---|
+| `ASPNETCORE_URLS` | HTTPS adresa Kestrelu, například `https://control.example.org:7443` |
+| `Kestrel__Certificates__Default__Path` a `Kestrel__Certificates__Default__Password` | Serverový certifikát HTTPS |
+| `Identity__RequireMfa` | Vyžadovat registraci druhého faktoru u všech účtů |
+| `Identity__KeyDirectory` | Trvalý soukromý adresář pro Data Protection, společný pro nástroje a službu |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | Volitelná adresa důvěryhodného OTLP kolektoru |
+| `Identity__Issuer` | Pevná veřejná HTTPS adresa vydavatele v kořeni hostitele |
+| `Identity__SigningFile` a `Identity__SigningPassword` | Podpisový PFX s privátním klíčem |
+| `Identity__EncryptionFile` a `Identity__EncryptionPassword` | Samostatný šifrovací PFX s privátním klíčem |
+| `ConnectionStrings__ControlState` | Vyhrazená SQL Server databáze správy s ověřeným TLS |
+| `Control__Db__GlobalConnectionString` | Volitelná herní databáze TGlobal_gsp pro topologii, události a předverze |
+| `Control__ProcessStateDirectory` | Trvalá soukromá cesta pro evidenci procesů, na Linuxu režim 0700 |
+
+V Development lze použít SQLite přes `ConnectionStrings__LocalState` a dočasné klíče OpenIddict. SQL Server má při současném nastavení přednost. Další volby `Control` včetně PeerTls pro World a Map jsou v [dokumentaci serveru](../README.md). U relativních cest zkontrolujte pracovní adresář hostitele. Používejte pro spravované procesy samostatné nastavení tajných hodnot.
+
+## Audit a diagnostika
+
+Příkaz `audit` zobrazí posledních 25 záznamů. `GetAuditAsync` umožňuje vyžádat 1 až 100 záznamů. Ukládají se ověření účtu, správa účtů, výměna a obnova tokenů, volání administrátorského rozhraní včetně odmítnutí, odpojení a změny výsledků operací. Stav Handled vyjadřuje zpracování volání. Zda operace uspěla, určuje samostatný výsledek operace. Při lokální správě účtů je u akce uveden cílový účet. Přístup k příkazové řádce spravujte a auditujte také v operačním systému. Audit nepokrývá původní TCP, přímé zásahy do SQL ani síťová odmítnutí před vstupem do aplikace. Zajistěte vlastní archivaci a sledování růstu tabulky.
+
+OpenTelemetry používá název `FourOpen.TControl` pro aktivity a metriky. Měří počty spojení, volání a jejich dobu, problémy při aktualizaci snímků a nejisté operace nalezené při obnově. Značky metrik obsahují pouze metodu a kategorii výsledku. Bez nakonfigurovaného OTLP cíle se data mimo proces neposílají.
+
+## Chování při výpadku
+
+Přijatý požadavek na správu služby se uloží společně se záznamem Dispatches. Fronta má nejvýše 32 položek. Před zahájením server znovu prověří účet a oprávnění. Poté trvale zaznamená zahájení. Po restartu provede pouze dosud nezahájené příkazy. Jestliže už mohl vzniknout účinek, přečte aktuální stav služby a vrátí Unknown s důvodem CheckService. Stejný stav služby může způsobit i jiná akce. Stará operace bez záznamu o zahájení vrátí UntrackedBeforeRestart. V těchto případech se příkaz neopakuje.
+
+- Druhé přihlášení stejné osoby vrátí `AlreadyLoggedIn`. Po výpadku zůstává relace rezervována 30 sekund. Obnova používá původní ID, stejnou identitu a jednorázový náhodný doklad. Server drží jeho otisk. Odhlášení rezervaci ruší. Po restartu hostitele je potřeba nová relace.
+- SignalR přenáší dotazy a události. Wolverine volá lokální handlery zápisů. AutoStart používá revizi, jedinečnou dvojici operátor a OperationId a jednu transakci pro nastavení, výsledek a oznámení. Při souběhu získá vítěz Applied a druhý zápis Rejected s VersionConflict. Projekce se aktualizuje přibližně jednou za sekundu a může sloučit změny do posledního stavu. Po restartu nový snímek pokrývá neodeslané změny.
+- Příkazy `start ID`, `stop ID` a `reconnect ID` přijímají číselné ID služby. Výsledek Accepted znamená přijetí. Konečný stav zjistíte přes `operation GUID`. Reconnect potvrzuje pokyn k uzavření existujícího spojení, připojení ověřte ve stavu služby. Při přerušení operace nebo restartu může být výsledek Unknown. Zkontrolujte skutečný stav před novým příkazem. Klient neopakuje zápisy automaticky.
+- Při výpadku klienta je `LiveSnapshot` prázdný. Po obnově přijde nový snímek. Pro automatizaci si volající ukládá vlastní OperationId před odesláním. Konzole ho vypíše. V2 neprovádí automatický návrat na TCP.
+
+## Přechod a ověření
+
+Zastavte přijímání změn a dokončete operace původního správce. Zálohujte jeho stav. Na Linuxu přejděte se zastavenými službami na stejnou verzi lokálního protokolu v TControl, Login, World, Map a Patch. Hodnota StartedUtc v linuxovém záznamu nyní obsahuje čas vzniku procesu v taktech jádra spolu s BootId. Starší živý proces bez ověřitelného záznamu správce odmítne převzít. Ověřte nastavení AutoStart před inicializací a zachovejte individuální zákazy restartu. Při návratu ke staré verzi nejdříve zastavte nový host, vyřešte nejisté operace a slaďte konfiguraci. Původní TCP server má oddělené přihlášení a nastavení.
+
+Automatické testy zahrnují Kestrel s certifikátem platným pouze pro test, formulář s ochranou CSRF, PKCE, WebSocket, výpadek spojení, souběh, revokaci, SQL parametry a simulovaný stav po pádu. Testy používají SQLite a generování SQL příkazů bez připojení. Volitelné testy potřebují `TCONTROL_TEST_STATE` pro inicializovanou testovací databázi správy a `TCONTROL_TEST_GLOBAL` pro testovací TGlobal_gsp.
+
+Pro integrační běh s reálným SQL Serverem nastavte `TCONTROL_TEST_SQL_SANDBOX` na připojení k izolovanému vývojovému serveru s právem vytvářet databáze. Test vytvoří databázi s náhodným názvem TControlTest_ a po dokončení ji odstraní. Připojení nezapisujte do repozitáře. Pro zátěžovou zkoušku nastavte také `TCONTROL_LOAD_SECONDS` na délku měření v sekundách. Hodnota 60 spustí minutovou zkoušku, hodnota 86400 celodenní běh. Test používá 20 měřených osobních relací, 200 simulovaných služeb v paměti, skutečný WebSocket a SQL audit. Spouštějte nad samostatným serverem s dostatkem prostoru pro audit.
+
+```bash
+dotnet test Servers/TControlSvr.Net/TControl.Host.Tests -c Release --filter FullyQualifiedName~SqlServerRoundTrip --logger "console;verbosity=detailed"
+```
+
+Tento náhled pokrývá ovládání služeb, vyhledání předmětu a oznámení. Přenos ostatních GM příkazů, úprav herních událostí, publikování verzí a uploadu zůstává v původním administračním API. Přepnutí produkčních klientů, ověření pod Windows, celodenní zátěžová zkouška a test s reálnými herními službami patří k dalším etapám migrace.

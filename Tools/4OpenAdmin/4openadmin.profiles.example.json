@@ -1,0 +1,13 @@
+{
+  "Profiles": [
+    {
+      "Name": "4Open • Produkce",
+      "Issuers": ["https://control.example.org/"]
+    },
+    {
+      "Name": "4Open • Test",
+      "SrvDomain": "ops.example.org",
+      "Issuers": ["https://test-a.example.org:7443/", "https://test-b.example.org:7443/"]
+    }
+  ]
+}

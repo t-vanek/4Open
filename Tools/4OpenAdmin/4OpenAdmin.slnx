@@ -1,0 +1,14 @@
+<Solution>
+  <Folder Name="/Control/">
+    <Project Path="../../Servers/TControlSvr.Net/TControl.Protocol/TControl.Protocol.csproj" />
+    <Project Path="../../Servers/TControlSvr.Net/TControl.Contracts/TControl.Contracts.csproj" />
+    <Project Path="../../Servers/TControlSvr.Net/TControl.Data/TControl.Data.csproj" />
+    <Project Path="../../Servers/TControlSvr.Net/TControl.Server/TControl.Server.csproj" />
+  </Folder>
+  <Project Path="src/4OpenAdmin.Client/4OpenAdmin.Client.csproj" />
+  <Project Path="src/4OpenAdmin.Console/4OpenAdmin.Console.csproj" />
+  <Project Path="tests/4OpenAdmin.Client.Tests/4OpenAdmin.Client.Tests.csproj" />
+  <Project Path="tests/4OpenAdmin.IntegrationTests/4OpenAdmin.IntegrationTests.csproj" />
+  <Project Path="src/4OpenAdmin.Avalonia/4OpenAdmin.Avalonia.csproj" />
+  <Project Path="tests/4OpenAdmin.Avalonia.Tests/4OpenAdmin.Avalonia.Tests.csproj" />
+</Solution>

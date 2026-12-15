@@ -6,4 +6,12 @@
   <Project Path="TControl.Data.Tests/TControl.Data.Tests.csproj" />
   <Project Path="TControl.Server/TControl.Server.csproj" />
   <Project Path="TControl.Server.Tests/TControl.Server.Tests.csproj" />
+  <Project Path="TControl.Contracts/TControl.Contracts.csproj" />
+  <Project Path="TControl.Host/TControl.Host.csproj" />
+  <Project Path="../../Tools/4OpenAdmin/src/4OpenAdmin.Client/4OpenAdmin.Client.csproj" />
+  <Project Path="TControl.Host.Tests/TControl.Host.Tests.csproj" />
+  <Project Path="TControl.Persistence/TControl.Persistence.csproj" />
+  <Project Path="TControl.Security/TControl.Security.csproj" />
+  <Project Path="TControl.Operations/TControl.Operations.csproj" />
+  <Project Path="TControl.GameCommands/TControl.GameCommands.csproj" />
 </Solution>

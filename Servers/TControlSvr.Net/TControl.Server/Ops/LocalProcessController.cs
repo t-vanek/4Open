@@ -1,3 +1,4 @@
+using FourOpen.Hosting;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO.Pipes;
@@ -58,12 +59,16 @@ public sealed class LocalProcessController : IServiceController, IAsyncDisposabl
         catch (ArgumentException) { _store.Write(Stopped(record)); return null; }
         try
         {
-            if (process.HasExited || process.StartTime.ToUniversalTime().Ticks != record.StartedUtc)
+            if (OperatingSystem.IsLinux() && record.BootId is null && !process.HasExited)
+                throw new IOException("Legacy Linux process record requires operator verification.");
+            if (process.HasExited || record.BootId != ProcessBirth.BootId())
             {
                 process.Dispose();
                 _store.Write(Stopped(record));
                 return null;
             }
+            if (ProcessBirth.Read(process) != record.StartedUtc)
+                throw new IOException("Recorded process birth time does not match.");
             var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
             if (!string.Equals(process.MainModule?.FileName, record.Executable, comparison))
                 throw new IOException("Recorded executable does not match the running process.");
@@ -145,6 +150,13 @@ public sealed class LocalProcessController : IServiceController, IAsyncDisposabl
                 {
                     WorkingDirectory = DirectoryFor(configuration), UseShellExecute = false, CreateNoWindow = true,
                 };
+                // The manager's database and signing secrets must not leak into game processes.
+                foreach (var name in start.Environment.Keys.ToArray())
+                    if (name.StartsWith("Identity__", StringComparison.OrdinalIgnoreCase) ||
+                        name.StartsWith("ConnectionStrings__ControlState", StringComparison.OrdinalIgnoreCase) ||
+                        name.StartsWith("ConnectionStrings__LocalState", StringComparison.OrdinalIgnoreCase) ||
+                        name.StartsWith("Kestrel__Certificates__", StringComparison.OrdinalIgnoreCase))
+                        start.Environment.Remove(name);
                 foreach (string argument in configuration.Arguments) start.ArgumentList.Add(argument);
                 foreach (var (name, value) in configuration.Environment) start.Environment[name] = value;
                 start.Environment["FOUROPEN_CONTROLLED_PROCESS"] = "1";
@@ -154,7 +166,7 @@ public sealed class LocalProcessController : IServiceController, IAsyncDisposabl
                 try
                 {
                     process = Process.Start(start) ?? throw new InvalidOperationException("Process did not start.");
-                    record = record with { ProcessId = process.Id, StartedUtc = process.StartTime.ToUniversalTime().Ticks };
+                    record = record with { ProcessId = process.Id, StartedUtc = ProcessBirth.Read(process), BootId = ProcessBirth.BootId() };
                     _children.Add(service.Id, new Child(process, record));
                     _store.Write(record);
                 }
