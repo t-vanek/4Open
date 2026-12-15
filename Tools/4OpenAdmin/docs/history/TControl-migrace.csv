@@ -1,0 +1,56 @@
+﻿Zdroj zprávy;Zpráva CT;ID;Nejnižší povolená role v1;Cílový modul;Etapa;Větev v revizi 590d54df;Podmínka migrace
+Správce;CT_OPLOGIN_REQ;0x9302;Přihlášení;Sessions;B;ControlService.cs:124;OIDC a OpenSession. Původní přihlášení jen v adaptéru v1.
+Správce;CT_STLOGIN_REQ;0x9331;Přihlášení;Vyřadit;B;ControlService.cs:125;Ve v2 bez náhrady. V přechodném adaptéru výchozí zákaz.
+Správce;CT_SERVICESTAT_REQ;0x9307;GmLevel3;Monitoring;B;ControlService.cs:126;Kontrola čerstvosti a úplnosti stavu. Zachovat směr monitorovacích zpráv CT.
+Správce;CT_SERVICECONTROL_REQ;0x9309;Service;Services;D;ControlService.cs:127;Serializace operací pro stejný cíl a ověření výsledku.
+Správce;CT_SERVICEAUTOSTART_REQ;0x934B;Service;Services;C;ControlService.cs:128;Adresný výsledek, verze nastavení a samostatná událost.
+Správce;CT_SERVICEDATACLEAR_REQ;0x934F;All;Services;D;ControlService.cs:129;Serializace operací pro stejný cíl a ověření výsledku.
+Správce;CT_RECONNECT_REQ;0x9347;Service;Services;D;ControlService.cs:130;Obnovuje pouze spojení s herní službou.
+Správce;CT_CHATBANLIST_REQ;0x9355;All;GameCommands;E;ControlService.cs:131;Oddělit stav souběžných operací, předejít záměně odpovědí.
+Správce;CT_CHATBANLISTDEL_REQ;0x9357;All;GameCommands;E;ControlService.cs:132;Oddělit stav souběžných operací, předejít záměně odpovědí.
+Správce;CT_SERVICEUPLOADSTART_REQ;0x9322;Control;Deployment;E;ControlService.cs:135;Vlastník přenosu, limit velikosti, bezpečné dokončení nebo zrušení.
+Správce;CT_SERVICEUPLOAD_REQ;0x9324;Control;Deployment;E;ControlService.cs:136;Vlastník přenosu, limit velikosti, bezpečné dokončení nebo zrušení.
+Správce;CT_SERVICEUPLOADEND_REQ;0x9326;Control;Deployment;E;ControlService.cs:137;Vlastník přenosu, limit velikosti, bezpečné dokončení nebo zrušení.
+Správce;CT_UPDATEPATCH_REQ;0x9328;Control;Deployment;E;ControlService.cs:138;Vlastník přenosu, limit velikosti, bezpečné dokončení nebo zrušení.
+Správce;CT_PREVERSIONTABLE_REQ;0x9378;Control;Deployment;B;ControlService.cs:139;Odlišit nedostupnost DB od prázdného seznamu.
+Správce;CT_PREVERSIONUPDATE_REQ;0x937A;Control;Deployment;E;ControlService.cs:140;Vlastník přenosu, limit velikosti, bezpečné dokončení nebo zrušení.
+Správce;CT_ANNOUNCEMENT_REQ;0x932A;GmLevel1;GameCommands;E;ControlService.cs:143;Preferovat Relay a ověřit náhradní cestu pro každou skupinu zvlášť.
+Správce;CT_USERKICKOUT_REQ;0x932C;GmLevel2;GameCommands;E;ControlService.cs:144;Ověřit směrování, příjemce a možnost potvrzení konkrétního příkazu.
+Správce;CT_USERMOVE_REQ;0x932E;GmLevel2;GameCommands;E;ControlService.cs:145;Ověřit směrování, příjemce a možnost potvrzení konkrétního příkazu.
+Správce;CT_USERPOSITION_REQ;0x9344;GmLevel2;GameCommands;E;ControlService.cs:146;Ověřit směrování, příjemce a možnost potvrzení konkrétního příkazu.
+Správce;CT_MONSPAWNFIND_REQ;0x9337;GmLevel1;GameCommands;E;ControlService.cs:147;Ověřit směrování, příjemce a možnost potvrzení konkrétního příkazu.
+Správce;CT_MONACTION_REQ;0x9339;GmLevel1;GameCommands;E;ControlService.cs:148;Ověřit směrování, příjemce a možnost potvrzení konkrétního příkazu.
+Správce;CT_USERPROTECTED_REQ;0x933B;GmLevel1;GameCommands;E;ControlService.cs:149;Ověřit směrování, příjemce a možnost potvrzení konkrétního příkazu.
+Správce;CT_CHARMSG_REQ;0x933D;GmLevel2;GameCommands;E;ControlService.cs:150;Preferovat Relay a ověřit náhradní cestu pro každou skupinu zvlášť.
+Správce;CT_CHATBAN_REQ;0x934D;GmLevel3;GameCommands;E;ControlService.cs:151;Oddělit stav souběžných operací, předejít záměně odpovědí.
+Správce;CT_ITEMFIND_REQ;0x9351;All;GameCommands;E;ControlService.cs:152;Ověřit směrování, příjemce a možnost potvrzení konkrétního příkazu.
+Správce;CT_ITEMSTATE_REQ;0x9353;All;GameCommands;E;ControlService.cs:153;Ověřit směrování, příjemce a možnost potvrzení konkrétního příkazu.
+Správce;CT_CASTLEINFO_REQ;0x935A;All;GameCommands;E;ControlService.cs:154;Ověřit směrování, příjemce a možnost potvrzení konkrétního příkazu.
+Správce;CT_CASTLEGUILDCHG_REQ;0x935C;All;GameCommands;E;ControlService.cs:155;Ověřit směrování, příjemce a možnost potvrzení konkrétního příkazu.
+Správce;CT_CASTLEENABLE_REQ;0x935E;All;GameCommands;E;ControlService.cs:156;Ověřit směrování, příjemce a možnost potvrzení konkrétního příkazu.
+Správce;CT_HELPMESSAGE_REQ;0x9374;All;GameCommands;E;ControlService.cs:157;Ověřit směrování, příjemce a možnost potvrzení konkrétního příkazu.
+Správce;CT_RPSGAMEDATA_REQ;0x9375;All;GameCommands;E;ControlService.cs:158;Ověřit směrování, příjemce a možnost potvrzení konkrétního příkazu.
+Správce;CT_RPSGAMECHANGE_REQ;0x9377;All;GameCommands;E;ControlService.cs:159;Ověřit směrování, příjemce a možnost potvrzení konkrétního příkazu.
+Správce;CT_TOURNAMENTEVENT_REQ;0x9372;All;GameCommands;E;ControlService.cs:160;Ověřit směrování, příjemce a možnost potvrzení konkrétního příkazu.
+Správce;CT_EVENTQUARTERLIST_REQ;0x9370;All;GameCommands;E;ControlService.cs:161;Ověřit směrování, příjemce a možnost potvrzení konkrétního příkazu.
+Správce;CT_EVENTQUARTERUPDATE_REQ;0x936E;All;GameCommands;E;ControlService.cs:162;Ověřit směrování, příjemce a možnost potvrzení konkrétního příkazu.
+Správce;CT_CMGIFT_REQ;0x937E;All;GameCommands;E;ControlService.cs:163;Ověřit směrování, příjemce a možnost potvrzení konkrétního příkazu.
+Správce;CT_CMGIFTLIST_REQ;0x9380;All;GameCommands;E;ControlService.cs:164;Ověřit směrování, příjemce a možnost potvrzení konkrétního příkazu.
+Správce;CT_CMGIFTCHARTUPDATE_REQ;0x9382;All;GameCommands;E;ControlService.cs:165;Ověřit směrování, příjemce a možnost potvrzení konkrétního příkazu.
+Správce;CT_EVENTCHANGE_REQ;0x9362;GmLevel3;Events;E;ControlService.cs:168;Zachovat plánování a odlišit čas hry od času přenosu.
+Správce;CT_EVENTLIST_REQ;0x9364;User;Events;E;ControlService.cs:169;Zachovat plánování a odlišit čas hry od času přenosu.
+Správce;CT_CASHITEMLIST_REQ;0x936C;User;Events;E;ControlService.cs:170;Zachovat plánování a odlišit čas hry od času přenosu.
+Herní server;CT_SERVICEMONITOR_REQ;0x931E;—;Monitoring;B;ControlService.cs:183;Kontrola čerstvosti a úplnosti stavu. Zachovat směr monitorovacích zpráv CT.
+Herní server;CT_CHATBAN_ACK;0x934E;—;GameCommands;E;ControlService.cs:184;Oddělit stav souběžných operací, předejít záměně odpovědí.
+Herní server;CT_MONSPAWNFIND_ACK;0x9338;—;GameCommands;E;ControlService.cs:185;Ověřit směrování, příjemce a možnost potvrzení konkrétního příkazu.
+Herní server;CT_ITEMFIND_ACK;0x9352;—;GameCommands;E;ControlService.cs:186;Ověřit směrování, příjemce a možnost potvrzení konkrétního příkazu.
+Herní server;CT_ITEMSTATE_ACK;0x9354;—;GameCommands;E;ControlService.cs:187;Ověřit směrování, příjemce a možnost potvrzení konkrétního příkazu.
+Herní server;CT_CASTLEINFO_ACK;0x935B;—;GameCommands;E;ControlService.cs:188;Ověřit směrování, příjemce a možnost potvrzení konkrétního příkazu.
+Herní server;CT_CASTLEGUILDCHG_ACK;0x935D;—;GameCommands;E;ControlService.cs:189;Ověřit směrování, příjemce a možnost potvrzení konkrétního příkazu.
+Herní server;CT_EVENTQUARTERLIST_ACK;0x9371;—;GameCommands;E;ControlService.cs:190;Ověřit směrování, příjemce a možnost potvrzení konkrétního příkazu.
+Herní server;CT_EVENTQUARTERUPDATE_ACK;0x936F;—;GameCommands;E;ControlService.cs:191;Ověřit směrování, příjemce a možnost potvrzení konkrétního příkazu.
+Herní server;CT_TOURNAMENTEVENT_ACK;0x9373;—;GameCommands;E;ControlService.cs:192;Ověřit směrování, příjemce a možnost potvrzení konkrétního příkazu.
+Herní server;CT_RPSGAMEDATA_ACK;0x9376;—;GameCommands;E;ControlService.cs:193;Původní odpověď se rozesílá všem. Ve v2 omezit příjemce podle oprávnění.
+Herní server;CT_CMGIFT_ACK;0x937F;—;GameCommands;E;ControlService.cs:194;Ověřit směrování, příjemce a možnost potvrzení konkrétního příkazu.
+Herní server;CT_CMGIFTLIST_ACK;0x9381;—;GameCommands;E;ControlService.cs:195;Ověřit směrování, příjemce a možnost potvrzení konkrétního příkazu.
+Herní server;CT_CASHITEMSALE_ACK;0x936B;—;Events;E;ControlService.cs:196;Stávající větev záměrně nic neprovádí. Ověřit kompatibilitu.

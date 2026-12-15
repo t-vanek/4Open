@@ -1,0 +1,56 @@
+﻿Navržená verze;Účel;Zdroj zprávy;Původní zpráva;ID;Původní hranice role v1;Původní modul;Kontrola podle mapy v1
+preview.2;Funkce dostupná ve v2, ověřit regresi;Správce;CT_OPLOGIN_REQ;0x9302;Přihlášení;Sessions;OIDC a OpenSession. Původní přihlášení jen v adaptéru v1.
+preview.2;Záměrně bez samostatného vstupu ve v2;Správce;CT_STLOGIN_REQ;0x9331;Přihlášení;Vyřadit;Ve v2 bez náhrady. V přechodném adaptéru výchozí zákaz.
+preview.2;Funkce dostupná ve v2, ověřit regresi;Správce;CT_SERVICESTAT_REQ;0x9307;GmLevel3;Monitoring;Kontrola čerstvosti a úplnosti stavu. Zachovat směr monitorovacích zpráv CT.
+preview.2;Funkce dostupná ve v2, ověřit regresi;Správce;CT_SERVICECONTROL_REQ;0x9309;Service;Services;Serializace operací pro stejný cíl a ověření výsledku.
+preview.2;Funkce dostupná ve v2, ověřit regresi;Správce;CT_SERVICEAUTOSTART_REQ;0x934B;Service;Services;Adresný výsledek, verze nastavení a samostatná událost.
+preview.8;Dokončení administrace služeb;Správce;CT_SERVICEDATACLEAR_REQ;0x934F;All;Services;Serializace operací pro stejný cíl a ověření výsledku.
+preview.2;Funkce dostupná ve v2, ověřit regresi;Správce;CT_RECONNECT_REQ;0x9347;Service;Services;Obnovuje pouze spojení s herní službou.
+preview.4;Moderace a správa postav;Správce;CT_CHATBANLIST_REQ;0x9355;All;GameCommands;Oddělit stav souběžných operací, předejít záměně odpovědí.
+preview.4;Moderace a správa postav;Správce;CT_CHATBANLISTDEL_REQ;0x9357;All;GameCommands;Oddělit stav souběžných operací, předejít záměně odpovědí.
+preview.7;Distribuce souborů a správa verzí;Správce;CT_SERVICEUPLOADSTART_REQ;0x9322;Control;Deployment;Vlastník přenosu, limit velikosti, bezpečné dokončení nebo zrušení.
+preview.7;Distribuce souborů a správa verzí;Správce;CT_SERVICEUPLOAD_REQ;0x9324;Control;Deployment;Vlastník přenosu, limit velikosti, bezpečné dokončení nebo zrušení.
+preview.7;Distribuce souborů a správa verzí;Správce;CT_SERVICEUPLOADEND_REQ;0x9326;Control;Deployment;Vlastník přenosu, limit velikosti, bezpečné dokončení nebo zrušení.
+preview.7;Distribuce souborů a správa verzí;Správce;CT_UPDATEPATCH_REQ;0x9328;Control;Deployment;Vlastník přenosu, limit velikosti, bezpečné dokončení nebo zrušení.
+preview.2;Funkce dostupná ve v2, ověřit regresi;Správce;CT_PREVERSIONTABLE_REQ;0x9378;Control;Deployment;Odlišit nedostupnost DB od prázdného seznamu.
+preview.7;Distribuce souborů a správa verzí;Správce;CT_PREVERSIONUPDATE_REQ;0x937A;Control;Deployment;Vlastník přenosu, limit velikosti, bezpečné dokončení nebo zrušení.
+preview.3;Ověřit směrování ve skupině a výsledek po cílech;Správce;CT_ANNOUNCEMENT_REQ;0x932A;GmLevel1;GameCommands;Preferovat Relay a ověřit náhradní cestu pro každou skupinu zvlášť.
+preview.4;Moderace a správa postav;Správce;CT_USERKICKOUT_REQ;0x932C;GmLevel2;GameCommands;Ověřit směrování, příjemce a možnost potvrzení konkrétního příkazu.
+preview.4;Moderace a správa postav;Správce;CT_USERMOVE_REQ;0x932E;GmLevel2;GameCommands;Ověřit směrování, příjemce a možnost potvrzení konkrétního příkazu.
+preview.4;Moderace a správa postav;Správce;CT_USERPOSITION_REQ;0x9344;GmLevel2;GameCommands;Ověřit směrování, příjemce a možnost potvrzení konkrétního příkazu.
+preview.6;Specializované herní operace;Správce;CT_MONSPAWNFIND_REQ;0x9337;GmLevel1;GameCommands;Ověřit směrování, příjemce a možnost potvrzení konkrétního příkazu.
+preview.6;Specializované herní operace;Správce;CT_MONACTION_REQ;0x9339;GmLevel1;GameCommands;Ověřit směrování, příjemce a možnost potvrzení konkrétního příkazu.
+preview.4;Moderace a správa postav;Správce;CT_USERPROTECTED_REQ;0x933B;GmLevel1;GameCommands;Ověřit směrování, příjemce a možnost potvrzení konkrétního příkazu.
+preview.4;Moderace a správa postav;Správce;CT_CHARMSG_REQ;0x933D;GmLevel2;GameCommands;Preferovat Relay a ověřit náhradní cestu pro každou skupinu zvlášť.
+preview.4;Moderace a správa postav;Správce;CT_CHATBAN_REQ;0x934D;GmLevel3;GameCommands;Oddělit stav souběžných operací, předejít záměně odpovědí.
+preview.3;Ověřit adresnou odpověď World;Správce;CT_ITEMFIND_REQ;0x9351;All;GameCommands;Ověřit směrování, příjemce a možnost potvrzení konkrétního příkazu.
+preview.6;Specializované herní operace;Správce;CT_ITEMSTATE_REQ;0x9353;All;GameCommands;Ověřit směrování, příjemce a možnost potvrzení konkrétního příkazu.
+preview.6;Specializované herní operace;Správce;CT_CASTLEINFO_REQ;0x935A;All;GameCommands;Ověřit směrování, příjemce a možnost potvrzení konkrétního příkazu.
+preview.6;Specializované herní operace;Správce;CT_CASTLEGUILDCHG_REQ;0x935C;All;GameCommands;Ověřit směrování, příjemce a možnost potvrzení konkrétního příkazu.
+preview.6;Specializované herní operace;Správce;CT_CASTLEENABLE_REQ;0x935E;All;GameCommands;Ověřit směrování, příjemce a možnost potvrzení konkrétního příkazu.
+preview.6;Specializované herní operace;Správce;CT_HELPMESSAGE_REQ;0x9374;All;GameCommands;Ověřit směrování, příjemce a možnost potvrzení konkrétního příkazu.
+preview.6;Specializované herní operace;Správce;CT_RPSGAMEDATA_REQ;0x9375;All;GameCommands;Ověřit směrování, příjemce a možnost potvrzení konkrétního příkazu.
+preview.6;Specializované herní operace;Správce;CT_RPSGAMECHANGE_REQ;0x9377;All;GameCommands;Ověřit směrování, příjemce a možnost potvrzení konkrétního příkazu.
+preview.6;Specializované herní operace;Správce;CT_TOURNAMENTEVENT_REQ;0x9372;All;GameCommands;Ověřit směrování, příjemce a možnost potvrzení konkrétního příkazu.
+preview.5;Události, plánování a čtení katalogu;Správce;CT_EVENTQUARTERLIST_REQ;0x9370;All;GameCommands;Ověřit směrování, příjemce a možnost potvrzení konkrétního příkazu.
+preview.5;Události, plánování a čtení katalogu;Správce;CT_EVENTQUARTERUPDATE_REQ;0x936E;All;GameCommands;Ověřit směrování, příjemce a možnost potvrzení konkrétního příkazu.
+preview.6;Specializované herní operace;Správce;CT_CMGIFT_REQ;0x937E;All;GameCommands;Ověřit směrování, příjemce a možnost potvrzení konkrétního příkazu.
+preview.6;Specializované herní operace;Správce;CT_CMGIFTLIST_REQ;0x9380;All;GameCommands;Ověřit směrování, příjemce a možnost potvrzení konkrétního příkazu.
+preview.6;Specializované herní operace;Správce;CT_CMGIFTCHARTUPDATE_REQ;0x9382;All;GameCommands;Ověřit směrování, příjemce a možnost potvrzení konkrétního příkazu.
+preview.5;Události, plánování a čtení katalogu;Správce;CT_EVENTCHANGE_REQ;0x9362;GmLevel3;Events;Zachovat plánování a odlišit čas hry od času přenosu.
+preview.5;Události, plánování a čtení katalogu;Správce;CT_EVENTLIST_REQ;0x9364;User;Events;Zachovat plánování a odlišit čas hry od času přenosu.
+preview.5;Události, plánování a čtení katalogu;Správce;CT_CASHITEMLIST_REQ;0x936C;User;Events;Zachovat plánování a odlišit čas hry od času přenosu.
+preview.2;Funkce dostupná ve v2, ověřit regresi;Herní server;CT_SERVICEMONITOR_REQ;0x931E;—;Monitoring;Kontrola čerstvosti a úplnosti stavu. Zachovat směr monitorovacích zpráv CT.
+preview.4;Moderace a správa postav;Herní server;CT_CHATBAN_ACK;0x934E;—;GameCommands;Oddělit stav souběžných operací, předejít záměně odpovědí.
+preview.6;Specializované herní operace;Herní server;CT_MONSPAWNFIND_ACK;0x9338;—;GameCommands;Ověřit směrování, příjemce a možnost potvrzení konkrétního příkazu.
+preview.3;Ověřit adresnou odpověď World;Herní server;CT_ITEMFIND_ACK;0x9352;—;GameCommands;Ověřit směrování, příjemce a možnost potvrzení konkrétního příkazu.
+preview.6;Specializované herní operace;Herní server;CT_ITEMSTATE_ACK;0x9354;—;GameCommands;Ověřit směrování, příjemce a možnost potvrzení konkrétního příkazu.
+preview.6;Specializované herní operace;Herní server;CT_CASTLEINFO_ACK;0x935B;—;GameCommands;Ověřit směrování, příjemce a možnost potvrzení konkrétního příkazu.
+preview.6;Specializované herní operace;Herní server;CT_CASTLEGUILDCHG_ACK;0x935D;—;GameCommands;Ověřit směrování, příjemce a možnost potvrzení konkrétního příkazu.
+preview.5;Události, plánování a čtení katalogu;Herní server;CT_EVENTQUARTERLIST_ACK;0x9371;—;GameCommands;Ověřit směrování, příjemce a možnost potvrzení konkrétního příkazu.
+preview.5;Události, plánování a čtení katalogu;Herní server;CT_EVENTQUARTERUPDATE_ACK;0x936F;—;GameCommands;Ověřit směrování, příjemce a možnost potvrzení konkrétního příkazu.
+preview.6;Specializované herní operace;Herní server;CT_TOURNAMENTEVENT_ACK;0x9373;—;GameCommands;Ověřit směrování, příjemce a možnost potvrzení konkrétního příkazu.
+preview.6;Specializované herní operace;Herní server;CT_RPSGAMEDATA_ACK;0x9376;—;GameCommands;Původní odpověď se rozesílá všem. Ve v2 omezit příjemce podle oprávnění.
+preview.6;Specializované herní operace;Herní server;CT_CMGIFT_ACK;0x937F;—;GameCommands;Ověřit směrování, příjemce a možnost potvrzení konkrétního příkazu.
+preview.6;Specializované herní operace;Herní server;CT_CMGIFTLIST_ACK;0x9381;—;GameCommands;Ověřit směrování, příjemce a možnost potvrzení konkrétního příkazu.
+preview.5;Události, plánování a čtení katalogu;Herní server;CT_CASHITEMSALE_ACK;0x936B;—;Events;Stávající větev záměrně nic neprovádí. Ověřit kompatibilitu.
