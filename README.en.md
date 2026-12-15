@@ -31,6 +31,7 @@ The project includes a C++ client, five .NET 10 servers and tools for managing t
 | Change graphics or controls | Read the [client build guide](Client/BUILD-CMAKE.md) and [graphics settings](PATCHNOTES.en.md#grafika-482). |
 | Fix a gameplay issue | Start with the [Map server](Servers/TMapSvr.Net/README.md) and check the expected behavior against the [Gameforge references](Gameforge/). |
 | Manage a local server | See the [Happy console guide](Tools/Happy.Rust/README.md). |
+| Develop 4OpenAdmin and TControl v2 | See [local setup, tests and roadmap](Tools/4OpenAdmin/docs/README.md) (Czech). |
 
 ## Development status
 

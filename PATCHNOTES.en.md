@@ -244,6 +244,8 @@ The **original 524 ms stall** occurred in version 4.7.1. It did not recur on ret
 
 ### 4OpenAdmin 0.1.10 · Service overview
 
+[4OpenAdmin development guide](Tools/4OpenAdmin/docs/README.md) · [Interface examples](Tools/4OpenAdmin/src/4OpenAdmin.Avalonia/STYLE.md#kontrola-vzhledu) (Czech)
+
 - Select a counter to see all services, healthy services, outages or issues requiring attention. Live counts disappear when TControl monitoring goes offline.
 - Each row shows one operational state and a short explanation of any issue. The priority banner offers the next step even for services outside the filter. Repairing a setting that has already been saved cannot toggle automatic restart.
 - The topology shows dependencies and affected services. Arrows browse services and page through longer lists of connections. Opening a node sends no service command.

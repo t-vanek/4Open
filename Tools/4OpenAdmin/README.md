@@ -1,5 +1,7 @@
 # 4OpenAdmin.Client 0.2.0-preview.9
 
+[Local setup and tests](docs/README.md) · [Architecture](docs/ARCHITECTURE.md) · [Decisions](docs/DECISIONS.md) · [Roadmap](docs/ROADMAP.md) (Czech)
+
 Avalonia 0.1.10 discovers a trusted TControl.Host preview.9 instance on startup and after logout.
 Use [the deployment guide](DISCOVERY.md) to install a profile for LAN or VPN use.
 Without an installed profile the only default is https://localhost:7443/.

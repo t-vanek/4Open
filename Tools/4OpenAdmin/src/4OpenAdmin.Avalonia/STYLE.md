@@ -63,14 +63,40 @@ Barvy, geometrie a obrazové výřezy patří do `Theme/Palette.axaml`. Pravidla
 
 ## Kontrola vzhledu
 
-Z adresáře Tools/4OpenAdmin lze uložit snímky rozhraní s testovacími daty pomocí Avalonia Headless a Skia.
+Z kořene repozitáře spusťte testy Avalonia Headless se Skia. Snímky vzniknou v dočasné složce mimo zdrojové soubory. Testovací data umožňují kontrolovat i poruchy bez připojení k živým službám.
 
-```bash
-mkdir -p ./frames
-ADMIN_TEST_FRAMES="$PWD/frames" dotnet test tests/4OpenAdmin.Avalonia.Tests -c Release
+**PowerShell**
+
+```powershell
+$env:ADMIN_TEST_FRAMES = Join-Path ([System.IO.Path]::GetTempPath()) "4OpenAdmin-frames"
+New-Item -ItemType Directory -Force -Path $env:ADMIN_TEST_FRAMES
+dotnet test Tools/4OpenAdmin/tests/4OpenAdmin.Avalonia.Tests -c Release
+Get-ChildItem -Path $env:ADMIN_TEST_FRAMES -Filter "*.png"
 ```
 
-Projděte obě velikosti okna, účet pouze se čtením, výpadek spojení a potvrzení po změně zprávy. Filtr služeb pracuje nad posledním snímkem. Vyhledání předmětu vyžaduje živé spojení.
+**Bash**
+
+```bash
+frames="$(mktemp -d)"
+ADMIN_TEST_FRAMES="$frames" dotnet test Tools/4OpenAdmin/tests/4OpenAdmin.Avalonia.Tests -c Release
+printf '%s\n' "$frames"
+```
+
+### Hláška a další krok
+
+V okně 860 × 650 má správce i při aktivním filtru vidět název služby, skupinu, příčinu a další krok. Hláška má říct, co se stalo a co správce může udělat. Interní kódy a ID patří do podrobností. Účtu pouze se čtením nabídněte postup odpovídající jeho oprávněním.
+
+![Přehled při neuloženém nastavení restartu Map 01 s akcí Přejít k opravě](../../docs/images/attention-small.png)
+
+[ServiceAlertTests](../../tests/4OpenAdmin.Avalonia.Tests/ServiceAlertTests.cs) vytvářejí také `action-result.png` pro částečný výsledek zásahu. Ověřte, že z hlášky lze otevřít správnou službu a že přečtení výsledku neskryje trvající závadu.
+
+### Topologie a detail
+
+U vybrané služby musí být rozpoznatelný směr vazeb, skupina a dopad zásahu. Šipky vedle názvu mění službu. Šipky vedle počtu stran přepínají zobrazené vazby. Otevření uzlu samo o sobě neprovádí zásah.
+
+![Druhá stránka vazeb World 02 a dopad jeho zastavení na automatické restarty Map](../../docs/images/connections.png)
+
+Obě ukázky pocházejí z testovací relace ve verzi 0.1.10. Při další změně porovnejte také `monitor-offline.png`, `performance.png`, `service-history.png` a `review-small.png`. Ověřte ovládání klávesnicí, účet pouze se čtením a potvrzení po změně zprávy. Skutečné škálování ve Windows vyžaduje [samostatnou kontrolu](../../docs/ROADMAP.md).
 
 ## Upozornění
 

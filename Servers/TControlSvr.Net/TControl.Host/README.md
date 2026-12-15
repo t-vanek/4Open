@@ -1,4 +1,6 @@
-# TControl 2.0.0-preview.9, 4OpenAdmin.Client 0.2.0-preview.9 a Avalonia 0.1.9
+# TControl.Host 2.0.0-preview.9
+
+[Vývoj 4OpenAdmin](../../../Tools/4OpenAdmin/docs/README.md) · [Architektura v2](../../../Tools/4OpenAdmin/docs/ARCHITECTURE.md) · [Připojení desktopu](../../../Tools/4OpenAdmin/DISCOVERY.md)
 
 TControl.Host je alternativní spustitelný server pro .NET 10. Jedna osobní relace přes SignalR na `/admin/v2` slouží ke čtení, povoleným změnám a příjmu událostí. Host používá stávající herní konektory, plánovač i správce procesů. V tomto režimu se neotevírá starý port 3615. Spouštějte jediného správce pro dané prostředí. Každé prostředí potřebuje vlastní databázi správy a vlastní soukromý adresář stavu procesů.
 

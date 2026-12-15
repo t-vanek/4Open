@@ -244,6 +244,8 @@ Na třetí trase trvalo načtení mapy **78 ms**. Celý první interval po telep
 
 ### 4OpenAdmin 0.1.10 · Přehled služeb
 
+[Průvodce vývojem 4OpenAdmin](Tools/4OpenAdmin/docs/README.md) · [Ukázky rozhraní](Tools/4OpenAdmin/src/4OpenAdmin.Avalonia/STYLE.md#kontrola-vzhledu)
+
 - Kliknutím na počty nad seznamem zobrazíte všechny služby, služby v provozu, výpadky nebo problémy k řešení. Při ztrátě spojení s TControlem se aktuální počty skryjí.
 - V řádku vidíte jeden provozní stav a stručný důvod potíží. Upozornění nad seznamem nabídne další krok i u služby mimo filtr. Oprava již uloženého nastavení nemůže přepnout automatický restart.
 - Topologie ukazuje vazby vybrané služby i dopad na ostatní služby. Šipkami lze procházet služby a delší seznamy vazeb. Otevření karty nic nespouští.

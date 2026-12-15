@@ -31,6 +31,7 @@ Projekt zahrnuje klienta v C++, pět serverů v .NET 10 a nástroje pro správu 
 | Upravit grafiku nebo ovládání | Projděte si [sestavení klienta](Client/BUILD-CMAKE.md) a [nastavení grafiky](PATCHNOTES.md#grafika-482). |
 | Opravit herní mechaniku | Začněte u [serveru Map](Servers/TMapSvr.Net/README.md) a ověřte chování proti [podkladům Gameforge](Gameforge/). |
 | Spravovat místní server | Otevřete [návod ke konzoli Happy](Tools/Happy.Rust/README.md). |
+| Vyvíjet 4OpenAdmin a TControl v2 | Začněte [místním spuštěním, testy a plánem vývoje](Tools/4OpenAdmin/docs/README.md). |
 
 ## Stav vývoje
 
