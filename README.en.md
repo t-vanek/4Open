@@ -8,7 +8,8 @@
 <p align="center">
   <a href="INSTALLATION.en.md">Installation guide</a> ·
   <a href="Client/BUILD-CMAKE.md">Client build guide</a> ·
-  <a href="PATCHNOTES.en.md">Release notes</a>
+  <a href="PATCHNOTES.en.md">Release notes</a> ·
+  <a href="https://github.com/t-vanek/4Open-Web">Website source</a>
 </p>
 
 4Open aims to make 4Story accessible to the community. With the modernized client and five .NET servers, you can run the game on your own PC.

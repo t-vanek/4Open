@@ -8,7 +8,8 @@
 <p align="center">
   <a href="INSTALLATION.md">Instalační návod</a> ·
   <a href="Client/BUILD-CMAKE.md">Sestavení klienta (EN)</a> ·
-  <a href="PATCHNOTES.md">Přehled změn</a>
+  <a href="PATCHNOTES.md">Přehled změn</a> ·
+  <a href="https://github.com/t-vanek/4Open-Web">Zdrojové soubory webu</a>
 </p>
 
 Cílem projektu 4Open je zpřístupnit hru 4Story komunitě. Díky modernizovanému klientovi a pěti serverům v .NET si můžete hru spustit na vlastním počítači.
