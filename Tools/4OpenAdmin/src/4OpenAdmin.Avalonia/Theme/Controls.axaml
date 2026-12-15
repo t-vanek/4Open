@@ -123,9 +123,10 @@
     </Setter>
   </Style>
   <Style Selector="ContentControl.banner">
+    <Setter Property="Height" Value="174"/>
     <Setter Property="Template">
       <ControlTemplate>
-        <Grid Height="174" ClipToBounds="True">
+        <Grid ClipToBounds="True">
           <Border Background="{TemplateBinding Background}" Width="494" HorizontalAlignment="Right"
                   RenderOptions.BitmapInterpolationMode="HighQuality">
             <Border.OpacityMask>

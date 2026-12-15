@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 
 namespace TControl.Host;
 
-/// <summary>Previews 2 and 3 only add tables. Existing user, token and receipt data stay in place.</summary>
+/// <summary>Previews 2, 3 and 7 only add tables. Existing user, token and receipt data stay in place.</summary>
 public static class Upgrade
 {
     internal static void Configure(ModelBuilder model)
@@ -31,6 +31,17 @@ public static class Upgrade
         protected override void OnModelCreating(ModelBuilder model) => ConfigureReports(model);
     }
 
+    internal static void ConfigureActions(ModelBuilder model)
+    {
+        model.Entity<ServiceActionRecord>().ToTable("ServiceActionReports").HasKey(r => new { r.OperatorId, r.OperationId });
+        model.Entity<ServiceActionRecord>().HasIndex(r => r.PlanId).IsUnique();
+    }
+
+    private sealed class ActionTables(DbContextOptions<ActionTables> options) : DbContext(options)
+    {
+        protected override void OnModelCreating(ModelBuilder model) => ConfigureActions(model);
+    }
+
     public static async Task Initialize(ControlDb db)
     {
         if (await db.Database.EnsureCreatedAsync()) return;
@@ -46,7 +57,20 @@ public static class Upgrade
         int reports = sqlServer
             ? await db.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS [Value] FROM sys.tables WHERE schema_id = SCHEMA_ID('dbo') AND name = 'GameReports'").SingleAsync()
             : await db.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS [Value] FROM sqlite_master WHERE type='table' AND name='GameReports'").SingleAsync();
-        if (reports != 0) return;
+        if (reports == 0) await InstallReports(db, sqlServer);
+        int actions = sqlServer
+            ? await db.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS [Value] FROM sys.tables WHERE schema_id = SCHEMA_ID('dbo') AND name = 'ServiceActionReports'").SingleAsync()
+            : await db.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS [Value] FROM sqlite_master WHERE type='table' AND name='ServiceActionReports'").SingleAsync();
+        if (actions != 0) return;
+        var options = new DbContextOptionsBuilder<ActionTables>();
+        if (sqlServer) options.UseSqlServer(db.Database.GetDbConnection());
+        else options.UseSqlite(db.Database.GetDbConnection());
+        await using var additions = new ActionTables(options.Options);
+        await additions.GetService<IRelationalDatabaseCreator>().CreateTablesAsync();
+    }
+
+    private static async Task InstallReports(ControlDb db, bool sqlServer)
+    {
         var options = new DbContextOptionsBuilder<ReportTables>();
         if (sqlServer) options.UseSqlServer(db.Database.GetDbConnection());
         else options.UseSqlite(db.Database.GetDbConnection());

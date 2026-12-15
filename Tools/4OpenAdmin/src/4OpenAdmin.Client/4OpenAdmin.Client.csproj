@@ -4,10 +4,11 @@
     <RootNamespace>FourOpen.Admin.Client</RootNamespace>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <Version>0.2.0-preview.5</Version>
+    <Version>0.2.0-preview.7</Version>
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="4OpenAdmin.Client.Tests" />
+    <InternalsVisibleTo Include="4OpenAdmin.Avalonia.Tests" />
     <InternalsVisibleTo Include="TControl.Host.Tests" />
     <ProjectReference Include="../../../../Servers/TControlSvr.Net/TControl.Contracts/TControl.Contracts.csproj" />
     <PackageReference Include="DnsClient" Version="1.8.0" />

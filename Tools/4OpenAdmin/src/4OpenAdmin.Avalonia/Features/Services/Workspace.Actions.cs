@@ -1,0 +1,165 @@
+using System.ComponentModel;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using FourOpen.Admin.Client;
+using FourOpen.Control.Contracts.V2;
+
+namespace FourOpen.Admin.Desktop;
+
+public sealed partial class Workspace
+{
+    [ObservableProperty] private bool canReadGame, canReadServices, showActions, reviewing;
+    [ObservableProperty] private bool canStart, canStop, canReconnect, canRestart, canAuto;
+    [ObservableProperty] private string startHint = "", stopHint = "", reconnectHint = "", restartHint = "", autoHint = "";
+    [ObservableProperty] private string autoLabel = "", restartLabel = "", reviewTitle = "", reviewWarning = "",
+        reviewList = "", reviewExpiry = "", confirmLabel = "";
+    private ServiceActionPlan? _review;
+    private long _reviewGeneration;
+    private long _selectionRevision;
+
+    private void SelectionChanged(object? sender, PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName != nameof(Services.Selected)) return;
+        _selectionRevision++;
+        if (_review is { ServiceId: not 0 }) CancelService();
+        if (_session != null) UpdateServiceActions(_session.ReadMonitoring());
+    }
+
+    private void UpdateServiceActions(MonitoringFrame frame)
+    {
+        if (_session is not { } session) return;
+        bool supported = session is IServiceManagement { SupportsServicePlans: true };
+        CanReadServices = supported && session.Permissions.Contains("operations.read.own");
+        var selected = frame.Services.GetValueOrDefault(Services.Selected?.Id ?? 0);
+        ShowActions = selected != null;
+        string Reason(string permission) => !supported ? "Pro ovládání je potřeba TControl preview.7 nebo novější." :
+            frame.Source != MonitoringSource.Live ? "Čekáme na aktuální data TControlu." :
+            !CanReadServices || !session.Permissions.Contains(permission) ? "Chybí oprávnění." : "";
+        string Managed(string permission) => Reason(permission) is { Length: > 0 } why ? why :
+            selected?.ControlMode != "Managed" ? "TControl tento proces nespravuje." : "";
+        StartHint = Managed("services.start") is { Length: > 0 } a ? a :
+            selected is { StatusCode: 1, LinkState: "Disconnected" } ? "" : "Spustit lze jen zastavený proces.";
+        StopHint = Managed("services.stop") is { Length: > 0 } b ? b :
+            selected?.StatusCode == 4 ? "" : "Zastavit lze jen běžící proces.";
+        ReconnectHint = Reason("services.reconnect") is { Length: > 0 } c ? c :
+            selected is { LinkState: "Connected", LinkGeneration: > 0 } ? "" : "Chybí ověřené spojení.";
+        RestartHint = Managed("services.restart-policy.write") is { Length: > 0 } d ? d :
+            selected?.RestartEnabled == null ? "Nastavení restartu není známé." : "";
+        AutoHint = Reason("services.autostart.write");
+        CanStart = StartHint == "";
+        CanStop = StopHint == "";
+        CanReconnect = ReconnectHint == "";
+        CanRestart = RestartHint == "";
+        CanAuto = AutoHint == "";
+        AutoLabel = frame.AutoStart.Enabled ? "Vypnout AutoStart" : "Zapnout AutoStart";
+        RestartLabel = selected?.RestartPersisted == false ? "Opravit uložení restartu" : selected?.RestartEnabled switch
+        {
+            true => "Zakázat restart", false => "Povolit restart", _ => "Automatický restart"
+        };
+
+        if (_review is not { } plan) return;
+        if (!Valid(frame, plan))
+        {
+            CancelService();
+            Message = "Náhled už není aktuální. Zkontrolujte cíl a vytvořte nový náhled.";
+        }
+        else ReviewExpiry = $"Platí ještě {Math.Ceiling((plan.ExpiresUtc - frame.ServerNow).TotalSeconds)} s";
+    }
+
+    private bool Valid(MonitoringFrame frame, ServiceActionPlan plan)
+    {
+        if (!CanReadServices || frame.Source != MonitoringSource.Live || _reviewGeneration != frame.Generation ||
+            plan.ServerEpoch != frame.Cursor.ServerEpoch || plan.ExpiresUtc <= frame.ServerNow ||
+            plan.AutoStart != frame.AutoStart || plan.ServiceId != 0 && plan.ServiceId != Services.Selected?.Id) return false;
+        if (plan.ServiceId == 0 && plan.Targets.Length != frame.Services.Count) return false;
+        if (plan.WholeGroup && frame.Services.Values.Count(s =>
+                s.GroupId == plan.Targets[0].GroupId && s.ControlMode == "Managed") != plan.Targets.Length) return false;
+        return plan.Targets.All(t => frame.Services.TryGetValue(t.ServiceId, out var s) && t.GroupId == s.GroupId &&
+            t.Name == s.Name && t.StatusCode == s.StatusCode && t.LinkGeneration == s.LinkGeneration &&
+            t.Connected == (s.LinkState == "Connected") && t.Managed == (s.ControlMode == "Managed") &&
+            (!t.Managed || t.RestartEnabled == s.RestartEnabled && t.RestartPersisted == s.RestartPersisted));
+    }
+
+    [RelayCommand]
+    private Task PreviewService(string action) => Run(async session =>
+    {
+        if (Reviewing || session is not IServiceManagement api || !CanReadServices) return;
+        var frame = _session!.ReadMonitoring();
+        UpdateServiceActions(frame);
+        var selected = frame.Services.GetValueOrDefault(Services.Selected?.Id ?? 0);
+        bool? enabled = action switch
+        {
+            "AutoStart" => !frame.AutoStart.Enabled,
+            "RestartPolicy" => selected?.RestartPersisted == false ? selected.RestartEnabled : !selected?.RestartEnabled,
+            _ => null
+        };
+        bool allowed = action switch
+        {
+            "Start" => CanStart, "Stop" => CanStop, "Reconnect" => CanReconnect,
+            "AutoStart" => CanAuto, "RestartPolicy" => CanRestart, _ => false
+        };
+        if (!allowed) return;
+        var revision = _selectionRevision;
+        var query = new ServiceActionQuery(Guid.NewGuid(), action == "AutoStart" ? 0 : selected!.Id, action, enabled);
+        var plan = await api.PreviewServiceActionAsync(query, _stop.Token);
+        if (_session != session || query.ServiceId != 0 && revision != _selectionRevision) return;
+        _reviewGeneration = frame.Generation;
+        var latest = _session.ReadMonitoring();
+        if (plan.ServiceId != query.ServiceId || plan.Action != action || plan.Enabled != enabled || !Valid(latest, plan))
+        {
+            Message = "Stav služby se změnil. Počkejte na aktuální snímek.";
+            return;
+        }
+        _review = plan;
+        var target = plan.Targets.FirstOrDefault(t => t.ServiceId == plan.ServiceId);
+        ConfirmLabel = ActionName(plan);
+        string group = target == null ? "" : latest.Groups.GetValueOrDefault(target.GroupId, target.GroupId.ToString());
+        ReviewTitle = target == null ? $"{ConfirmLabel} prostředí?" : action switch
+        {
+            "Stop" or "Start" => $"{ConfirmLabel} {target.Name} ve skupině {group}?",
+            "Reconnect" => $"Obnovit spojení se službou {target.Name} ve skupině {group}?",
+            _ => $"{ConfirmLabel} služby {target.Name} ve skupině {group}?"
+        };
+        if (target != null && target.Name.Length <= 24 && action is "Start" or "Stop")
+            ConfirmLabel += $" {target.Name}";
+        ReviewWarning = action switch
+        {
+            "Stop" when plan.WholeGroup => $"Zastaví se pouze {target!.Name}. Ostatní procesy mohou běžet dál. " +
+                $"Automatický restart se vypne pro všechny uvedené služby ({plan.Targets.Length}). " +
+                "Po spuštění Worldu obnovte restarty ostatních služeb jednotlivě podle plánu údržby.",
+            "Stop" => "Proces se zastaví a jeho automatický restart se vypne.",
+            "Start" => "Spuštění povolí i automatický restart této služby. První odpověď ověříme zvlášť.",
+            "Reconnect" => "Původní spojení se uzavře. TControl poté čeká na nové spojení a odpověď služby.",
+            "RestartPolicy" when enabled == true && plan.AutoStart.Enabled && target!.StatusCode == 1 =>
+                "AutoStart je zapnutý. Proces se může spustit v příštím cyklu.",
+            "RestartPolicy" => "Změní se pouze nastavení automatického restartu této služby.",
+            _ => $"Změna platí pro celé prostředí. Ke spuštění je způsobilých {plan.Targets.Count(Eligible)} služeb."
+        };
+        ReviewWarning += $"\nAutoStart je nyní {(plan.AutoStart.Enabled ? "zapnut" : "vypnut")}   ·   revize {plan.AutoStart.SettingsRevision}";
+        ReviewList = string.Join("\n\n", plan.Targets.Select(t =>
+            $"{t.Name}  ·  #{t.ServiceId}  ·  skupina {t.GroupId}   /   " +
+            (t.Users == null ? "hráči neznámí" : $"{t.Users} hráčů v {t.MeasuredAtUtc?.ToLocalTime():HH:mm:ss}") +
+            "\n" + (!t.Managed ? "Pouze monitoring" : (t.StatusCode == 4 ? "Běží" : t.StatusCode == 1 ? "Zastaveno" : "Přechodný stav") +
+                $"   ·   restart {(t.RestartEnabled ? "povolen" : "zakázán")}" + (t.RestartPersisted ? "" : "   ·   neuloženo") +
+                (plan.ServiceId == 0 && Eligible(t) ? "   ·   způsobilá" : ""))));
+        Reviewing = true;
+        UpdateServiceActions(latest);
+    });
+
+    private static bool Eligible(ServiceActionTarget t) => t.Managed && t.RestartEnabled && t.StatusCode == 1;
+
+    private static string ActionName(ServiceActionPlan plan) => plan.Action switch
+    {
+        "Start" => "Spustit", "Stop" => "Zastavit", "Reconnect" => "Obnovit spojení",
+        "RestartPolicy" => plan.Enabled == true ? "Povolit restart" : "Zakázat restart",
+        _ => plan.Enabled == true ? "Zapnout AutoStart" : "Vypnout AutoStart"
+    };
+
+    [RelayCommand]
+    private void CancelService()
+    {
+        Reviewing = false;
+        _review = null;
+        ReviewTitle = ReviewList = ReviewWarning = ReviewExpiry = ConfirmLabel = "";
+    }
+}

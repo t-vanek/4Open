@@ -1,3 +1,5 @@
+using Avalonia.VisualTree;
+using System.Collections.Immutable;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
@@ -33,7 +35,7 @@ public class WorkspaceTests
         }
     }
 
-    private sealed class FakeSession : IGameAdminSession
+    private class FakeSession : IDesktopAdminSession
     {
         public long Generation { get; set; } = 1;
         public bool Online { get; set; } = true;
@@ -54,6 +56,15 @@ public class WorkspaceTests
             [new(101, 1, 1, 1, 1, "World 01", 1, "Connected"), new(102, 1, 2, 1, 1, "Relay 01", 1, "Connected"),
              new(103, 1, 3, 1, 1, "Map 01", 1, "Connected"), new(201, 2, 1, 1, 1, "World 02", 1, "Disconnected"),
              new(202, 2, 3, 1, 1, "Map 02", 1, "Connected")], new(Guid.NewGuid(), 1, [], []));
+        public MonitoringFrame? Frame { get; set; }
+        public MonitoringFrame ReadMonitoring()
+        {
+            var frame = Frame ?? MonitoringFrame.Create(State, Generation, DateTimeOffset.UtcNow)
+                with { Source = MonitoringSource.Live };
+            return Online ? frame : frame with { Source = MonitoringSource.Offline };
+        }
+        public Task<Health> ProbeAsync(CancellationToken token) => throw new NotSupportedException();
+        public Task<ClusterSnapshot> RefreshServicesAsync(CancellationToken token) => throw new NotSupportedException();
         public ValueTask DisposeAsync() { Online = false; return ValueTask.CompletedTask; }
         public Task<ItemSearchResult> FindItemsAsync(FindItemsQuery q, CancellationToken token) =>
             Task.FromResult(new ItemSearchResult(q.GroupId, [new(101, "Found", [new(77, 1, "Café")])]));
@@ -68,6 +79,205 @@ public class WorkspaceTests
         }
         public Task<GameOperation> GetGameOperationAsync(Guid id, CancellationToken token) =>
             Task.FromResult(new GameOperation(id, "Sent", null, [new(new(1, 102, "Relay"), "Sent")]));
+    }
+
+    private sealed class ManagementSession : FakeSession, IServiceManagement
+    {
+        public Guid OperatorId { get; init; } = Guid.NewGuid();
+        public Uri Server { get; init; } = new("https://control.example.org/");
+        public bool SupportsServicePlans { get; set; } = true;
+        public ServiceActionPlan? Reviewed;
+        public int Submissions;
+        public int Reads;
+        public ServiceActionReport? Saved;
+        public bool Missing;
+        public ManagementSession()
+        {
+            Permissions = ["services.read", "services.start", "services.stop", "services.reconnect",
+                "services.restart-policy.write", "operations.read.own", "services.autostart.write"];
+            var frame = ReadMonitoring();
+            Frame = frame with { Services = frame.Services.Values.Select(s => s with
+            {
+                ControlMode = "Managed", RestartEnabled = true, RestartPersisted = true, StatusCode = 4,
+                LinkGeneration = 3
+            }).ToImmutableDictionary(s => s.Id) };
+        }
+
+        public Task<ServiceActionPlan> PreviewServiceActionAsync(ServiceActionQuery q, CancellationToken token)
+        {
+            var frame = ReadMonitoring();
+            var group = q.ServiceId == 101 && q.Action == "Stop";
+            var targets = frame.Services.Values.Where(s => q.ServiceId == 0 || q.ServiceId == s.Id || group && s.GroupId == 1)
+                .OrderBy(s => s.Id).Select(s => new ServiceActionTarget(s.Id, s.Name, s.GroupId, s.StatusCode,
+                    true, true, true, s.LinkState == "Connected", 3, Guid.NewGuid(), Guid.NewGuid(),
+                    s.Id == 102 ? null : 125, frame.ServerNow)).ToArray();
+            Reviewed = new(Guid.NewGuid(), frame.Cursor.ServerEpoch, frame.ServerNow.AddSeconds(30), q.ServiceId,
+                q.Action, q.Enabled, frame.AutoStart, group, targets, 45);
+            return Task.FromResult(Reviewed);
+        }
+
+        public Task<Operation> ExecuteServiceActionAsync(ConfirmServiceAction cmd, CancellationToken token)
+        {
+            Submissions++;
+            var now = Frame!.ServerNow;
+            var partial = Reviewed!.WholeGroup;
+            Saved = new(new(cmd.OperationId, partial ? "Partial" : "Applied", null, partial ? "RestartNotPersisted" : null),
+                Reviewed, now, now.AddSeconds(30), now,
+                partial ? [new(101, "Stop", true, null), new(103, "DisableRestart", true, false)] : []);
+            if (LoseReply) throw new IOException();
+            return Task.FromResult(Saved.Result);
+        }
+
+        public Task<Operation> GetOperationAsync(Guid id, CancellationToken token)
+        {
+            Reads++;
+            if (Missing) throw new ControlException("NotFound");
+            Assert.Equal(Saved!.Result.OperationId, id);
+            return Task.FromResult(Saved.Result);
+        }
+
+        public Task<ServiceActionReport> GetServiceActionReportAsync(Guid id, CancellationToken token)
+            => Task.FromResult(Saved!);
+    }
+
+    [AvaloniaFact]
+    public async Task WorldConfirmationIsBoundToSelectionGenerationAndServerClock()
+    {
+        var session = new ManagementSession();
+        var vm = new Workspace { JournalRoot = Directory.CreateTempSubdirectory().FullName };
+        await vm.Attach(session);
+        vm.Endpoint = "https://control.example.org";
+        var window = new MainWindow(vm) { Width = 1200, Height = 820 };
+        window.Show();
+        vm.Services.Selected = vm.Services.Rows.First();
+        Assert.True(vm.CanStop);
+        Assert.False(vm.CanStart);
+        Render(window, "monitor-actions");
+        await vm.PreviewServiceCommand.ExecuteAsync("Stop");
+        Assert.True(vm.Reviewing);
+        Assert.Contains("Sever", vm.ReviewTitle);
+        Assert.Contains("Map 01", vm.ReviewList);
+        Assert.DoesNotContain("Map 02", vm.ReviewList);
+        Render(window, "monitor-confirm");
+        vm.Services.Selected = vm.Services.Rows[1];
+        Assert.False(vm.Reviewing);
+        await vm.ConfirmServiceCommand.ExecuteAsync(null);
+        await vm.PreviewServiceCommand.ExecuteAsync("Reconnect");
+        session.Frame = session.Frame! with { Generation = 2 };
+        await vm.Tick();
+        Assert.False(vm.Reviewing);
+        await vm.PreviewServiceCommand.ExecuteAsync("Stop");
+        session.Frame = session.Frame! with { ServerNow = session.Frame.ServerNow.AddSeconds(31) };
+        await vm.Tick();
+        Assert.False(vm.Reviewing);
+        await vm.PreviewServiceCommand.ExecuteAsync("AutoStart");
+        Assert.True(vm.Reviewing);
+        session.Online = false;
+        await vm.Tick();
+        Assert.False(vm.Reviewing);
+        Assert.False(vm.CanStop);
+        Assert.Equal(0, session.Submissions);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task LostReplyIsRecoveredByOwnerAfterRestartWithoutResubmission()
+    {
+        var root = Directory.CreateTempSubdirectory().FullName;
+        var first = new ManagementSession { LoseReply = true };
+        var vm = new Workspace { JournalRoot = root };
+        await vm.Attach(first);
+        vm.Services.Selected = vm.Services.Rows.First();
+        await vm.PreviewServiceCommand.ExecuteAsync("Stop");
+        await vm.ConfirmServiceCommand.ExecuteAsync(null);
+        await vm.ConfirmServiceCommand.ExecuteAsync(null);
+        Assert.Equal(1, first.Submissions);
+        Assert.True(Assert.Single(vm.History).Pending);
+        await vm.Close();
+        var foreign = new Workspace { JournalRoot = root };
+        await foreign.Attach(new ManagementSession());
+        Assert.Empty(foreign.History);
+        await foreign.Close();
+        var recovered = new Workspace { JournalRoot = root };
+        var next = new ManagementSession { OperatorId = first.OperatorId, Saved = first.Saved, Missing = true };
+        await recovered.Attach(next);
+        Assert.True(Assert.Single(recovered.History).Pending);
+        next.Missing = false;
+        next.Frame = next.Frame! with { ServerNow = next.Frame.ServerNow.AddSeconds(2) };
+        await recovered.Tick();
+        var row = Assert.Single(recovered.History);
+        Assert.Equal("Partial", row.Status);
+        Assert.Contains("Map 01", row.Detail);
+        Assert.Contains("zápis selhal", row.Detail);
+        Assert.Equal(0, next.Submissions);
+        Assert.Equal(2, next.Reads);
+        Assert.Empty(new ServiceJournal(root, next).Read());
+        recovered.Page = 3;
+        var window = new MainWindow(recovered);
+        window.Show();
+        Render(window, "monitor-partial");
+        window.Close();
+        await recovered.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task FreshGenerationAndMatchingSampleRequiredToConfirmResponse()
+    {
+        var vm = new Workspace { JournalRoot = Directory.CreateTempSubdirectory().FullName };
+        var session = new ManagementSession();
+        await vm.Attach(session);
+        vm.Services.Selected = vm.Services.Rows.First();
+        await vm.PreviewServiceCommand.ExecuteAsync("Reconnect");
+        await vm.ConfirmServiceCommand.ExecuteAsync(null);
+        await vm.Tick();
+        var f = session.Frame!;
+        var sample = new FourOpen.Control.Contracts.V2.ServiceSample(101, f.ServerNow, 1, 0, 0, 0, null, 2, 0, null);
+        session.Frame = f with { Services = f.Services.SetItem(101, f.Services[101] with { LinkGeneration = 4 }),
+            Samples = f.Samples.SetItem(101, sample with { LinkGeneration = 3 }) };
+        await vm.Tick();
+        Assert.True(Assert.Single(vm.History).Pending);
+        session.Frame = session.Frame with { Samples = f.Samples.SetItem(101, sample with { LinkGeneration = 4 }) };
+        await vm.Tick();
+        Assert.False(Assert.Single(vm.History).Pending);
+        Assert.Contains("odpovědělo", vm.History[0].Detail);
+        await vm.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task OlderHostKeepsMonitoringWithoutManagement()
+    {
+        var vm = new Workspace();
+        var session = new ManagementSession { SupportsServicePlans = false };
+        await vm.Attach(session);
+        vm.Services.Selected = vm.Services.Rows.First();
+        Assert.True(vm.Live);
+        Assert.False(vm.CanAuto);
+        Assert.False(vm.CanStop);
+        Assert.Contains("preview.7", vm.StopHint);
+        await vm.PreviewServiceCommand.ExecuteAsync("Stop");
+        Assert.Null(session.Reviewed);
+        await vm.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task UnknownDoesNotBecomeAppliedAfterHealthyTelemetryOrAnotherTick()
+    {
+        var vm = new Workspace { JournalRoot = Directory.CreateTempSubdirectory().FullName };
+        var session = new ManagementSession { LoseReply = true };
+        await vm.Attach(session);
+        vm.Services.Selected = vm.Services.Rows.First();
+        await vm.PreviewServiceCommand.ExecuteAsync("Reconnect");
+        await vm.ConfirmServiceCommand.ExecuteAsync(null);
+        session.Saved = session.Saved! with { Result = session.Saved.Result with { State = "Unknown", ReasonCode = "CheckService" } };
+        await vm.Tick();
+        var frame = session.Frame!;
+        session.Frame = frame with { Services = frame.Services.SetItem(101, frame.Services[101] with { LinkGeneration = 4 }),
+            Samples = frame.Samples.SetItem(101, new(101, frame.ServerNow, 1, 0, 0, 0, null, 2, 0, null) { LinkGeneration = 4 }) };
+        await vm.Tick();
+        Assert.Equal("Unknown", Assert.Single(vm.History).Status);
+        Assert.Equal(1, session.Reads);
+        Assert.Equal(1, session.Submissions);
+        await vm.Close();
     }
 
     private static void Press(Window window, PhysicalKey key)
@@ -85,6 +295,114 @@ public class WorkspaceTests
         Assert.NotNull(frame);
         if (Environment.GetEnvironmentVariable("ADMIN_TEST_FRAMES") is { } path)
             frame.Save(Path.Combine(path, name + ".png"));
+    }
+
+    [AvaloniaFact]
+    public async Task MonitoringKeepsSelectionFiltersAndHistoricalValues()
+    {
+        var vm = new Workspace { EnvironmentName = "4Open • Test", Endpoint = "https://control.example.org" };
+        var window = new MainWindow(vm) { Width = 1260, Height = 850 };
+        window.Show();
+        var session = new FakeSession();
+        var now = DateTimeOffset.UtcNow;
+        var source = session.ReadMonitoring();
+        var services = source.Services.Values.Append(new Service(203, 2, 3, 3, 2, "Map 03", 4, "Connected"))
+            .Select(s => s with { ControlMode = "Managed", StatusCode = 4, LinkGeneration = 7,
+                MachineId = 2, ConnectedAtUtc = now.AddHours(-1) }).ToImmutableDictionary(s => s.Id);
+        var samples = services.Values.ToImmutableDictionary(s => s.Id, s =>
+            new FourOpen.Control.Contracts.V2.ServiceSample(s.Id,
+                now.AddSeconds(s.Id switch { 202 => -180, 201 => -120, _ => -1 }),
+                1, s.Id switch { 101 => 248, 102 => 0, 103 => 120, 202 => 128, _ => 36 },
+                1, 154, now, 9, 1, now) { LinkGeneration = 7 });
+        var frame = session.Frame = source with { Services = services, Samples = samples,
+            Machines = ImmutableDictionary<byte, string>.Empty.Add(2, "SRV-02"), CapturedAt = now, ServerNow = now };
+        await vm.Attach(session);
+        window.UpdateLayout();
+        var list = window.GetVisualDescendants().OfType<ListBox>().Single(x => x.Name == "ServiceList");
+        var model = vm.Services;
+        Assert.Equal(6, model.Rows.Count);
+        var map = model.Rows.Single(x => x.Id == 202);
+        Assert.Equal("Bez odezvy", map.Status);
+        Assert.Equal("—", map.Players);
+        Assert.Equal("0", model.Rows.Single(x => x.Id == 102).Players);
+        list.SelectedItem = map;
+        Render(window, "monitor-live");
+        Assert.Equal("128", model.Detail!.Players);
+        model.OnlyProblems = true;
+        Assert.Equal(2, model.Rows.Count);
+        model.Group = "2 · Jih";
+        model.Type = "Map";
+        Assert.Same(map, Assert.Single(model.Rows));
+        model.ResetCommand.Execute(null);
+        model.Query = "Odpojeno";
+        Assert.Equal(201u, Assert.Single(model.Rows).Id);
+        model.Query = "";
+        model.State = "Odpojeno";
+        Assert.Equal(201u, Assert.Single(model.Rows).Id);
+        model.ResetCommand.Execute(null);
+        list.SelectedItem = map;
+        session.Frame = frame with { ServerNow = now.AddSeconds(47) };
+        session.Online = false;
+        await vm.Tick();
+        Assert.Same(map, model.Selected);
+        Assert.All(model.Rows, r => Assert.False(r.Good));
+        Assert.DoesNotContain("před", map.Reply);
+        Assert.Contains("47 s", model.Message);
+        Render(window, "monitor-offline");
+        session.Online = true;
+        session.Frame = frame;
+        await vm.Tick();
+        window.Width = 860;
+        window.Height = 650;
+        Render(window, "monitor-small");
+        Assert.Same(map, model.Selected);
+        Assert.NotNull(list.ContainerFromItem(map));
+        var toggle = window.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ToggleButton>()
+            .Single(x => x.Name == "FilterButton");
+        toggle.IsChecked = true;
+        Render(window, "monitor-filters");
+        Assert.True(window.GetVisualDescendants().OfType<ComboBox>().Count(x => x.IsEffectivelyVisible) >= 3);
+        toggle.IsChecked = false;
+        session.Frame = frame with { Services = services.SetItem(202, services[202] with { LinkGeneration = 8, ConnectedAtUtc = now }) };
+        await vm.Tick();
+        Assert.Equal("Čekání", map.Status);
+        Assert.Equal("128", model.Detail!.Players);
+        session.Frame = frame with { Services = services.Remove(202) };
+        await vm.Tick();
+        Assert.Null(model.Detail);
+        await vm.LogoutCommand.ExecuteAsync(null);
+        Assert.Empty(model.Rows);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task LargeListOnlyRealizesTheViewport()
+    {
+        var vm = new Workspace();
+        var window = new MainWindow(vm);
+        window.Show();
+        var session = new FakeSession();
+        var frame = session.ReadMonitoring();
+        var services = Enumerable.Range(1, 200).Select(i =>
+            new Service((uint)i, 1, 3, (byte)i, 1, $"Map {i:000}", 4, "Connected")).ToImmutableDictionary(x => x.Id);
+        session.Frame = frame with { Services = services };
+        await vm.Attach(session);
+        Render(window, "monitor-large");
+        var list = window.GetVisualDescendants().OfType<ListBox>().Single(x => x.Name == "ServiceList");
+        Assert.Equal(200, list.ItemCount);
+        Assert.InRange(list.GetVisualDescendants().OfType<ListBoxItem>().Count(), 1, 30);
+        list.SelectedIndex = 179;
+        list.ScrollIntoView(179);
+        window.UpdateLayout();
+        var selected = list.SelectedItem;
+        Assert.NotNull(selected);
+        await vm.Tick();
+        window.UpdateLayout();
+        Assert.Same(selected, list.SelectedItem);
+        Assert.NotNull(list.ContainerFromIndex(179));
+        vm.Services.Query = "Map 180";
+        Assert.Same(selected, Assert.Single(vm.Services.Rows));
+        window.Close();
     }
 
     [AvaloniaFact]
@@ -143,7 +461,7 @@ public class WorkspaceTests
         var vm = (Workspace)window.DataContext!;
         Assert.True(vm.SignedIn);
         Assert.Equal(1, calls);
-        Assert.Equal(5, vm.Services.Length);
+        Assert.Equal(5, vm.Services.Rows.Count);
         Render(window, "services");
         vm.Page = 1;
         vm.Group = "1";
@@ -168,7 +486,7 @@ public class WorkspaceTests
         Assert.Equal(1, session.Writes);
         Render(window, "operations");
         await vm.LogoutCommand.ExecuteAsync(null);
-        Assert.Empty(vm.Services);
+        Assert.Empty(vm.Services.Rows);
         var next = Assert.IsType<LoginWindow>(active);
         Assert.NotSame(login, next);
         Assert.Equal(2, resolver.Attempts);
@@ -198,13 +516,13 @@ public class WorkspaceTests
                 Assert.Equal(views[i] == name, window.FindControl<Grid>(name)!.IsEffectivelyVisible);
         }
         menu.SelectedIndex = 0;
-        vm.Filter = "rELay";
-        Assert.Equal("Relay 01", Assert.Single(vm.VisibleServices).Name);
-        vm.Filter = "Jih";
-        Assert.Equal(2, vm.VisibleServices.Length);
-        vm.Filter = "99999";
-        Assert.Empty(vm.VisibleServices);
-        vm.Filter = "";
+        vm.Services.Query = "rELay";
+        Assert.Equal("Relay 01", Assert.Single(vm.Services.Rows).Name);
+        vm.Services.Query = "Jih";
+        Assert.Equal(2, vm.Services.Rows.Count);
+        vm.Services.Query = "99999";
+        Assert.Empty(vm.Services.Rows);
+        vm.Services.Query = "";
         Render(window, "services-small");
         menu.SelectedIndex = 2;
         vm.Group = "1";
@@ -272,7 +590,7 @@ public class WorkspaceTests
     [AvaloniaFact]
     public async Task DoubleClickDoesNotCancelAndDenialRestoresFocus()
     {
-        var pending = new TaskCompletionSource<IGameAdminSession>();
+        var pending = new TaskCompletionSource<IDesktopAdminSession>();
         CancellationToken attempt = default;
         var model = new LoginViewModel(() => new FakeResolver(), (_, _, _, _, token) =>
         {

@@ -4,7 +4,7 @@ using FourOpen.Admin.Client;
 using FourOpen.Admin.Client.Discovery;
 
 const string usage = """
-    4OpenAdmin.Console 0.2.0-preview.5
+    4OpenAdmin.Console 0.2.0-preview.7
     V2: 4OpenAdmin.Console --discover [--profile NAME]
     V2: 4OpenAdmin.Console --server https://control.example.org
     Sign in via the system browser. Use help in the session for v2 commands.

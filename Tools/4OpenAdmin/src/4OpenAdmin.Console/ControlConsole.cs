@@ -30,7 +30,7 @@ internal static class ControlConsole
                     case ["services"]: result = session.State.Services; break;
                     case ["machines"]: result = session.State.Machines; break;
                     case ["groups"]: result = session.State.Groups; break;
-                    case ["status"]: result = new { Live = session.LiveSnapshot != null, session.Generation, session.State.AutoStart, session.Permissions }; break;
+                    case ["status"]: result = new { Live = session.LiveSnapshot != null, session.Generation, session.SupportsServicePlans, session.State.AutoStart, session.Permissions }; break;
                     case ["refresh"]: await session.RefreshServicesAsync(token); result = session.State; break;
                     case ["monitor"]: result = session.State.Latest; break;
                     case ["diagnostics"]: result = session.Diagnostics; break;
@@ -59,21 +59,30 @@ internal static class ControlConsole
                     case ["operation", var value] when Guid.TryParse(value, out var operation):
                         result = await session.GetOperationAsync(operation, token);
                         break;
-                    case ["autostart", "on" or "off"]:
+                    case ["report", var report] when Guid.TryParse(report, out var reportId):
+                        result = await session.GetServiceActionReportAsync(reportId, token);
+                        break;
+                    case ["confirm", var plan] when Guid.TryParse(plan, out var planId):
                         Console.WriteLine($"OperationId = {id}");
-                        result = await session.SetAutoStartAsync(new(Guid.NewGuid(), id,
-                            session.State.AutoStart.SettingsRevision, parts[1] == "on"), token);
+                        result = await session.ExecuteServiceActionAsync(new(Guid.NewGuid(), id, planId), token);
+                        break;
+                    case ["autostart", "on" or "off"]:
+                        result = await session.PreviewServiceActionAsync(new(id, 0, "AutoStart", parts[1] == "on"), token);
+                        break;
+                    case ["restart-policy", var member, "on" or "off"] when uint.TryParse(member, out var memberId):
+                        result = await session.PreviewServiceActionAsync(new(id, memberId, "RestartPolicy", parts[2] == "on"), token);
                         break;
                     case ["start" or "stop" or "reconnect", var target] when uint.TryParse(target, out var service):
-                        Console.WriteLine($"OperationId = {id}");
-                        result = await session.ControlServiceAsync(new(Guid.NewGuid(), id, service,
+                        result = await session.PreviewServiceActionAsync(new(id, service,
                             parts[0] switch { "start" => "Start", "stop" => "Stop", _ => "Reconnect" }), token);
                         break;
                     default:
-                        Console.WriteLine("services, machines, groups, status, refresh, monitor, diagnostics, probe, audit, preversions [cursor], autostart on|off, start|stop|reconnect ID, operation GUID, items GROUP ID [NAME], announce GROUP|all TEXT, send PREVIEW_GUID, game-operation GUID, disconnect");
+                        Console.WriteLine("services, machines, groups, status, refresh, monitor, diagnostics, probe, audit, preversions [cursor], autostart on|off, start|stop|reconnect ID, restart-policy ID on|off, confirm PLAN_GUID, operation GUID, report GUID, items GROUP ID [NAME], announce GROUP|all TEXT, send PREVIEW_GUID, game-operation GUID, disconnect");
                         continue;
                 }
                 Console.WriteLine(JsonSerializer.Serialize(result));
+                if (result is ServiceActionPlan review)
+                    Console.WriteLine($"Review all affected services. To submit before {review.ExpiresUtc:O} use confirm {review.PlanId}");
             }
             catch (ControlException ex) { Console.Error.WriteLine(ex.Code); }
             catch (Exception) when (!token.IsCancellationRequested)

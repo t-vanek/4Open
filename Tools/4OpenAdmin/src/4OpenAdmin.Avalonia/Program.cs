@@ -1,7 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
-using Avalonia.Markup.Xaml;
 using Avalonia.Themes.Fluent;
 using Avalonia.Threading;
 
@@ -35,8 +34,9 @@ public sealed partial class MainWindow : Window
 
     internal MainWindow(Workspace model)
     {
-        AvaloniaXamlLoader.Load(this);
+        InitializeComponent();
         DataContext = model;
+        SizeChanged += (_, e) => ServiceBanner.Height = e.NewSize.Height < 740 ? 122 : 174;
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
         timer.Tick += async (_, _) => await model.Tick();
         Opened += (_, _) => timer.Start();

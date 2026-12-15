@@ -18,6 +18,7 @@ public sealed class LocalProcessController : IServiceController, IAsyncDisposabl
 {
     private sealed class Child(Process process, OwnedProcessRecord record)
     {
+        public Guid Identity { get; } = Guid.NewGuid();
         public Process Process { get; } = process;
         public OwnedProcessRecord Record { get; set; } = record;
         public bool Stopping { get; set; }
@@ -104,6 +105,18 @@ public sealed class LocalProcessController : IServiceController, IAsyncDisposabl
                 return Proto.SvcCannotControl;
             }
         }
+    }
+
+    public Guid? GetProcessIdentity(ServiceInstance service)
+    {
+        lock (_gate) return _children.GetValueOrDefault(service.Id)?.Identity;
+    }
+
+    public Task<bool> StopOwnedAsync(ServiceInstance service, Guid identity, CancellationToken token)
+    {
+        // StopAsync claims the same handle synchronously, before its first await.
+        lock (_gate) return GetProcessIdentity(service) == identity
+            ? StopAsync(service, token) : Task.FromResult(false);
     }
 
     public bool? GetRestartIntent(ServiceInstance service)

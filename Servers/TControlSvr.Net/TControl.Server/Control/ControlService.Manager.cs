@@ -107,14 +107,33 @@ public sealed partial class ControlService
         return finished.Task;
     }
 
+    public sealed record RestartWrite(uint ServiceId, bool Persisted);
+    public sealed record ProcessEffect(bool Success, RestartWrite[] Writes);
+
+    // Capture the write outcomes on the owner thread, before the next mailbox item can change them.
+    public Task<ProcessEffect> ExecuteProcess(ServiceInstance target, bool start, Guid? identity)
+    {
+        if (target.Process == null || ProcessBusy(target) || !start && identity == null)
+            return Task.FromResult(new ProcessEffect(false, []));
+        var done = new TaskCompletionSource<ProcessEffect>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var writes = _state.Services.Values.Where(s => s.Process != null &&
+            (s == target || !start && target.IsWorld && s.Group.GroupId == target.Group.GroupId)).ToArray();
+        ChangeProcess(target, start, success =>
+        {
+            done.TrySetResult(new(success, success ? writes.Select(s => new RestartWrite(s.Id, _state.FindService(s.Id) == s && s.RestartPersisted)).ToArray() : []));
+        }, legacy: false, guarded: true, identity);
+        return done.Task;
+    }
+
     public bool Reconnect(uint id)
     {
         if (_state.FindService(id)?.Conn is not { } link) return false;
         link.Conn.Close();
+        OnServerDisconnected(link.Conn, _state.FindService(id)!);
         return true;
     }
 
-    private void ChangeProcess(ServiceInstance svc, bool start, Action<bool> complete, bool legacy)
+    private void ChangeProcess(ServiceInstance svc, bool start, Action<bool> complete, bool legacy, bool guarded = false, Guid? identity = null)
     {
         if (_pendingStops.ContainsKey(svc.Id)) { complete(false); return; }
         uint status = _svcCtl.GetStatus(svc) ?? svc.Status;
@@ -134,10 +153,10 @@ public sealed partial class ControlService
                 if (!start)
                 {
                     SetServiceStatus(svc, Proto.SvcStopPending, 0);
-                    BeginStop(svc, complete);
+                    BeginStop(svc, complete, identity);
                     return;
                 }
-                if (!svc.ManagerControl) { SetRestartIntent(svc, true); complete(true); return; }
+                if (!guarded && !svc.ManagerControl) { SetRestartIntent(svc, true); complete(true); return; }
                 break;
             default:
                 // Preserve the original CT_* acknowledgement for an unsupported process status.
@@ -164,6 +183,7 @@ public sealed partial class ControlService
         foreach (var svc in _state.Services.Values)
         {
             svc.ReceivedAt = null;
+            svc.SampleGeneration = null;
             svc.MaxUser = 0;
             svc.StopCount = 0;
             svc.LatestStop = 0;
@@ -195,7 +215,8 @@ public sealed partial class ControlService
         uint user = r.ReadUInt32();
         uint activeUser = r.ReadUInt32();
 
-        if (srv.Service is not { } svc) return;
+        // A queued response from a replaced socket must not refresh the new link.
+        if (srv.Service is not { } svc || svc.Conn != srv) return;
 
         long now = Environment.TickCount64;
         svc.RecvTick = now;
@@ -210,6 +231,7 @@ public sealed partial class ControlService
         svc.Sessions = session;
         svc.Users = user;
         svc.PingMs = ping;
+        svc.SampleGeneration = svc.LinkGeneration;
         svc.ReceivedAt = DateTimeOffset.UtcNow;
         foreach (var m in _state.Managers)
             m.Send(BuildServiceData(svc, session, user, ping, activeUser));

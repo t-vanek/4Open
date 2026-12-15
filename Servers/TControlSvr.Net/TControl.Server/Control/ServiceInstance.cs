@@ -17,17 +17,36 @@ public sealed class ServiceInstance
     public TSvrType SvrType { get; init; } = new();
     public TMachine Machine { get; init; } = new();
 
-    public uint Status { get; set; } = Proto.SvcStopped;
+    public Guid Lifecycle { get; private set; } = Guid.NewGuid();
+    public uint Status
+    {
+        get;
+        set { if (field != value) Lifecycle = Guid.NewGuid(); field = value; }
+    } = Proto.SvcStopped;
     public uint Sessions { get; set; }
     public uint Users { get; set; }
     public uint PingMs { get; set; }
+    public long LinkGeneration { get; set; }
+    public DateTimeOffset? ConnectedAtUtc { get; set; }
+    public long? SampleGeneration { get; set; }
     public DateTimeOffset? ReceivedAt { get; set; }
     public uint MaxUser { get; set; }
     public uint ActiveUser { get; set; }
     public uint StopCount { get; set; }
     public long LatestStop { get; set; }
     public long PickTime { get; set; }
-    public bool ManagerControl { get; set; }
+    public bool RestartPersisted { get; internal set; } = true;
+    public bool ManagerControl
+    {
+        get;
+        set { if (field != value) Lifecycle = Guid.NewGuid(); field = value; }
+    }
+
+    internal void RecordRestartWrite(bool persisted)
+    {
+        RestartPersisted = persisted;
+        Lifecycle = Guid.NewGuid();
+    }
     public LocalProcessOptions? Process { get; init; }
     public Security.PeerTlsClientOptions? PeerTls { get; init; }
     public long RestartAfterTick { get; set; }

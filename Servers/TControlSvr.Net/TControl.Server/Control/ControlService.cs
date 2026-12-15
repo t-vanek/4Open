@@ -74,6 +74,10 @@ public sealed partial class ControlService
         var srv = new ServerSession(conn) { Service = svc };
         conn.State = srv;
         svc.Conn = srv;
+        svc.LinkGeneration++;
+        svc.ConnectedAtUtc = DateTimeOffset.UtcNow;
+        svc.ReceivedAt = null;
+        svc.SampleGeneration = null;
         svc.RecvTick = Environment.TickCount64;
         // Transition to RUNNING and notify managers (mirrors QueryStatus detecting a RUNNING service).
         SetServiceStatus(svc, Proto.SvcRunning, smsType: 0);
@@ -88,6 +92,7 @@ public sealed partial class ControlService
         CancelSearches(conn);
         if (svc.Conn?.Conn != conn) return;
         svc.Conn = null;
+        svc.ConnectedAtUtc = null;
         svc.RecvTick = 0;
         if (_svcCtl.GetStatus(svc) is not { } status || status == Proto.SvcStopped)
             SetServiceStatus(svc, Proto.SvcStopped, smsType: 0);

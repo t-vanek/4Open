@@ -52,6 +52,9 @@ public static class ControlTelemetry
     public static readonly ActivitySource Source = new(Name);
     private static readonly Meter Meter = new(Name);
     public static readonly Histogram<double> Duration = Meter.CreateHistogram<double>("tcontrol.request.duration", "ms");
+    public static readonly Histogram<double> QueueWait = Meter.CreateHistogram<double>("tcontrol.service.queue", "ms");
+    private static readonly Histogram<double> Phases = Meter.CreateHistogram<double>("tcontrol.service.phase", "ms");
+    public static void Phase(string name, long start) => Phases.Record(Stopwatch.GetElapsedTime(start).TotalMilliseconds, new KeyValuePair<string, object?>("phase", name));
     public static readonly Counter<long> Requests = Meter.CreateCounter<long>("tcontrol.requests");
     public static readonly Counter<long> Recovery = Meter.CreateCounter<long>("tcontrol.recovery");
     public static readonly Counter<long> RefreshErrors = Meter.CreateCounter<long>("tcontrol.projection.errors");

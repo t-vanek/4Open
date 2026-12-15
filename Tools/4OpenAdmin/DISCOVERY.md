@@ -1,4 +1,4 @@
-# 4OpenAdmin 0.1.3 · Přihlášení v Avalonii
+# 4OpenAdmin 0.1.5 · Přihlášení v Avalonii
 
 ## Pro operátora
 
@@ -8,7 +8,7 @@ Je-li k dispozici několik prostředí bez výchozí volby, vyberte jedno podle 
 
 ## Jednorázové nastavení pro správce
 
-1. Nasaďte TControl.Host 2.0.0-preview.5 před aktualizací desktopu. Stávající soubor profilů zůstává platný. Oproti preview.4 se schéma databáze nemění. Starší služba TControl.Server na TCP 3615 toto přihlášení nepodporuje. Pro jedno prostředí provozujte jediného správce. Nastavte HTTPS, důvěryhodný certifikát a veřejné jméno služby v `Identity__Issuer`. Zkontrolujte, že DNS funguje také přes VPN.
+1. Nasaďte TControl.Host 2.0.0-preview.7 před aktualizací desktopu. Stávající soubor profilů zůstává platný. Před aktualizací nechte doběhnout frontu, zastavte hostitele a zálohujte databázi správy. Spusťte nový host s `--init-db` pro doplnění tabulky `ServiceActionReports`. Na preview.6 zůstane ovládání služeb vypnuté. Při připojení k preview.5 bude ověření stavu služeb omezené. Starší služba TControl.Server na TCP 3615 toto přihlášení nepodporuje. Pro jedno prostředí provozujte jediného správce. Nastavte HTTPS, důvěryhodný certifikát a veřejné jméno služby v `Identity__Issuer`. Zkontrolujte, že DNS funguje také přes VPN.
 2. V prostředí se stejnou konfigurací jako hostitel vytvořte profil. Níže uvedená doména je pouze příklad. Výstup obsahuje název a issuer. Neobsahuje klíče, hesla ani připojení k databázi.
 
 ```bash
@@ -42,3 +42,9 @@ Jde o vlastní přihlašovací rozhraní mezi 4OpenAdmin a TControl.Host. Deskto
 Klient získá výzvu s CSRF tokenem přes `GET /connect/authorize` s hlavičkou `X-4OpenAdmin-Native: 2`. Údaje odešle přes HTTPS na stejný server s odpovídající cookie. Platí kontroly účtu, MFA a limit pokusů. Pro registrovaný druhý faktor server po ověření hesla vrátí HTTP 202 a náhodný jednorázový identifikátor. Druhý požadavek obsahuje kód, identifikátor a původní parametry autorizace. Heslo se neposílá znovu. Chybný kód spotřebuje výzvu. Při vypršení výzvy nebo restartu serveru je nutné nové přihlášení. Autorizační odpověď OpenIddict zpracuje přímo v paměti, ověří registrované URI a state a vymění jednorázový kód s PKCE S256. Na návratovou adresu nic neposílá. Otevře jednu osobní relaci SignalR pro čtení a povolené změny. Obnova používá tokeny pouze v paměti.
 
 Samostatná konzole podporuje `--discover`, `--discover --profile "4Open • Produkce"` a `--server https://control.example.org/`. V konzoli zůstává interaktivní přihlášení přes systémový prohlížeč. Pro používání Avalonie není konzole potřeba.
+
+## Ovládání služeb
+
+Po výběru řádku otevřete náhled a zkontrolujte cíl, skupinu, dotčené služby i čas měření. Platí 30 sekund. Při ztrátě spojení nebo změně cíle vytvořte nový náhled. Zastavení Worldu potlačí automatické restarty spravovaných členů skupiny. Po spuštění Worldu je povolte jednotlivě podle plánu údržby. Globální AutoStart má samostatné tlačítko v záhlaví.
+
+Výsledek najdete v Operacích. Po ztrátě odpovědi klient ověřuje původní ID. Pokud zápis na disk selhal jen u některých služeb, vyberte příslušnou službu a použijte **Opravit uložení restartu**. Při nejistém výsledku ověřte stav před dalším příkazem. Identifikátory čekajících operací se ukládají v místním profilu uživatele pod `4OpenAdmin/Pending` odděleně podle adresy serveru a účtu.

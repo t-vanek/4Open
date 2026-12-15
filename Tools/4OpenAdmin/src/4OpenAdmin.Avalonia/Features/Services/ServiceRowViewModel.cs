@@ -1,0 +1,97 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using FourOpen.Admin.Client;
+using FourOpen.Control.Contracts.V2;
+using Sample = FourOpen.Control.Contracts.V2.ServiceSample;
+
+namespace FourOpen.Admin.Desktop;
+
+public sealed partial class ServiceRowViewModel(uint id) : ObservableObject
+{
+    public uint Id { get; } = id;
+    [ObservableProperty] private string name = "", group = "", type = "", machine = "";
+    [ObservableProperty] private string process = "", link = "", status = "", reply = "", players = "", ping = "";
+    [ObservableProperty] private bool good, warning;
+    public bool Problem => Health.IsProblem;
+    internal ServiceHealth Health { get; private set; }
+    internal Sample? Last { get; private set; }
+
+    internal void Update(MonitoringFrame frame, Service service)
+    {
+        Name = service.Name;
+        Group = $"{service.GroupId} · {frame.Groups.GetValueOrDefault(service.GroupId, "—")}";
+        Type = frame.Types.GetValueOrDefault(service.TypeId, service.TypeId.ToString());
+        Machine = frame.Machines.GetValueOrDefault(service.MachineId, service.MachineId.ToString());
+        var health = ServiceHealthEvaluator.Evaluate(frame, service);
+        Process = health.Process switch
+        {
+            ServiceStatus.Running => "Běží", ServiceStatus.Stopped => "Zastaveno",
+            ServiceStatus.Starting => "Spouští se", ServiceStatus.Stopping => "Zastavuje se",
+            ServiceStatus.Paused => "Pozastaveno", ServiceStatus.Pausing => "Pozastavuje se",
+            ServiceStatus.Resuming => "Obnovuje se", _ => "Neověřeno"
+        };
+        Link = service.LinkState switch
+        {
+            "Connected" => "Připojeno", "Disconnected" => "Odpojeno", _ => "Neověřeno"
+        };
+        Status = health.Response switch
+        {
+            ServiceResponse.Healthy => "V pořádku", ServiceResponse.Disconnected => "Odpojeno",
+            ServiceResponse.Timeout => "Bez odezvy", ServiceResponse.Waiting => "Čekání",
+            ServiceResponse.Unverified => "Neověřeno", _ => "Bez dat"
+        };
+        Health = health;
+        bool live = frame.Source == MonitoringSource.Live;
+        Good = live && !Problem && health.Response == ServiceResponse.Healthy;
+        Warning = live && Problem;
+        frame.Samples.TryGetValue(Id, out var sample);
+        if (sample != null) Last = sample;
+        Reply = Last == null ? "—" : live ? Age(frame.ServerNow - Last.ReceivedAt) :
+            Time(Last.ReceivedAt, frame.ServerNow);
+        Players = Good ? sample!.Users.ToString() : "—";
+        Ping = Good ? $"{sample!.PingMs} ms" : "—";
+    }
+
+    internal static string Time(DateTimeOffset t, DateTimeOffset now) =>
+        t.ToLocalTime().ToString(t.LocalDateTime.Date == now.LocalDateTime.Date ? "HH:mm:ss" : "d.M. HH:mm");
+
+    internal static string Age(TimeSpan age) => age.TotalSeconds switch
+    {
+        < -1 => "Neověřeno",
+        < 1 => "právě teď",
+        < 60 => $"před {(int)age.TotalSeconds} s",
+        < 3600 => $"před {(int)age.TotalMinutes} min",
+        < 86400 => $"před {(int)age.TotalHours} h",
+        _ => $"před {(int)age.TotalDays} d"
+    };
+}
+
+public sealed record ServiceDetailViewModel(string Identity, string Reason, string Received,
+    string Players, string Ping, string Peak, string Stops)
+{
+    internal static ServiceDetailViewModel From(ServiceRowViewModel row, MonitoringFrame frame)
+    {
+        var last = row.Last;
+        var reason = frame.Source != MonitoringSource.Live ? "Aktuální stav služby nelze ověřit." :
+            row.Health.Process == ServiceStatus.Stopped ? "Proces je zastavený. Ověřte, zda jde o plánovanou odstávku." :
+            row.Health.Response switch
+            {
+                ServiceResponse.Timeout => "Spojení trvá, ale služba déle než 60 s neodpověděla.",
+                ServiceResponse.Disconnected => "TControl nemá spojení s touto službou.",
+                ServiceResponse.Waiting => "Čekáme na první odpověď z nového spojení.",
+                ServiceResponse.Unverified => "Server nepotvrdil původ měření. Údaje jsou pouze orientační.",
+                ServiceResponse.Healthy => "Služba odpovídá na kontrolní dotazy.",
+                _ => "Chybí čas poslední odpovědi a začátku spojení."
+            };
+        var service = frame.Services[row.Id];
+        string restart = service.RestartEnabled switch
+        {
+            true => "   /   restart povolen", false => "   /   restart zakázán", _ => ""
+        };
+        if (service.RestartPersisted == false) restart += " (neuloženo)";
+        return new($"{row.Group}   /   {row.Type}   /   {row.Machine}   /   ID {row.Id}{restart}",
+            $"{row.Process} · {row.Link}   —   {reason}",
+            last == null ? "—" : ServiceRowViewModel.Time(last.ReceivedAt, frame.ServerNow),
+            last?.Users.ToString() ?? "—", last == null ? "—" : $"{last.PingMs} ms",
+            last?.PeakUsers.ToString() ?? "—", last?.StopCount.ToString() ?? "—");
+    }
+}

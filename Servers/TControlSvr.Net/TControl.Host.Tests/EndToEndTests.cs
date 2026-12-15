@@ -1,6 +1,7 @@
 using Microsoft.Data.SqlClient;
 using OtpNet;
 using TControl.Server.Control;
+using TControl.Protocol;
 using System.Diagnostics;
 using Xunit.Abstractions;
 using System.Net;
@@ -77,10 +78,11 @@ public sealed class EndToEndTests(ITestOutputHelper output)
             await ControlHost.Prepare(app.Services, true);
             await ControlHost.Prepare(app.Services, true);
             int probes = 0;
+            var phases = new System.Collections.Concurrent.ConcurrentDictionary<string, double>();
             using var meter = new System.Diagnostics.Metrics.MeterListener();
             meter.InstrumentPublished = (instrument, listener) =>
             {
-                if (instrument.Meter.Name == ControlTelemetry.Name && instrument.Name == "tcontrol.requests")
+                if (instrument.Meter.Name == ControlTelemetry.Name && instrument.Name is "tcontrol.requests" or "tcontrol.service.phase")
                     listener.EnableMeasurementEvents(instrument);
             };
             meter.SetMeasurementEventCallback<long>((_, value, tags, _) =>
@@ -88,9 +90,24 @@ public sealed class EndToEndTests(ITestOutputHelper output)
                 foreach (var tag in tags)
                     if (tag.Key == "method" && tag.Value is "Probe") Interlocked.Add(ref probes, (int)value);
             });
+            meter.SetMeasurementEventCallback<double>((_, value, tags, _) =>
+            {
+                foreach (var tag in tags)
+                    if (tag.Key == "phase" && tag.Value is string phase)
+                        phases.AddOrUpdate(phase, value, (_, old) => Math.Max(old, value));
+            });
             meter.Start();
             var accounts = app.Services.GetRequiredService<Accounts>();
             var aliceId = await accounts.Provision("alice", 1, Password, ct);
+            // This database was created for this test alone. Recreate a preview.6 schema
+            // with a real operator, then exercise the additive upgrade twice on both providers.
+            await using (var old = await app.Services.GetRequiredService<IDbContextFactory<ControlDb>>().CreateDbContextAsync(ct))
+            {
+                Assert.False(await old.ServiceActionReports.AnyAsync(ct));
+                await old.Database.ExecuteSqlRawAsync("DROP TABLE [ServiceActionReports]", ct);
+            }
+            await ControlHost.Prepare(app.Services, true);
+            await ControlHost.Prepare(app.Services, true);
             var bobId = await accounts.Provision("bob", 4, Password, ct);
             var enrollment = new Uri(await accounts.Enroll("bob", ct));
             var secret = QueryHelpers.ParseQuery(enrollment.Query)["secret"].ToString();
@@ -123,6 +140,9 @@ public sealed class EndToEndTests(ITestOutputHelper output)
             var interrupted = Guid.NewGuid();
             var fenced = Guid.NewGuid();
             var queued = Guid.NewGuid();
+            var priorEpoch = Guid.NewGuid();
+            var expiredJob = Guid.NewGuid();
+            var revoked = Guid.NewGuid();
             var gameInterrupted = Guid.NewGuid();
             var oldPreview = Guid.NewGuid();
             var factory = app.Services.GetRequiredService<IDbContextFactory<ControlDb>>();
@@ -146,6 +166,20 @@ public sealed class EndToEndTests(ITestOutputHelper output)
                         State = OperationStates.Accepted, Command = "Start/42" });
                     pending.Dispatches.Add(new Dispatch { OperatorId = aliceId, OperationId = id, Role = 1,
                         Stamp = actor.Stamp, Started = id == fenced, Action = "Start", ServiceId = 42 });
+                }
+                foreach (var id in new[] { priorEpoch, expiredJob, revoked })
+                {
+                    var epoch = id == priorEpoch ? Guid.NewGuid() : app.Services.GetRequiredService<Projection>().ServerEpoch;
+                    var now = DateTimeOffset.UtcNow;
+                    var plan = new ServiceActionPlan(Guid.NewGuid(), epoch, now.AddSeconds(30), 42, "Start", null,
+                        new(true, 8), false, [new(42, "test", 1, 1, true, true, true, false, 0, Guid.NewGuid(), null, null, null)], 0);
+                    pending.Receipts.Add(new Receipt { OperatorId = aliceId, OperationId = id,
+                        State = OperationStates.Accepted, Command = "Start/42" });
+                    pending.Dispatches.Add(new Dispatch { OperatorId = aliceId, OperationId = id, Role = 1,
+                        Stamp = id == revoked ? Guid.NewGuid() : actor.Stamp, Action = "Start", ServiceId = 42 });
+                    pending.ServiceActionReports.Add(new ServiceActionRecord { OperatorId = aliceId, OperationId = id,
+                        PlanId = plan.PlanId, PlanJson = System.Text.Json.JsonSerializer.Serialize(plan),
+                        AcceptedUtc = now.AddMinutes(-1), ExecuteByUtc = now.AddSeconds(id == expiredJob ? -1 : 30) });
                 }
                 Assert.DoesNotContain(secret, (await pending.Factors.SingleAsync(f => f.OperatorId == bobId, ct)).ProtectedKey);
                 await pending.SaveChangesAsync(ct);
@@ -220,6 +254,35 @@ public sealed class EndToEndTests(ITestOutputHelper output)
                     _ => { prompts++; return Task.FromResult(bobCode = totp.ComputeTotp()); });
                 Assert.Equal(1, prompts);
                 await using var bob = await Connect(() => bobGrant.Access, binary: false);
+                // A real framed TCP report must propagate through the projection to both hub codecs.
+                var mailbox = app.Services.GetRequiredService<ControlMailbox>();
+                var mapId = Proto.MakeSvrId(2, Proto.SVRGRP_MAPSVR, 1);
+                using (var limit = CancellationTokenSource.CreateLinkedTokenSource(ct))
+                {
+                    limit.CancelAfter(TimeSpan.FromSeconds(25));
+                    await using (var map = await GamePeer.Connect(mailbox, 2, Proto.SVRGRP_MAPSVR, limit.Token))
+                    {
+                        await map.ReportUsers(128, limit.Token);
+                        foreach (var reader in new[] { alice, bob })
+                        {
+                            MonitoringFrame frame;
+                            while ((frame = reader.ReadMonitoring()).Source != MonitoringSource.Live ||
+                                   !frame.Samples.ContainsKey(mapId)) await Task.Delay(50, limit.Token);
+                            var monitored = frame.Services[mapId];
+                            Assert.Equal("MonitorOnly", monitored.ControlMode);
+                            Assert.NotNull(monitored.ConnectedAtUtc);
+                            Assert.Equal(1L, monitored.LinkGeneration);
+                            Assert.Equal(monitored.LinkGeneration, frame.Samples[mapId].LinkGeneration);
+                            Assert.Equal(128u, frame.Samples[mapId].Users);
+                            Assert.Equal(ServiceResponse.Healthy, ServiceHealthEvaluator.Evaluate(frame, monitored).Response);
+                            Assert.NotNull(reader.State.Latest.CapturedAtUtc);
+                            Assert.NotNull(reader.State.Latest.LastMonitorCycleUtc);
+                        }
+                    }
+                    foreach (var reader in new[] { alice, bob })
+                        while (reader.ReadMonitoring().Services.ContainsKey(mapId) ||
+                               reader.ReadMonitoring().Source != MonitoringSource.Live) await Task.Delay(50, limit.Token);
+                }
                 Assert.Null(await accounts.Authenticate("Bob", Password, ct, bobCode));
                 var chrisGrant = await NativeLogin.AuthorizeAsync(http, server, "Chris", Password, "", ct,
                     _ => throw new InvalidOperationException("No factor enrolled"));
@@ -252,30 +315,66 @@ public sealed class EndToEndTests(ITestOutputHelper output)
                 Assert.Equal(OperationStates.Unknown, (await alice.GetOperationAsync(interrupted, ct)).State);
                 while ((await alice.GetOperationAsync(fenced, ct)).State == OperationStates.Accepted) await Task.Delay(50, ct);
                 Assert.Equal(OperationStates.Unknown, (await alice.GetOperationAsync(fenced, ct)).State);
-                Assert.Equal(OperationStates.Failed, (await alice.GetOperationAsync(queued, ct)).State);
+                Assert.Equal("PreviewRequired", (await alice.GetOperationAsync(queued, ct)).ReasonCode);
+                Assert.Equal("TargetChanged", (await alice.GetOperationAsync(priorEpoch, ct)).ReasonCode);
+                Assert.Equal("PlanExpired", (await alice.GetOperationAsync(expiredJob, ct)).ReasonCode);
+                Assert.Equal("Forbidden", (await alice.GetOperationAsync(revoked, ct)).ReasonCode);
                 var command = new SetAutoStartCommand(Guid.NewGuid(), Guid.NewGuid(), 8, true);
                 Assert.Equal("Forbidden", (await Assert.ThrowsAsync<ControlException>(() => chris.SetAutoStartAsync(command, ct))).Code);
                 Assert.Equal("InvalidRequest", (await Assert.ThrowsAsync<ControlException>(() =>
                     alice.SetAutoStartAsync(command with { Enabled = null }, ct))).Code);
-                var competing = new SetAutoStartCommand(Guid.NewGuid(), Guid.NewGuid(), 8, false);
-                var results = await Task.WhenAll(alice.SetAutoStartAsync(command, ct), bob.SetAutoStartAsync(competing, ct));
+                Assert.True(alice.SupportsServicePlans);
+                Assert.Equal(aliceId, alice.OperatorId);
+                Assert.Equal("PreviewRequired", (await Assert.ThrowsAsync<ControlException>(() =>
+                    alice.SetAutoStartAsync(command, ct))).Code);
+                Assert.Equal("Forbidden", (await Assert.ThrowsAsync<ControlException>(() =>
+                    bob.PreviewServiceActionAsync(new(Guid.NewGuid(), mapId, "Stop"), ct))).Code);
+                while (alice.ReadMonitoring().Source != MonitoringSource.Live || bob.ReadMonitoring().Source != MonitoringSource.Live)
+                    await Task.Delay(50, ct);
+                var firstPlan = await alice.PreviewServiceActionAsync(new(Guid.NewGuid(), 0, "AutoStart", true), ct);
+                var otherPlan = await bob.PreviewServiceActionAsync(new(Guid.NewGuid(), 0, "AutoStart", false), ct);
+                var submit = new ConfirmServiceAction(Guid.NewGuid(), command.OperationId, firstPlan.PlanId);
+                Assert.Equal("PlanExpired", (await Assert.ThrowsAsync<ControlException>(() =>
+                    bob.ExecuteServiceActionAsync(submit, ct))).Code);
+                var results = await Task.WhenAll(alice.ExecuteServiceActionAsync(submit, ct),
+                    bob.ExecuteServiceActionAsync(new(Guid.NewGuid(), Guid.NewGuid(), otherPlan.PlanId), ct));
+                Assert.Equal("PlanConsumed", (await Assert.ThrowsAsync<ControlException>(() =>
+                    alice.ExecuteServiceActionAsync(submit with { OperationId = Guid.NewGuid() }, ct))).Code);
                 Assert.Single(results, r => r.State == OperationStates.Applied);
                 Assert.Single(results, r => r.ReasonCode == "VersionConflict");
                 aliceSocket!.Abort();
-                while (alice.Generation < 2 || alice.LiveSnapshot == null) await Task.Delay(50, ct);
+                while (alice.Generation < 2 || alice.ReadMonitoring().Source != MonitoringSource.Live) await Task.Delay(50, ct);
                 Assert.Equal(2, alice.Generation);
+                Assert.Equal(2, alice.ReadMonitoring().Generation);
                 Assert.Equal(results[0], await alice.GetOperationAsync(command.OperationId, ct));
-                Assert.Equal(results[0], await alice.SetAutoStartAsync(command with { RequestId = Guid.NewGuid() }, ct));
+                Assert.Equal(results[0], await alice.ExecuteServiceActionAsync(submit with { RequestId = Guid.NewGuid() }, ct));
                 Assert.Equal("OperationConflict", (await Assert.ThrowsAsync<ControlException>(() =>
-                    alice.SetAutoStartAsync(command with { Enabled = false }, ct))).Code);
+                    alice.ExecuteServiceActionAsync(submit with { PlanId = Guid.NewGuid() }, ct))).Code);
                 Assert.Equal("NotFound", (await Assert.ThrowsAsync<ControlException>(() => bob.GetOperationAsync(command.OperationId, ct))).Code);
                 while (alice.State.AutoStart.SettingsRevision != 9 || bob.State.AutoStart.SettingsRevision != 9)
                     await Task.Delay(50, ct);
-                var service = new ServiceCommand(Guid.NewGuid(), Guid.NewGuid(), 42, "Start");
-                Assert.Equal(OperationStates.Accepted, (await alice.ControlServiceAsync(service, ct)).State);
-                while ((await alice.GetOperationAsync(service.OperationId, ct)).State == OperationStates.Accepted)
-                    await Task.Delay(30, ct);
-                Assert.Equal(OperationStates.Failed, (await alice.GetOperationAsync(service.OperationId, ct)).State);
+                Assert.Equal("PreviewRequired", (await Assert.ThrowsAsync<ControlException>(() =>
+                    alice.ControlServiceAsync(new(Guid.NewGuid(), Guid.NewGuid(), mapId, "Reconnect"), ct))).Code);
+                var reconnect = new ServiceActionQuery(Guid.NewGuid(), mapId, "Reconnect");
+                ServiceActionPlan stale;
+                await using (var original = await GamePeer.Connect(mailbox, 2, Proto.SVRGRP_MAPSVR, ct))
+                    stale = await alice.PreviewServiceActionAsync(reconnect, ct);
+                await using (var replacement = await GamePeer.Connect(mailbox, 2, Proto.SVRGRP_MAPSVR, ct))
+                {
+                    var changed = await alice.ExecuteServiceActionAsync(new(Guid.NewGuid(), Guid.NewGuid(), stale.PlanId), ct);
+                    Assert.Equal("TargetChanged", changed.ReasonCode);
+                    Assert.True(await mailbox.ExecuteAsync(s => s.State.FindService(mapId)!.Conn != null, ct));
+                    var fresh = await alice.PreviewServiceActionAsync(reconnect with { RequestId = Guid.NewGuid() }, ct);
+                    var service = new ConfirmServiceAction(Guid.NewGuid(), Guid.NewGuid(), fresh.PlanId);
+                    Assert.Equal(OperationStates.Accepted, (await alice.ExecuteServiceActionAsync(service, ct)).State);
+                    while ((await alice.GetOperationAsync(service.OperationId, ct)).State == OperationStates.Accepted)
+                        await Task.Delay(30, ct);
+                    var report = await alice.GetServiceActionReportAsync(service.OperationId, ct);
+                    Assert.Equal(OperationStates.Applied, report.Result.State);
+                    Assert.Equal("Disconnect", Assert.Single(report.Steps).Effect);
+                    Assert.Equal("NotFound", (await Assert.ThrowsAsync<ControlException>(() =>
+                        bob.GetServiceActionReportAsync(service.OperationId, ct))).Code);
+                }
                 while (chris.Generation < 2 || chris.LiveSnapshot == null)
                 {
                     Assert.False(chris.Completion.IsCompleted);
@@ -290,6 +389,7 @@ public sealed class EndToEndTests(ITestOutputHelper output)
                 Guid game;
                 await using (var dana = await Connect(() => danaGrant.Access, binary: false))
                     game = await GameCommandTests.Run(app, alice, dana, danaId, bob, ct);
+                await ManagedWorldScenario.Run(app.Services, alice, dir.FullName, ct);
                 var previous = aliceGrant;
                 aliceGrant = await BrowserLogin.RefreshAsync(http, server, previous, ct);
                 Assert.True(previous.Refresh != aliceGrant.Refresh);
@@ -306,13 +406,15 @@ public sealed class EndToEndTests(ITestOutputHelper output)
                 Assert.Null(alice.LiveSnapshot);
                 await using var db = await app.Services.GetRequiredService<IDbContextFactory<ControlDb>>().CreateDbContextAsync(ct);
                 Assert.Equal(9, (await db.Settings.SingleAsync(ct)).Revision);
-                Assert.Equal(5, await db.Receipts.CountAsync(r => r.OperatorId == aliceId &&
+                Assert.Equal(12, await db.Receipts.CountAsync(r => r.OperatorId == aliceId &&
                     !r.Command.StartsWith("Announcement/"), ct));
                 Assert.Empty(await db.Outbox.ToListAsync(ct));
                 Assert.Empty(await db.Dispatches.ToListAsync(ct));
                 Assert.True(probes >= 2);
+                foreach (var phase in new[] { "authorization", "handler", "writer", "sql" })
+                    output.WriteLine($"Peak {phase} = {phases[phase]:F1} ms");
                 Assert.False(await db.Audit.AnyAsync(a => a.OperationId == fenced && a.Outcome == "Dispatching", ct));
-                Assert.Equal(1, await db.Audit.CountAsync(a => a.OperationId == queued && a.Outcome == "Dispatching", ct));
+                Assert.Equal(0, await db.Audit.CountAsync(a => a.OperationId == queued && a.Outcome == "Dispatching", ct));
                 Assert.True(await db.Audit.AnyAsync(a => a.OperatorId == bobId && a.Outcome == "Forbidden", ct));
             }
             finally { await app.StopAsync(); }
@@ -353,6 +455,8 @@ public sealed class EndToEndTests(ITestOutputHelper output)
                     await client.CycleConnection(token);
                 }));
             }
+            while (clients[0].Client.ReadMonitoring().Source != MonitoringSource.Live) await Task.Delay(50, token);
+            var denied = clients[0].Client.PreviewServiceActionAsync(new(Guid.NewGuid(), 1, "Start"), token);
             long count = 0;
             var histogram = new long[15001];
             var sw = Stopwatch.StartNew();
@@ -393,6 +497,10 @@ public sealed class EndToEndTests(ITestOutputHelper output)
                 }
                 await Task.Delay(250, token);
             }
+            Assert.Equal("Forbidden", (await Assert.ThrowsAsync<ControlException>(() => denied)).Code);
+            await using var verify = await app.Services.GetRequiredService<IDbContextFactory<ControlDb>>().CreateDbContextAsync(token);
+            var readerId = clients[0].Client.OperatorId;
+            Assert.False(await verify.Receipts.AnyAsync(r => r.OperatorId == readerId, token));
             long total = 0;
             int p95 = Array.FindIndex(histogram, n => (total += n) >= count * 0.95);
             output.WriteLine($"20 clients, 200 simulated services, {count} snapshots, p95 = {p95} ms, elapsed = {sw.Elapsed}");

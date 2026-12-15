@@ -11,6 +11,8 @@ public sealed class Projection(ControlMailbox mailbox, IOptions<ControlServerOpt
     : BackgroundService, ISettingsSink
 {
     private readonly Guid _epoch = Guid.NewGuid();
+    public Guid ServerEpoch => _epoch;
+    public AutoStartSetting? Setting => _setting;
     private long _sequence;
     private long _samples;
     private bool _reset;
@@ -18,7 +20,7 @@ public sealed class Projection(ControlMailbox mailbox, IOptions<ControlServerOpt
     private volatile AutoStartSetting? _setting;
     private readonly Lock _settingsLock = new();
     public Snapshot? Current => _current;
-    public DateTimeOffset LastCycle { get; private set; }
+    public DateTimeOffset LastCycle => _current?.Latest.LastMonitorCycleUtc ?? default;
 
     public void Committed(AutoStartSetting setting)
     {
@@ -55,16 +57,17 @@ public sealed class Projection(ControlMailbox mailbox, IOptions<ControlServerOpt
         await using var db = await factory.CreateDbContextAsync(token);
         // Also reconcile an ambiguous commit (e.g. the caller disconnected while SQL committed).
         Committed((await db.Settings.AsNoTracking().SingleAsync(s => s.Id == 1, token)).Value());
-        var (snapshot, cycle) = await mailbox.ExecuteAsync(service =>
-        {
-            var setting = _setting!;
-            return (Capture(service, setting), service.LastMonitorCycle);
-        }, token);
-        LastCycle = cycle;
+        var snapshot = await mailbox.ExecuteAsync(service => Capture(service, _setting!), token);
         var previous = _current;
         var changes = new List<ServiceChange>();
         var old = previous?.Services.ToDictionary(s => s.Id);
-        if (old != null)
+        // V2 has no deletion event. Advance the cursor so an earlier in-flight snapshot cannot restore a removed ID.
+        bool topologyChanged = previous != null &&
+            (previous.Services.Select(s => s.Id).Except(snapshot.Services.Select(s => s.Id)).Any() ||
+             !previous.Machines.SequenceEqual(snapshot.Machines) || !previous.Groups.SequenceEqual(snapshot.Groups) ||
+             !previous.ServiceTypes.SequenceEqual(snapshot.ServiceTypes));
+        if (topologyChanged) ++_sequence;
+        else if (old != null)
             foreach (var service in snapshot.Services)
                 if (old.GetValueOrDefault(service.Id) != service)
                     changes.Add(new(new(_epoch, ++_sequence), service));
@@ -77,9 +80,9 @@ public sealed class Projection(ControlMailbox mailbox, IOptions<ControlServerOpt
         var clients = hub.Clients.Clients(sessions.Recipients(enabled.ToHashSet(), out var ended));
         foreach (var (connection, session) in ended)
             await hub.Clients.Client(connection).SessionEnded(new(session, "AccessRevoked")).WaitAsync(token);
-        if (_reset)
+        if (_reset || topologyChanged)
         {
-            await clients.SnapshotRequired(new(_epoch, "RefreshInterrupted")).WaitAsync(token);
+            await clients.SnapshotRequired(new(_epoch, _reset ? "RefreshInterrupted" : "TopologyChanged")).WaitAsync(token);
             _reset = false;
         }
         foreach (var change in changes) await clients.ServiceChanged(change).WaitAsync(token);
@@ -99,16 +102,27 @@ public sealed class Projection(ControlMailbox mailbox, IOptions<ControlServerOpt
         static DateTimeOffset? Time(long time) => time == 0 ? null : DateTimeOffset.FromUnixTimeSeconds(time);
         var state = service.State;
         var services = state.Services.Values.Select(s => new Service(s.Id, s.Group.GroupId, s.SvrType.Type,
-            s.ServerId, s.Machine.MachineId, s.Name, s.Status, s.Conn == null ? "Disconnected" : "Connected")).ToArray();
+            s.ServerId, s.Machine.MachineId, s.Name, s.Status, s.Conn == null ? "Disconnected" : "Connected")
+        {
+            RestartEnabled = s.Process == null ? null : s.ManagerControl,
+            RestartPersisted = s.Process == null ? null : s.RestartPersisted,
+            ControlMode = s.Process == null ? "MonitorOnly" : "Managed",
+            LinkGeneration = s.LinkGeneration,
+            ConnectedAtUtc = s.ConnectedAtUtc
+        }).ToArray();
         var samples = state.Services.Values.Where(s => s.ReceivedAt.HasValue).Select(s => new ServiceSample(
             s.Id, s.ReceivedAt!.Value, s.Sessions, s.Users, s.ActiveUser, s.MaxUser, Time(s.PickTime),
-            s.PingMs, s.StopCount, Time(s.LatestStop))).ToArray();
+            s.PingMs, s.StopCount, Time(s.LatestStop)) { LinkGeneration = s.SampleGeneration }).ToArray();
         MachineSample[] machines = service.LastPlatform is { } p ?
             [new(options.Value.LocalMachineId, service.LastMonitorCycle, p.Cpu, p.Mem, p.Net)] : [];
         return new(new(_epoch, 0), setting,
             state.Groups.Values.Select(g => new NamedItem(g.GroupId, g.Name)).ToArray(),
             state.Machines.Values.Select(m => new NamedItem(m.MachineId, m.Name)).ToArray(),
             state.SvrTypes.Values.Select(t => new NamedItem(t.Type, t.Name)).ToArray(),
-            services, new(_epoch, ++_samples, samples, machines));
+            services, new(_epoch, ++_samples, samples, machines)
+            {
+                CapturedAtUtc = DateTimeOffset.UtcNow,
+                LastMonitorCycleUtc = service.LastMonitorCycle
+            });
     }
 }

@@ -5,6 +5,7 @@ namespace TControl.Host;
 
 public sealed class ControlDb(DbContextOptions<ControlDb> options) : DbContext(options)
 {
+    public DbSet<ServiceActionRecord> ServiceActionReports => Set<ServiceActionRecord>();
     public DbSet<GameReport> GameReports => Set<GameReport>();
     public DbSet<Factor> Factors => Set<Factor>();
     public DbSet<Dispatch> Dispatches => Set<Dispatch>();
@@ -29,6 +30,7 @@ public sealed class ControlDb(DbContextOptions<ControlDb> options) : DbContext(o
         base.OnModelCreating(model);
         Upgrade.Configure(model);
         Upgrade.ConfigureReports(model);
+        Upgrade.ConfigureActions(model);
         model.Entity<Account>().Property(a => a.Stamp).IsConcurrencyToken();
         model.Entity<Account>().ToTable("Operators", table => table.HasCheckConstraint("CK_Operators_Role", "[Role] BETWEEN 1 AND 7"));
         model.Entity<Account>().Property(a => a.Login).HasMaxLength(50);
@@ -87,4 +89,16 @@ public sealed class GameReport
     public Guid OperationId { get; set; }
     public Guid PreviewId { get; set; }
     public required string Deliveries { get; set; }
+}
+
+public sealed class ServiceActionRecord
+{
+    public Guid OperatorId { get; set; }
+    public Guid OperationId { get; set; }
+    public Guid PlanId { get; set; }
+    public required string PlanJson { get; set; }
+    public DateTimeOffset AcceptedUtc { get; set; }
+    public DateTimeOffset ExecuteByUtc { get; set; }
+    public DateTimeOffset? StartedUtc { get; set; }
+    public string? StepsJson { get; set; }
 }

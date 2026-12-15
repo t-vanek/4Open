@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
@@ -33,8 +34,10 @@ public sealed class ControlHub(Sessions sessions, Accounts accounts, AccessPolic
         timeout.CancelAfter(TimeSpan.FromSeconds(10));
         try
         {
+            long start = Stopwatch.GetTimestamp();
             if (sessions.Authorize(Connection) is not { } op || !policy.Can(op, AccessPolicy.Read) || !await accounts.IsCurrent(op, timeout.Token))
                 return Fail<T>(id, "Forbidden");
+            ControlTelemetry.Phase("authorization", start);
             return await execute(op, timeout.Token);
         }
         catch (Exception ex)
@@ -84,11 +87,40 @@ public sealed class ControlHub(Sessions sessions, Accounts accounts, AccessPolic
     public Task<Reply<GameOperation>> GetGameOperation(OperationQuery request) =>
         Run<GameOperation>(request?.RequestId, (_, token) => bus.InvokeAsync<Reply<GameOperation>>(new InspectGame(Connection, request!), token));
 
+    public Task<Reply<ServiceActionPlan>> PreviewServiceAction(ServiceActionQuery request) =>
+        Run<ServiceActionPlan>(request?.RequestId, (op, token) =>
+            !policy.Can(op, AccessPolicy.Operations) || !policy.Can(op, AccessPolicy.ForService(request!.Action))
+                ? Task.FromResult(Fail<ServiceActionPlan>(request!.RequestId, "Forbidden"))
+                : bus.InvokeAsync<Reply<ServiceActionPlan>>(new PlanService(Connection, request!, Stopwatch.GetTimestamp()), token));
+
+    public Task<Reply<Operation>> ExecuteServiceAction(ConfirmServiceAction request) =>
+        Run<Operation>(request?.RequestId, (op, token) => !policy.Can(op, AccessPolicy.Operations)
+            ? Task.FromResult(Fail<Operation>(request!.RequestId, "Forbidden"))
+            : bus.InvokeAsync<Reply<Operation>>(new SubmitService(Connection, request!, Stopwatch.GetTimestamp()), token));
+
+    public Task<Reply<ServiceActionReport>> GetServiceActionReport(OperationQuery request) =>
+        Run<ServiceActionReport>(request?.RequestId, async (op, token) =>
+        {
+            var id = request!.RequestId;
+            if (!policy.Can(op, AccessPolicy.Operations)) return Fail<ServiceActionReport>(id, "Forbidden");
+            if (request.OperationId == Guid.Empty) return Fail<ServiceActionReport>(id, "InvalidRequest");
+            await using var db = await factory.CreateDbContextAsync(token);
+            var pair = await (from r in db.ServiceActionReports
+                join receipt in db.Receipts on new { r.OperatorId, r.OperationId } equals new { receipt.OperatorId, receipt.OperationId }
+                where r.OperatorId == op.Id && r.OperationId == request.OperationId
+                select new { Record = r, Receipt = receipt }).SingleOrDefaultAsync(token);
+            return pair == null ? Fail<ServiceActionReport>(id, "NotFound") :
+                new(id, Commands.Report(pair.Record, pair.Receipt.Result()), null);
+        });
+
+    // Old V2 calls must never bypass the reviewed plan. Raw CT_* is a separate protocol.
     public Task<Reply<Operation>> SetAutoStart(SetAutoStartCommand request) =>
-        Run<Operation>(request?.RequestId, (_, token) => bus.InvokeAsync<Reply<Operation>>(new SetAutoStart(Connection, request!), token));
+        Run<Operation>(request?.RequestId, (op, _) => Task.FromResult(Fail<Operation>(request!.RequestId,
+            !policy.Can(op, AccessPolicy.AutoStart) ? "Forbidden" : request.Enabled == null ? "InvalidRequest" : "PreviewRequired")));
 
     public Task<Reply<Operation>> ControlService(ServiceCommand request) =>
-        Run<Operation>(request?.RequestId, (_, token) => bus.InvokeAsync<Reply<Operation>>(new ManageService(Connection, request!), token));
+        Run<Operation>(request?.RequestId, (op, _) => Task.FromResult(Fail<Operation>(request!.RequestId,
+            policy.Can(op, AccessPolicy.ForService(request.Action)) ? "PreviewRequired" : "Forbidden")));
 
     public Task<Reply<Operation>> GetOperation(OperationQuery request) =>
         Run<Operation>(request?.RequestId, async (op, token) =>

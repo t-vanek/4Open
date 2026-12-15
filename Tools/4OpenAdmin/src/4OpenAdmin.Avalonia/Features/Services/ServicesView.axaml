@@ -1,0 +1,179 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="using:FourOpen.Admin.Desktop" x:Class="FourOpen.Admin.Desktop.ServicesView"
+             x:DataType="d:ServicesViewModel">
+  <UserControl.Styles>
+    <Style Selector="TextBlock">
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+    </Style>
+    <Style Selector="Grid.cells TextBlock">
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="Margin" Value="0,0,6,0"/>
+    </Style>
+    <Style Selector="Grid.cells TextBlock.name">
+      <Setter Property="FontSize" Value="14"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+    <Style Selector="Grid.cells TextBlock.link"><Setter Property="Width" Value="110"/></Style>
+    <Style Selector="Grid.cells TextBlock.users"><Setter Property="Width" Value="58"/></Style>
+    <Style Selector="Grid.cells TextBlock.ping"><Setter Property="Width" Value="62"/></Style>
+    <Style Selector="d|ServicesView.compact TextBlock.extra"><Setter Property="IsVisible" Value="False"/></Style>
+    <Style Selector="Button.tab">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+      <Setter Property="BorderThickness" Value="0,0,0,2"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="Padding" Value="6,8"/>
+      <Setter Property="CornerRadius" Value="0"/>
+    </Style>
+    <Style Selector="Button.tab.active">
+      <Setter Property="Foreground" Value="{DynamicResource Gold}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource Gold}"/>
+    </Style>
+    <Style Selector="ComboBox">
+      <Setter Property="Height" Value="38"/>
+      <Setter Property="Background" Value="{DynamicResource Night}"/>
+      <Setter Property="BorderBrush" Value="#536A82"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+    </Style>
+    <Style Selector="ListBoxItem">
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="Margin" Value="0"/>
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Background="{TemplateBinding Background}" BorderBrush="{DynamicResource Stroke}" BorderThickness="0,0,0,1">
+            <Grid>
+              <Border Width="3" HorizontalAlignment="Left" Background="{DynamicResource Gold}" IsVisible="{TemplateBinding IsSelected}"/>
+              <ContentPresenter Name="RowPresenter" Background="Transparent" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" HorizontalContentAlignment="Stretch"/>
+            </Grid>
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="ListBoxItem:pointerover"><Setter Property="Background" Value="{DynamicResource Raised}"/></Style>
+    <Style Selector="ListBoxItem:selected"><Setter Property="Background" Value="#29394B"/></Style>
+    <Style Selector="ListBoxItem:selected TextBlock.name"><Setter Property="Foreground" Value="{DynamicResource Gold}"/></Style>
+    <Style Selector="Border.state">
+      <Setter Property="Background" Value="#253448"/>
+      <Setter Property="Padding" Value="9,5"/>
+      <Setter Property="HorizontalAlignment" Value="Left"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="CornerRadius" Value="15"/>
+    </Style>
+    <Style Selector="Border.state TextBlock"><Setter Property="Foreground" Value="{DynamicResource Muted}"/></Style>
+    <Style Selector="Border.state.good"><Setter Property="Background" Value="#153C3F"/></Style>
+    <Style Selector="Border.state.good TextBlock"><Setter Property="Foreground" Value="{DynamicResource Jade}"/></Style>
+    <Style Selector="Border.state.warning"><Setter Property="Background" Value="#422F29"/></Style>
+    <Style Selector="Border.state.warning TextBlock"><Setter Property="Foreground" Value="{DynamicResource Amber}"/></Style>
+    <Style Selector="Border.notice">
+      <Setter Property="Background" Value="#122638"/>
+      <Setter Property="BorderBrush" Value="#25415A"/>
+    </Style>
+    <Style Selector="Border.notice.stale">
+      <Setter Property="Background" Value="#37291F"/>
+      <Setter Property="BorderBrush" Value="#997049"/>
+    </Style>
+    <Style Selector="Grid.historical"><Setter Property="Opacity" Value="0.74"/></Style>
+    <Style Selector="Border.metrics"><Setter Property="Padding" Value="16,12"/></Style>
+    <Style Selector="Grid.content">
+      <Setter Property="RowSpacing" Value="12"/>
+      <Setter Property="Margin" Value="16,14,16,16"/>
+    </Style>
+    <Style Selector="Grid.dataRow"><Setter Property="MinHeight" Value="48"/></Style>
+    <Style Selector="d|ServicesView.compact Grid.dataRow"><Setter Property="MinHeight" Value="38"/></Style>
+    <Style Selector="d|ServicesView.compact Border.metrics"><Setter Property="Padding" Value="12,7"/></Style>
+    <Style Selector="d|ServicesView.compact Grid.content">
+      <Setter Property="RowSpacing" Value="8"/>
+      <Setter Property="Margin" Value="14,10"/>
+    </Style>
+  </UserControl.Styles>
+  <Grid Classes="content" RowDefinitions="Auto,*,Auto">
+    <Border Classes="notice" Classes.stale="{Binding !Live}" BorderThickness="1" CornerRadius="5" Padding="16,12">
+      <Grid ColumnDefinitions="*,Auto">
+        <TextBlock Text="{Binding Message}" ToolTip.Tip="{Binding Message}" FontWeight="SemiBold"/>
+        <TextBlock Grid.Column="1" Text="{Binding Attention}" Foreground="{DynamicResource Amber}" FontWeight="SemiBold"/>
+      </Grid>
+    </Border>
+    <Border Grid.Row="1" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Stroke}" BorderThickness="1" CornerRadius="5">
+      <Grid RowDefinitions="Auto,Auto,*">
+        <Grid Margin="10,10" RowDefinitions="Auto,Auto" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+          <StackPanel Orientation="Horizontal" Spacing="6">
+            <Button Classes="tab" Classes.active="{Binding !OnlyProblems}" Content="{Binding AllLabel}" Command="{Binding ShowAllCommand}"/>
+            <Button Classes="tab" Classes.active="{Binding OnlyProblems}" Content="{Binding ProblemLabel}" Command="{Binding ShowProblemsCommand}"/>
+          </StackPanel>
+          <Grid Name="Filters" Grid.Column="1" ColumnDefinitions="1.15*,*,*" ColumnSpacing="8" Margin="0,2">
+            <ComboBox ItemsSource="{Binding Groups}" SelectedItem="{Binding Group}" AutomationProperties.Name="Skupina"/>
+            <ComboBox Grid.Column="1" ItemsSource="{Binding Types}" SelectedItem="{Binding Type}" AutomationProperties.Name="Typ služby"/>
+            <ComboBox Grid.Column="2" ItemsSource="{Binding States}" SelectedItem="{Binding State}" AutomationProperties.Name="Stav služby"/>
+          </Grid>
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
+            <ToggleButton Name="FilterButton" Content="Filtry" Height="40" IsVisible="False"/>
+            <TextBox Width="166" Text="{Binding Query}" Watermark="Hledat službu…" AutomationProperties.Name="Hledat službu"/>
+            <Button Content="×" Padding="8,4" IsVisible="{Binding HasFilters}" Command="{Binding ResetCommand}"
+                    ToolTip.Tip="Zrušit všechny filtry" AutomationProperties.Name="Zrušit všechny filtry"/>
+          </StackPanel>
+        </Grid>
+        <Border Grid.Row="1" Background="{DynamicResource Raised}">
+          <Grid Classes="cells" ColumnDefinitions="1.2*,*,*,Auto,126,112,Auto,Auto" Margin="16,0,12,0" MinHeight="38">
+            <TextBlock Classes="caption" Text="Služba"/>
+            <TextBlock Grid.Column="1" Classes="caption" Text="Skupina"/>
+            <TextBlock Grid.Column="2" Classes="caption" Text="Proces"/>
+            <TextBlock Grid.Column="3" Classes="caption link extra" Text="Spojení"/>
+            <TextBlock Grid.Column="4" Classes="caption" Text="{Binding StatusHeader}"/>
+            <TextBlock Grid.Column="5" Classes="caption" Text="Odpověď"/>
+            <TextBlock Grid.Column="6" Classes="caption users extra" Text="Hráči"/>
+            <TextBlock Grid.Column="7" Classes="caption ping extra" Text="Ping"/>
+          </Grid>
+        </Border>
+        <Grid Grid.Row="2" Classes.historical="{Binding !Live}">
+          <ListBox Name="ServiceList" Background="Transparent" BorderThickness="0" Padding="0"
+                   ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected,Mode=TwoWay}"
+                   ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Služby">
+            <ListBox.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel/></ItemsPanelTemplate></ListBox.ItemsPanel>
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="d:ServiceRowViewModel">
+                <Grid Classes="cells dataRow" ColumnDefinitions="1.2*,*,*,Auto,126,112,Auto,Auto" Margin="16,0,12,0">
+                  <TextBlock Classes="name" Text="{Binding Name}" ToolTip.Tip="{Binding Name}"/>
+                  <TextBlock Grid.Column="1" Text="{Binding Group}" ToolTip.Tip="{Binding Group}"/>
+                  <TextBlock Grid.Column="2" Text="{Binding Process}" ToolTip.Tip="{Binding Process}"/>
+                  <TextBlock Grid.Column="3" Classes="link extra" Text="{Binding Link}"/>
+                  <Border Grid.Column="4" Classes="state" Classes.good="{Binding Good}" Classes.warning="{Binding Warning}">
+                    <TextBlock Text="{Binding Status}" FontWeight="SemiBold"/>
+                  </Border>
+                  <TextBlock Grid.Column="5" Text="{Binding Reply}" ToolTip.Tip="{Binding Reply}"/>
+                  <TextBlock Grid.Column="6" Classes="users extra" Text="{Binding Players}"/>
+                  <TextBlock Grid.Column="7" Classes="ping extra" Text="{Binding Ping}"/>
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <TextBlock Classes="caption" Text="Žádné služby k zobrazení" HorizontalAlignment="Center" IsVisible="{Binding Empty}"/>
+        </Grid>
+      </Grid>
+    </Border>
+    <Border Classes="metrics" Grid.Row="2" IsVisible="{Binding Detail, Converter={x:Static ObjectConverters.IsNotNull}}"
+            Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Rim}" BorderThickness="1" CornerRadius="5">
+      <Grid RowDefinitions="Auto,Auto,Auto" RowSpacing="8">
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="16">
+          <TextBlock Text="{Binding Selected.Name}" FontWeight="SemiBold" Foreground="{DynamicResource Gold}" FontSize="18"/>
+          <TextBlock Grid.Column="1" Classes="caption" Text="{Binding Detail.Identity}" ToolTip.Tip="{Binding Detail.Identity}"/>
+        </Grid>
+        <TextBlock Grid.Row="1" Text="{Binding Detail.Reason}" TextWrapping="Wrap" Foreground="{DynamicResource Ivory}"/>
+        <Grid Grid.Row="2" ColumnDefinitions="1.2*,*,*,*,*" RowDefinitions="Auto,Auto" RowSpacing="4">
+          <TextBlock Classes="caption" Text="Poslední odpověď"/>
+          <TextBlock Grid.Column="1" Classes="caption" Text="Poslední ping"/>
+          <TextBlock Grid.Column="2" Classes="caption" Text="Počet hráčů"/>
+          <TextBlock Grid.Column="3" Classes="caption" Text="Maximum hráčů"/>
+          <TextBlock Grid.Column="4" Classes="caption" Text="Zastavení"/>
+          <TextBlock Grid.Row="1" Text="{Binding Detail.Received}"/>
+          <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Detail.Ping}"/>
+          <TextBlock Grid.Row="1" Grid.Column="2" Text="{Binding Detail.Players}"/>
+          <TextBlock Grid.Row="1" Grid.Column="3" Text="{Binding Detail.Peak}"/>
+          <TextBlock Grid.Row="1" Grid.Column="4" Text="{Binding Detail.Stops}"/>
+        </Grid>
+      </Grid>
+    </Border>
+  </Grid>
+</UserControl>

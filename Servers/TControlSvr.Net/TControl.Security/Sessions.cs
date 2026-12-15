@@ -39,7 +39,7 @@ public sealed class Sessions(TimeProvider clock, AccessPolicy policy)
             var entry = new Entry(old?.Session ?? Guid.NewGuid(), (old?.Generation ?? 0) + 1,
                 SHA256.HashData(proof), connection, user!, DateTimeOffset.MaxValue);
             _entries[op.Id] = entry;
-            return new(request.RequestId, new(entry.Session, entry.Generation, policy.Permissions(op), proof, state), null);
+            return new(request.RequestId, new(entry.Session, entry.Generation, policy.Permissions(op), proof, state) { OperatorId = op.Id, SupportsServicePlans = true }, null);
         }
     }
 

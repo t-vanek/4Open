@@ -166,6 +166,7 @@ public static class ControlHost
         // Obtain the existing exclusive supervisor lease before touching live operations.
         _ = services.GetRequiredService<IServiceController>();
         // Fail before accepting requests if --init-db has not installed the game report schema.
+        _ = await db.ServiceActionReports.FirstOrDefaultAsync();
         _ = await db.GameReports.Select(r => new { r.PreviewId, r.Deliveries }).FirstOrDefaultAsync();
         var settings = await db.Settings.SingleAsync(s => s.Id == 1);
         services.GetRequiredService<Projection>().Committed(settings.Value());

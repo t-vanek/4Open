@@ -4,7 +4,7 @@
     <RootNamespace>FourOpen.Admin.IntegrationTests</RootNamespace>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <Version>0.2.0-preview.5</Version>
+    <Version>0.2.0-preview.7</Version>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>

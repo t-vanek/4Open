@@ -15,7 +15,7 @@ public sealed class ControlException(string code) : Exception(code)
 }
 
 /// <summary>One authenticated WebSocket. A command is never replayed by the reconnect loop.</summary>
-public sealed class AdminSessionV2 : IGameAdminSession
+public sealed class AdminSessionV2 : IDesktopAdminSession, IServiceManagement
 {
     private readonly HubConnection _hub;
     private readonly Lock _gate = new();
@@ -25,6 +25,20 @@ public sealed class AdminSessionV2 : IGameAdminSession
     private readonly CancellationTokenSource _stop = new();
     private OpenedSession? _session;
     private Snapshot? _state;
+    private readonly MonitoringCoordinator _monitor = new(TimeProvider.System);
+    private Task? _watchdog;
+    private Task<ClusterSnapshot>? _refresh;
+    private long _resetRevision;
+    private bool _gap;
+
+    public MonitoringFrame ReadMonitoring()
+    {
+        lock (_gate)
+        {
+            return _monitor.Read(_live && _disposed == 0 && !Completion.IsCompleted);
+        }
+    }
+
     private bool _live;
     private int _disposed;
     private Task? _renewal;
@@ -34,7 +48,7 @@ public sealed class AdminSessionV2 : IGameAdminSession
 
     public IEventStream Events => _events;
     public Task<SessionEnd> Completion => _closed.Task;
-    public ClusterSnapshot? LiveSnapshot { get { lock (_gate) return _live ? Current : null; } }
+    public ClusterSnapshot? LiveSnapshot { get { lock (_gate) return _live && !_gap ? Current : null; } }
     public ClusterSnapshot Current { get; private set; } = null!;
     public Snapshot State { get { lock (_gate) return _state ?? throw new InvalidOperationException(); } }
     public IReadOnlyList<string> Permissions => _session?.Permissions ?? [];
@@ -117,6 +131,7 @@ public sealed class AdminSessionV2 : IGameAdminSession
         {
             await session._hub.StartAsync(token);
             await session.Open(token);
+            session._watchdog = session.MonitorAsync(session._stop.Token);
             return session;
         }
         catch { await session.DisposeAsync(); throw; }
@@ -124,6 +139,7 @@ public sealed class AdminSessionV2 : IGameAdminSession
 
     private AdminSessionV2(Uri server, Func<Task<string?>> accessToken, Action<HttpConnectionOptions>? configure, bool messagePack)
     {
+        Server = server;
         _events = new(_diagnostics);
         var builder = new HubConnectionBuilder().WithUrl(BrowserLogin.Endpoint(server, "/admin/v2"), o =>
         {
@@ -151,7 +167,9 @@ public sealed class AdminSessionV2 : IGameAdminSession
         _hub.On<AutoStartChange>("AutoStartChanged", e => Change(e.Cursor, s => s with { AutoStart = e.Setting }));
         _hub.On<ServiceChange>("ServiceChanged", e => Change(e.Cursor, s => s with
         {
-            Services = s.Services.Select(item => item.Id == e.Service.Id ? e.Service : item).ToArray()
+            Services = s.Services.Any(item => item.Id == e.Service.Id)
+                ? s.Services.Select(item => item.Id == e.Service.Id ? e.Service : item).ToArray()
+                : [.. s.Services, e.Service]
         }));
         _hub.On<Telemetry>("TelemetryReceived", sample =>
         {
@@ -171,7 +189,10 @@ public sealed class AdminSessionV2 : IGameAdminSession
             new OpenSessionRequest(id, 2, _session?.SessionId, _session?.ResumeProof), token, true);
         lock (_gate)
         {
+            if (Completion.IsCompleted || _disposed != 0) throw new ControlException("Disconnected");
             _session = opened;
+            _refresh = null;
+            _gap = false;
             Publish(opened.InitialState);
             _live = true;
         }
@@ -198,14 +219,72 @@ public sealed class AdminSessionV2 : IGameAdminSession
 
     private async Task Recover()
     {
-        lock (_gate) _live = false;
+        lock (_gate)
+        {
+            if (!_live || _disposed != 0) return;
+            _gap = true;
+            _resetRevision++;
+            _monitor.Invalidate();
+        }
         try { await RefreshServicesAsync(_stop.Token); }
+        catch (Exception) when (_stop.IsCancellationRequested || _hub.State != HubConnectionState.Connected) { }
+        catch (Exception ex) when (ex is ControlException or IOException or OperationCanceledException or TimeoutException)
+        {
+            // The watchdog retries transient errors while the view remains stale.
+        }
         catch { End(SessionEnd.ProtocolError); await _hub.StopAsync(); }
+    }
+
+    private async Task MonitorAsync(CancellationToken token)
+    {
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+        try
+        {
+            do
+            {
+                bool refresh;
+                OpenedSession? session;
+                lock (_gate)
+                {
+                    if (!_live || _disposed != 0) continue;
+                    session = _session;
+                    _monitor.Read(true);
+                    refresh = _gap || _monitor.NeedsRefresh;
+                    if (!refresh && !_monitor.NeedsProbe) continue;
+                }
+                try
+                {
+                    var sent = TimeProvider.System.GetTimestamp();
+                    var id = Guid.NewGuid();
+                    var health = await Call<Health>("Probe", id, new Query(id), token, true);
+                    lock (_gate)
+                    {
+                        if (!_live || session != _session) continue;
+                        if (health.ServerEpoch != _state?.Cursor.ServerEpoch)
+                        {
+                            _monitor.Invalidate();
+                            refresh = true;
+                        }
+                        else _monitor.Calibrate(health, sent);
+                    }
+                    if (refresh) await RefreshServicesAsync(token);
+                }
+                catch (Exception) when (!token.IsCancellationRequested)
+                {
+                    lock (_gate)
+                        if (session == _session && _live) _monitor.Invalidate();
+                    refresh = true;
+                }
+                if (refresh) await Task.Delay(TimeSpan.FromSeconds(3), token);
+            } while (await timer.WaitForNextTickAsync(token));
+        }
+        catch (Exception) when (token.IsCancellationRequested) { }
     }
 
     private void Publish(Snapshot state)
     {
         var previous = _state;
+        _monitor.Publish(state, Generation);
         _state = state;
         Current = new(++_revision, DateTimeOffset.UtcNow, state.AutoStart.Enabled,
             state.Groups.ToImmutableDictionary(g => g.Id, g => g.Name),
@@ -248,16 +327,38 @@ public sealed class AdminSessionV2 : IGameAdminSession
         finally { Interlocked.Decrement(ref _pending); }
     }
 
-    public async Task<ClusterSnapshot> RefreshServicesAsync(CancellationToken token = default)
+    public Task<ClusterSnapshot> RefreshServicesAsync(CancellationToken token = default)
     {
-        var id = Guid.NewGuid();
-        var snapshot = await Call<Snapshot>("GetSnapshot", id, new Query(id), token, true);
+        token.ThrowIfCancellationRequested();
         lock (_gate)
         {
-            if (_state == null || snapshot.Cursor.ServerEpoch != _state.Cursor.ServerEpoch ||
-                snapshot.Cursor.Sequence >= _state.Cursor.Sequence) Publish(snapshot);
-            _live = !Completion.IsCompleted && _hub.State == HubConnectionState.Connected;
-            return Current;
+            if (!_live || _session == null || _disposed != 0) throw new ControlException("Disconnected");
+            // Caller cancellation must not cancel another reader's recovery.
+            if (_refresh == null || _refresh.IsCompleted)
+                _refresh = RefreshCore(_session);
+            return _refresh.WaitAsync(token);
+        }
+    }
+
+    private async Task<ClusterSnapshot> RefreshCore(OpenedSession session)
+    {
+        await Task.Yield();
+        while (true)
+        {
+            long revision;
+            lock (_gate) revision = _resetRevision;
+            var id = Guid.NewGuid();
+            var snapshot = await Call<Snapshot>("GetSnapshot", id, new Query(id), _stop.Token, true);
+            lock (_gate)
+            {
+                if (!_live || _session != session || _disposed != 0 || _hub.State != HubConnectionState.Connected)
+                    throw new ControlException("Disconnected");
+                Publish(MonitoringCoordinator.Merge(_state!, snapshot));
+                if (revision != _resetRevision) continue;
+                _gap = false;
+                _monitor.Synchronized();
+                return Current;
+            }
         }
     }
 
@@ -276,14 +377,50 @@ public sealed class AdminSessionV2 : IGameAdminSession
         return Call<GameOperation>("GetGameOperation", id, new OperationQuery(id, operation), token);
     }
 
+    public bool SupportsServicePlans => _session?.SupportsServicePlans == true && OperatorId != Guid.Empty;
+    public Guid OperatorId => _session?.OperatorId ?? Guid.Empty;
+    public Uri Server { get; }
+
+    private void RequireServicePlans()
+    {
+        if (!SupportsServicePlans) throw new ControlException("UpgradeRequired");
+        if (ReadMonitoring().Source != MonitoringSource.Live) throw new ControlException("MonitoringStale");
+    }
+
+    public Task<ServiceActionPlan> PreviewServiceActionAsync(ServiceActionQuery query, CancellationToken token = default)
+    {
+        RequireServicePlans();
+        return Call<ServiceActionPlan>("PreviewServiceAction", query.RequestId, query, token);
+    }
+
+    public Task<Operation> ExecuteServiceActionAsync(ConfirmServiceAction command, CancellationToken token = default)
+    {
+        RequireServicePlans();
+        return Call<Operation>("ExecuteServiceAction", command.RequestId, command, token);
+    }
+
+    // A topology resync blocks writes, but does not invalidate durable operation receipts.
+    private Task<T> ReadReceipt<T>(string method, Guid operation, CancellationToken token) where T : class
+    {
+        lock (_gate)
+            if (!_live || _disposed != 0) throw new ControlException("Disconnected");
+        var id = Guid.NewGuid();
+        return Call<T>(method, id, new OperationQuery(id, operation), token, allowStale: true);
+    }
+
+    public Task<ServiceActionReport> GetServiceActionReportAsync(Guid operation, CancellationToken token = default)
+    {
+        if (!SupportsServicePlans) throw new ControlException("UpgradeRequired");
+        return ReadReceipt<ServiceActionReport>("GetServiceActionReport", operation, token);
+    }
+
     public Task<Operation> SetAutoStartAsync(SetAutoStartCommand request, CancellationToken token = default) =>
         Call<Operation>("SetAutoStart", request.RequestId, request, token);
     public Task<Operation> ControlServiceAsync(ServiceCommand request, CancellationToken token = default) =>
         Call<Operation>("ControlService", request.RequestId, request, token);
     public Task<Operation> GetOperationAsync(Guid operation, CancellationToken token = default)
     {
-        var id = Guid.NewGuid();
-        return Call<Operation>("GetOperation", id, new OperationQuery(id, operation), token);
+        return ReadReceipt<Operation>("GetOperation", operation, token);
     }
     public Task<PreVersionPage> GetPreVersionsAsync(string? continuation = null, CancellationToken token = default)
     {
@@ -337,6 +474,7 @@ public sealed class AdminSessionV2 : IGameAdminSession
             catch { /* The disconnected session will expire after its grace period. */ }
         }
         End(SessionEnd.Disposed);
+        if (_watchdog != null) await _watchdog;
         if (_renewal != null) await _renewal;
         await _hub.DisposeAsync();
         _stop.Dispose();

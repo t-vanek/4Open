@@ -7,7 +7,7 @@ namespace FourOpen.Admin.Desktop;
 
 public sealed partial class LoginViewModel : ObservableObject
 {
-    internal delegate Task<IGameAdminSession> Authenticate(DiscoveredServer server, string user,
+    internal delegate Task<IDesktopAdminSession> Authenticate(DiscoveredServer server, string user,
         string password, Func<CancellationToken, Task<string>> prompt, CancellationToken token);
 
     private readonly Func<IControlServerResolver> _resolver;
@@ -18,14 +18,14 @@ public sealed partial class LoginViewModel : ObservableObject
     private readonly CancellationTokenSource _stop = new();
     private CancellationTokenSource? _login;
     private TaskCompletionSource<string>? _answer;
-    internal Func<IGameAdminSession, string, Task>? Connected { get; set; }
+    internal Func<IDesktopAdminSession, string, Task>? Connected { get; set; }
     public string Version => "4OpenAdmin " + typeof(LoginViewModel).Assembly.GetName().Version!.ToString(3);
 
     public LoginViewModel() : this(() => new ControlServerResolver(DiscoveryOptions.Load()),
         (server, user, password, prompt, ct) =>
             AsSession(NativeLogin.SignInInteractiveAsync(server, user, password, prompt, ct))) { }
 
-    private static async Task<IGameAdminSession> AsSession(Task<AdminSessionV2> pending) => await pending;
+    private static async Task<IDesktopAdminSession> AsSession(Task<AdminSessionV2> pending) => await pending;
 
     internal LoginViewModel(Func<IControlServerResolver> resolver, Authenticate authenticate)
     {

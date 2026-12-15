@@ -1,6 +1,6 @@
-# 4OpenAdmin.Client 0.2.0-preview.5
+# 4OpenAdmin.Client 0.2.0-preview.7
 
-Avalonia 0.1.3 discovers a trusted TControl.Host preview.5 instance on startup and after logout.
+Avalonia 0.1.5 discovers a trusted TControl.Host preview.7 instance on startup and after logout.
 Use [the deployment guide](DISCOVERY.md) to install a profile for LAN or VPN use.
 Without an installed profile the only default is https://localhost:7443/.
 The operator signs in directly in Avalonia, including MFA, without a browser or local listener.
@@ -38,9 +38,54 @@ The lower level `ConnectAsync` accepts a caller-managed token provider. Select
 `messagePack: false` for JSON when using that overload. The default is MessagePack.
 The console command `audit` reads recent audit records with the `audit.read` permission.
 
-Use `LiveSnapshot`, `WatchAsync`, `Events` and `Diagnostics` for the desktop UI.
-The session provides typed commands for AutoStart and process management.
-Keep the operation ID available until `GetOperationAsync` confirms the outcome.
+For service monitoring, read one immutable frame from `IDesktopAdminSession.ReadMonitoring()`.
+Evaluate each row with `ServiceHealthEvaluator.Evaluate(frame, service)` and check `frame.Source`
+before interpreting any measurement as current. A non-live frame is historical. The desktop
+blocks actions while the monitoring stream is catching up. Existing `LiveSnapshot`, `WatchAsync`,
+`Events` and `Diagnostics` remain available for other consumers.
+
+A single session checks the server clock with Probe. If telemetry or the server monitor cycle
+stalls for five seconds, the client requests a shared refresh. The service timeout is strictly
+over 60 seconds from the last reply or initial connection. The server epoch, login generation
+and individual service link generation are independent. Refreshing an old sample cannot
+make it recent. With preview.5 the desktop marks unverifiable replies and processes explicitly.
+
+The Services view offers group, type and status filters, search by service, ID, machine and
+localized state, and a virtualized list. Select a row to inspect the last known measurements.
+A dash indicates missing or stale data. The header offers environment-wide AutoStart.
+The selected service offers Start, Stop, Reconnect and automatic restart policy. Review the
+impact, including other managed services in the same group when stopping a World process.
+
+### Service management in preview.7
+
+Drain the old queue, stop the host, back up the control database and run the new host with
+`--init-db` before restarting it. See [the upgrade instructions](../../Servers/TControlSvr.Net/TControl.Host/README.md).
+The upgraded console and desktop require `SupportsServicePlans` for service writes. Earlier
+hosts remain usable for monitoring. Older V2 writes to the new host receive `PreviewRequired`.
+
+In the V2 console, `start ID`, `stop ID`, `reconnect ID`, `restart-policy ID on|off` and
+`autostart on|off` only preview a change. Check the target IDs, side effects and expiry.
+Use `confirm PLAN_GUID` in the same session, then `operation GUID` and `report GUID` with
+the printed operation ID. A lost reply calls for a lookup with this ID. Never retry by
+creating another ID. The desktop stores pending IDs in the user's local application data,
+scoped by trusted endpoint and operator ID.
+
+```csharp
+IServiceManagement management = session;
+var plan = await management.PreviewServiceActionAsync(new(Guid.NewGuid(), serviceId, "Stop"), ct);
+// Display the complete plan and obtain explicit confirmation before continuing.
+if (await ConfirmWithOperator(plan, ct))
+{
+    var id = Guid.NewGuid();
+    await RememberOperationId(id, ct);
+    var result = await management.ExecuteServiceActionAsync(new(Guid.NewGuid(), id, plan.PlanId), ct);
+    // Accepted is pending. Reconcile with GetOperationAsync and GetServiceActionReportAsync.
+}
+```
+
+`Partial` can indicate a successful stop with a failed restart policy write. Repair the
+affected policy separately. A process launch or link close alone cannot prove readiness.
+Wait for a new link generation and a fresh sample. An `Unknown` outcome remains uncertain.
 Do not log tokens or resume proofs. No connection falls back from v2 to TCP.
 
 ## Legacy TCP client (0.1.5 API)

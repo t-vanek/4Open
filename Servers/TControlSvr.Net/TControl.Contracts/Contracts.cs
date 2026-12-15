@@ -16,6 +16,9 @@ public interface IAdminHubV2
     Task<Reply<AuditPage>> GetAudit(AuditQuery request);
     Task<Reply<Health>> Probe(Query request);
     Task<Reply<PreVersionPage>> GetPreVersions(PreVersionQuery request);
+    Task<Reply<ServiceActionPlan>> PreviewServiceAction(ServiceActionQuery request);
+    Task<Reply<Operation>> ExecuteServiceAction(ConfirmServiceAction request);
+    Task<Reply<ServiceActionReport>> GetServiceActionReport(OperationQuery request);
     Task<Reply<Operation>> SetAutoStart(SetAutoStartCommand request);
     Task<Reply<Operation>> ControlService(ServiceCommand request);
     Task<Reply<Operation>> GetOperation(OperationQuery request);
@@ -38,7 +41,11 @@ public interface IAdminEventsV2
 public sealed record OpenSessionRequest(Guid RequestId, int MajorVersion,
     Guid? PreviousSessionId, byte[]? ResumeProof);
 public sealed record OpenedSession(Guid SessionId, long Generation,
-    string[] Permissions, byte[] ResumeProof, Snapshot InitialState);
+    string[] Permissions, byte[] ResumeProof, Snapshot InitialState)
+{
+    public Guid OperatorId { get; init; }
+    public bool SupportsServicePlans { get; init; }
+}
 public sealed record Query(Guid RequestId);
 public sealed record AuditQuery(Guid RequestId, int Limit);
 public sealed record AuditEvent(DateTime OccurredUtc, Guid? OperatorId, string Action, string Outcome, Guid? RequestId, Guid? OperationId);
@@ -66,6 +73,7 @@ public static class OperationStates
     public const string Accepted = "Accepted";
     public const string Applied = "Applied";
     public const string Rejected = "Rejected";
+    public const string Partial = "Partial";
     public const string Failed = "Failed";
     public const string Unknown = "Unknown";
 }
@@ -76,7 +84,15 @@ public sealed record AutoStartSetting(bool Enabled, long SettingsRevision);
 public sealed record Cursor(Guid ServerEpoch, long Sequence);
 public sealed record NamedItem(byte Id, string Name);
 public sealed record Service(uint Id, byte GroupId, byte TypeId, byte InstanceId,
-    byte MachineId, string Name, uint StatusCode, string LinkState);
+    byte MachineId, string Name, uint StatusCode, string LinkState)
+{
+    // Null on servers predating preview.6. Management capability is not authorization.
+    public bool? RestartEnabled { get; init; }
+    public bool? RestartPersisted { get; init; }
+    public string? ControlMode { get; init; }
+    public long? LinkGeneration { get; init; }
+    public DateTimeOffset? ConnectedAtUtc { get; init; }
+}
 public sealed record Snapshot(Cursor Cursor, AutoStartSetting AutoStart,
     NamedItem[] Groups, NamedItem[] Machines, NamedItem[] ServiceTypes,
     Service[] Services, Telemetry Latest);
@@ -87,9 +103,30 @@ public sealed record EndNotice(Guid SessionId, string ReasonCode);
 
 // Samples may be coalesced. Their sequence is independent of state changes.
 public sealed record Telemetry(Guid ServerEpoch, long SampleSequence,
-    ServiceSample[] Services, MachineSample[] Machines);
+    ServiceSample[] Services, MachineSample[] Machines)
+{
+    public DateTimeOffset? CapturedAtUtc { get; init; }
+    public DateTimeOffset? LastMonitorCycleUtc { get; init; }
+}
 public sealed record ServiceSample(uint ServiceId, DateTimeOffset ReceivedAt,
     uint Sessions, uint Users, uint ActiveUsers, uint PeakUsers, DateTimeOffset? PeakAt,
-    uint PingMs, uint StopCount, DateTimeOffset? LastStopAt);
+    uint PingMs, uint StopCount, DateTimeOffset? LastStopAt)
+{
+    public long? LinkGeneration { get; init; }
+}
 public sealed record MachineSample(byte MachineId, DateTimeOffset ReceivedAt,
     uint Cpu, uint Memory, float Network);
+
+// A plan is an opaque, single-use authorization to submit exactly the reviewed intent.
+// ServiceId zero is reserved for the environment-wide AutoStart setting.
+public sealed record ServiceActionQuery(Guid RequestId, uint ServiceId, string Action, bool? Enabled = null);
+public sealed record ConfirmServiceAction(Guid RequestId, Guid OperationId, Guid PlanId);
+public sealed record ServiceActionTarget(uint ServiceId, string Name, byte GroupId, uint StatusCode,
+    bool Managed, bool RestartEnabled, bool RestartPersisted, bool Connected, long LinkGeneration,
+    Guid Lifecycle, Guid? ProcessIdentity, uint? Users, DateTimeOffset? MeasuredAtUtc);
+public sealed record ServiceActionPlan(Guid PlanId, Guid ServerEpoch, DateTimeOffset ExpiresUtc,
+    uint ServiceId, string Action, bool? Enabled, AutoStartSetting AutoStart, bool WholeGroup,
+    ServiceActionTarget[] Targets, int StopTimeoutSeconds);
+public sealed record ServiceActionStep(uint ServiceId, string Effect, bool Success, bool? Persisted);
+public sealed record ServiceActionReport(Operation Result, ServiceActionPlan Plan, DateTimeOffset AcceptedUtc,
+    DateTimeOffset ExecuteByUtc, DateTimeOffset? StartedUtc, ServiceActionStep[] Steps);

@@ -6,13 +6,13 @@ using FourOpen.Control.Contracts.V2;
 
 namespace FourOpen.Admin.Desktop;
 
-public sealed record ServiceRow(string Group, string Name, string Type, string Id, bool Connected);
-public sealed record HistoryRow(Guid Id, string Status, string Detail, bool Pending)
+public sealed record HistoryRow(Guid Id, string Status, string Detail, bool Pending, bool ServiceAction = false)
 {
     public string Caption => Describe(Status);
+    public string Category => ServiceAction ? "Služby" : "Oznámení";
     internal static string Describe(string state) => state switch
     {
-        "Sent" => "Odesláno", "Partial" => "Částečně", "Failed" => "Neúspěšné",
+        "Applied" => "Provedeno", "Sent" => "Odesláno", "Partial" => "Částečně", "Failed" => "Neúspěšné",
         "Unknown" => "Nejistý výsledek", "Rejected" => "Odmítnuto", "Accepted" => "Přijato",
         "Unavailable" => "Nedostupná služba", "NotSent" => "Neodesláno", _ => state
     };
@@ -23,10 +23,10 @@ public sealed record ItemRow(string World, string Id, string Name, string State)
 public sealed partial class Workspace : ObservableObject
 {
     private readonly CancellationTokenSource _stop = new();
-    private IGameAdminSession? _session;
+    private IDesktopAdminSession? _session;
     private AnnouncementPreview? _plan;
     private long _generation;
-    private long _revision = -1;
+    public ServicesViewModel Services { get; } = new();
     private bool _refreshPending;
     internal event Action? SignedOut;
 
@@ -37,19 +37,6 @@ public sealed partial class Workspace : ObservableObject
     [ObservableProperty] private bool busy;
     [ObservableProperty] private bool live;
     [ObservableProperty] private string lastSeen = "";
-    [ObservableProperty] private string summary = "";
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(VisibleServices))] private ServiceRow[] services = [];
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(VisibleServices))] private string filter = "";
-    public ServiceRow[] VisibleServices
-    {
-        get
-        {
-            string query = Filter.Trim();
-            bool Includes(string value) => value.Contains(query, StringComparison.OrdinalIgnoreCase);
-            return query.Length == 0 ? Services : Services.Where(s =>
-                Includes(s.Group) || Includes(s.Id) || Includes(s.Name) || Includes(s.Type)).ToArray();
-        }
-    }
     [ObservableProperty] private bool canSearch;
     [ObservableProperty] private bool canAnnounce;
     [ObservableProperty] private bool canBroadcast;
@@ -80,9 +67,10 @@ public sealed partial class Workspace : ObservableObject
         Recipients = [];
     }
 
-    internal async Task Attach(IGameAdminSession session)
+    internal async Task Attach(IDesktopAdminSession session)
     {
         _session = session;
+        Services.PropertyChanged += SelectionChanged;
         SignedIn = true;
         Message = "";
         await Tick();
@@ -93,57 +81,54 @@ public sealed partial class Workspace : ObservableObject
         if (_session is not { } session) return;
         if (session.Completion.IsCompleted)
         {
+            Live = false;
+            CancelService();
+            Services.Clear();
+            Invalidate();
             if (!Busy) { await Logout(); Message = "Relace skončila. Přihlaste se znovu."; }
             return;
         }
-        if (session.LiveSnapshot is not { } current)
+        var frame = session.ReadMonitoring();
+        Services.Update(frame);
+        UpdateServiceActions(frame);
+        LastSeen = $"Poslední snímek  {frame.CapturedAt.ToLocalTime():HH:mm:ss}";
+        if (frame.Source != MonitoringSource.Live)
         {
             Live = false;
             Invalidate();
             return;
         }
-        if (!Live || _generation != session.Generation)
+        if (!Live || _generation != frame.Generation)
         {
             _refreshPending = true;
-            _generation = session.Generation;
-            _revision = -1;
+            _generation = frame.Generation;
             Invalidate();
             CanSearch = session.Permissions.Contains("items.search");
-            CanRead = session.Permissions.Contains("game.operations.read.own");
-            CanAnnounce = CanRead && session.Permissions.Contains("announcements.send");
+            CanReadGame = session.Permissions.Contains("game.operations.read.own");
+            CanRead = CanReadGame || CanReadServices;
+            CanAnnounce = CanReadGame && session.Permissions.Contains("announcements.send");
             CanBroadcast = CanAnnounce && session.Permissions.Contains("announcements.send.all");
             if (Page == 1 && !CanSearch || Page == 2 && !CanAnnounce || Page == 3 && !CanRead) Page = 0;
             if (!CanBroadcast) AllGroups = false;
             Live = true;
-        }
-        if (current.Revision != _revision)
-        {
-            _revision = current.Revision;
-            LastSeen = $"Poslední snímek  {current.StatusReceivedAt.ToLocalTime():HH:mm:ss}";
-            var state = session.State;
-            string Label(NamedItem[] items, byte id) => items.FirstOrDefault(x => x.Id == id)?.Name ?? id.ToString();
-            var rows = state.Services.OrderBy(s => s.GroupId).ThenBy(s => s.Id).Select(s => new ServiceRow(
-                $"{s.GroupId}   {Label(state.Groups, s.GroupId)}", s.Name, Label(state.ServiceTypes, s.TypeId),
-                s.Id.ToString(), s.LinkState == "Connected")).ToArray();
-            if (!rows.SequenceEqual(Services)) Services = rows;
-            Summary = $"Připojené služby   {rows.Count(r => r.Connected)} / {rows.Length}";
         }
         if (_plan?.ExpiresUtc <= DateTimeOffset.UtcNow)
         {
             Invalidate();
             Message = "Platnost náhledu skončila. Vytvořte nový náhled.";
         }
-        if (_refreshPending && !Busy && CanRead)
+        await PollServices(session, frame);
+        if (_refreshPending && !Busy && CanReadGame)
         {
             _refreshPending = false;
-            foreach (var row in History.Where(r => r.Pending).ToArray())
+            foreach (var row in History.Where(r => r.Pending && !r.ServiceAction).ToArray())
                 await Run(async s => Record(await s.GetGameOperationAsync(row.Id, _stop.Token)));
         }
     }
 
     private async Task Run(Func<IGameAdminSession, Task> action)
     {
-        if (Busy || !Live || _session?.LiveSnapshot == null) return;
+        if (Busy || !Live || _session?.LiveSnapshot == null || _session.ReadMonitoring().Source != MonitoringSource.Live) return;
         Busy = true;
         Message = "";
         try { await action(_session); }
@@ -156,7 +141,7 @@ public sealed partial class Workspace : ObservableObject
                 "NoTargets" or "WorldUnavailable" => "Ve skupině není dostupný cíl.",
                 "NotFound" => "Operace nebyla nalezena.",
                 "PreviewExpired" => "Vytvořte nový náhled.",
-                _ => ex.Code
+                _ => ReasonText(ex.Code)
             };
         }
         catch { Message = "Odpověď se nepodařilo potvrdit. Stav zápisu ověřte v operacích."; }
@@ -242,7 +227,7 @@ public sealed partial class Workspace : ObservableObject
     [RelayCommand]
     private Task Inspect() => Run(async s =>
     {
-        if (CanRead && Guid.TryParse(OperationId, out var id)) Record(await s.GetGameOperationAsync(id, _stop.Token));
+        if (CanReadGame && Guid.TryParse(OperationId, out var id)) Record(await s.GetGameOperationAsync(id, _stop.Token));
         else Message = "Zadejte platný identifikátor operace.";
     });
 
@@ -251,12 +236,14 @@ public sealed partial class Workspace : ObservableObject
     {
         if (_session is not { } session) return;
         _session = null;
+        Services.PropertyChanged -= SelectionChanged;
+        ResetManagement();
         SignedIn = Live = false;
         Page = 0;
         History.Clear();
-        Services = [];
+        Services.Clear();
         Matches = [];
-        Message = Filter = ItemId = ItemName = Text = Group = OperationId = LastSeen = Summary = "";
+        Message = ItemId = ItemName = Text = Group = OperationId = LastSeen = "";
         AllGroups = false;
         Invalidate();
         try { await session.DisposeAsync(); }

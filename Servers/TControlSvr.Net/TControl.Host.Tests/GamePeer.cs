@@ -47,6 +47,15 @@ internal sealed class GamePeer(ControlMailbox mailbox, ServiceInstance service, 
         }
     }
 
+    internal async Task ReportUsers(uint users, CancellationToken token)
+    {
+        var request = await Read(Msg.CT_SERVICEMONITOR_ACK, token);
+        var tick = new PacketReader(request).ReadUInt32();
+        var report = new PacketWriter(Msg.CT_SERVICEMONITOR_REQ).WriteUInt32(tick)
+            .WriteUInt32(1).WriteUInt32(users).WriteUInt32(users);
+        await socket.GetStream().WriteAsync(report.ToArray(), token);
+    }
+
     internal async Task<uint> Search(ushort item, string name, CancellationToken token)
     {
         var request = await Read(Msg.CT_ITEMFIND_REQ, token);
