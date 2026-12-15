@@ -1,4 +1,4 @@
-<h1 align="center">4Open</h1>
+<h1 align="center"><img src=".github/assets/4Open-README.png" alt="4Open" width="100%"></h1>
 
 <p align="center">
   <strong>Herní klient a servery pro 4Story</strong><br>
