@@ -12,7 +12,11 @@
   <a href="PATCHNOTES.md">Přehled změn</a>
 </p>
 
-**4Open** je samostatná komunitní verze 4Story. Naším cílem je zachovat původní herní zážitek a zároveň dát hráčům a vývojářům možnost provozovat, upravovat a dále rozvíjet vlastní herní svět. Projekt zahrnuje klienta v C++, pět serverů v .NET 10 a nástroje pro správu hry.
+**4Open** je samostatná komunitní verze 4Story. Naším cílem je zachovat původní herní zážitek a zároveň dát hráčům a vývojářům možnost provozovat, upravovat a dále rozvíjet vlastní herní svět.
+
+Chceme všem zdarma zpřístupnit klienta i serverové soubory bez škodlivého kódu. Zveřejňujeme zdrojový kód i historii změn, aby si každý mohl ověřit, co spouští na svém počítači. Chceme tím také omezit podvodný prodej serverových souborů z neověřených zdrojů.
+
+Projekt zahrnuje klienta v C++, pět serverů v .NET 10 a nástroje pro správu hry.
 
 > [!IMPORTANT]
 > **Projekt je ve vývoji.** Pro místní spuštění potřebujete vlastní zálohy `TGLOBAL_RAGEZONE.bak` a `TGAME_RAGEZONE.bak`. Repozitář je neobsahuje. Bez nich můžete [sestavit servery](#vývoj-a-testy) a pracovat na kódu.
