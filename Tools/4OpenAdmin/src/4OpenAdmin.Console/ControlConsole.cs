@@ -13,6 +13,8 @@ internal static class ControlConsole
             Console.WriteLine($"AutoStart = {e.Enabled}");
             return ValueTask.CompletedTask;
         });
+        ServiceHistoryQuery? history = null;
+        AuditSearchQuery? audit = null;
         while (!session.Completion.IsCompleted)
         {
             var input = Console.In.ReadLineAsync(token).AsTask();
@@ -24,17 +26,43 @@ internal static class ControlConsole
             {
                 object result;
                 var fields = line.Trim().Split(' ', 3, StringSplitOptions.RemoveEmptyEntries);
+                var until = DateTimeOffset.UtcNow;
+                if (parts is not ["more"]) { history = null; audit = null; }
                 switch (parts)
                 {
                     case ["disconnect"]: return 0;
                     case ["services"]: result = session.State.Services; break;
                     case ["machines"]: result = session.State.Machines; break;
                     case ["groups"]: result = session.State.Groups; break;
-                    case ["status"]: result = new { Live = session.LiveSnapshot != null, session.Generation, session.SupportsServicePlans, session.State.AutoStart, session.Permissions }; break;
+                    case ["status"]: result = new { Live = session.LiveSnapshot != null, session.Generation, session.SupportsServicePlans, session.SupportsServiceHistory, session.SupportsAuditSearch, session.State.AutoStart, session.Permissions }; break;
                     case ["refresh"]: await session.RefreshServicesAsync(token); result = session.State; break;
                     case ["monitor"]: result = session.State.Latest; break;
                     case ["diagnostics"]: result = session.Diagnostics; break;
                     case ["audit"]: result = await session.GetAuditAsync(token: token); break;
+                    case ["history"]: case ["history", _]:
+                    case ["more"] when history != null:
+                        uint? filter = null;
+                        if (parts.Length == 2)
+                        {
+                            if (!uint.TryParse(parts[1], out var serviceId)) goto default;
+                            filter = serviceId;
+                        }
+                        var list = history ?? new(id, until.AddDays(-1), until, filter);
+                        var page = await session.ListMyServiceActionsAsync(list with { RequestId = id }, token);
+                        history = page.Continuation == null ? null : list with { Continuation = page.Continuation };
+                        result = new { page.Items, More = history != null };
+                        break;
+                    case ["audit-search"]: case ["audit-search", _]: case ["audit-search", _, _]:
+                    case ["more"] when audit != null:
+                        Guid actor = default, action = default;
+                        if (parts.Length > 1 && !Guid.TryParse(parts[1], out actor) ||
+                            parts.Length > 2 && !Guid.TryParse(parts[2], out action)) goto default;
+                        var query = audit ?? new(id, until.AddDays(-1), until,
+                            parts.Length > 1 ? actor : null, parts.Length > 2 ? action : null);
+                        var events = await session.SearchAuditAsync(query with { RequestId = id }, token);
+                        audit = events.Continuation == null ? null : query with { Continuation = events.Continuation };
+                        result = new { events.Items, More = audit != null };
+                        break;
                     case ["probe"]: result = await session.ProbeAsync(token); break;
                     case ["preversions"]: case ["preversions", _]:
                         result = await session.GetPreVersionsAsync(parts.ElementAtOrDefault(1), token);
@@ -77,7 +105,7 @@ internal static class ControlConsole
                             parts[0] switch { "start" => "Start", "stop" => "Stop", _ => "Reconnect" }), token);
                         break;
                     default:
-                        Console.WriteLine("services, machines, groups, status, refresh, monitor, diagnostics, probe, audit, preversions [cursor], autostart on|off, start|stop|reconnect ID, restart-policy ID on|off, confirm PLAN_GUID, operation GUID, report GUID, items GROUP ID [NAME], announce GROUP|all TEXT, send PREVIEW_GUID, game-operation GUID, disconnect");
+                        Console.WriteLine("services, machines, groups, status, refresh, monitor, diagnostics, probe, history [SERVICE_ID], audit, audit-search [OPERATOR_GUID [OPERATION_GUID]], more, preversions [cursor], autostart on|off, start|stop|reconnect ID, restart-policy ID on|off, confirm PLAN_GUID, operation GUID, report GUID, items GROUP ID [NAME], announce GROUP|all TEXT, send PREVIEW_GUID, game-operation GUID, disconnect");
                         continue;
                 }
                 Console.WriteLine(JsonSerializer.Serialize(result));

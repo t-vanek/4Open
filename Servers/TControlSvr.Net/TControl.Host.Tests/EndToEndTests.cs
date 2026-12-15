@@ -50,7 +50,7 @@ public sealed class EndToEndTests(ITestOutputHelper output)
     private async Task Exercise(string? sandbox)
     {
         int seconds = sandbox == null ? 0 : int.Parse(Environment.GetEnvironmentVariable("TCONTROL_LOAD_SECONDS") ?? "0");
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(180 + seconds));
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(180 + seconds + (ManagedWorldScenario.SlowStop ? 300 : 0)));
         var ct = timeout.Token;
         var dir = Directory.CreateTempSubdirectory("control-v2-");
         string? isolated = sandbox == null ? null : new SqlConnectionStringBuilder(sandbox)
@@ -167,6 +167,7 @@ public sealed class EndToEndTests(ITestOutputHelper output)
                     pending.Dispatches.Add(new Dispatch { OperatorId = aliceId, OperationId = id, Role = 1,
                         Stamp = actor.Stamp, Started = id == fenced, Action = "Start", ServiceId = 42 });
                 }
+                var accepted = DateTimeOffset.UtcNow.AddMinutes(-1);
                 foreach (var id in new[] { priorEpoch, expiredJob, revoked })
                 {
                     var epoch = id == priorEpoch ? Guid.NewGuid() : app.Services.GetRequiredService<Projection>().ServerEpoch;
@@ -179,11 +180,18 @@ public sealed class EndToEndTests(ITestOutputHelper output)
                         Stamp = id == revoked ? Guid.NewGuid() : actor.Stamp, Action = "Start", ServiceId = 42 });
                     pending.ServiceActionReports.Add(new ServiceActionRecord { OperatorId = aliceId, OperationId = id,
                         PlanId = plan.PlanId, PlanJson = System.Text.Json.JsonSerializer.Serialize(plan),
-                        AcceptedUtc = now.AddMinutes(-1), ExecuteByUtc = now.AddSeconds(id == expiredJob ? -1 : 30) });
+                        AcceptedUtc = accepted, ExecuteByUtc = now.AddSeconds(id == expiredJob ? -1 : 30) });
                 }
                 Assert.DoesNotContain(secret, (await pending.Factors.SingleAsync(f => f.OperatorId == bobId, ct)).ProtectedKey);
                 await pending.SaveChangesAsync(ct);
             }
+            // Simulate preview.7 and an idempotent retry of the offline upgrade.
+            await using (var old = await factory.CreateDbContextAsync(ct))
+                await old.Database.ExecuteSqlRawAsync("DROP TABLE ServiceHistoryIndex", ct);
+            await ControlHost.Prepare(app.Services, true);
+            await ControlHost.Prepare(app.Services, true);
+            await using (var migrated = await factory.CreateDbContextAsync(ct))
+                Assert.Equal(3, await migrated.ServiceHistoryIndex.CountAsync(ct));
             await ControlHost.Prepare(app.Services, false);
             await app.StartAsync(ct);
             try
@@ -375,6 +383,15 @@ public sealed class EndToEndTests(ITestOutputHelper output)
                     Assert.Equal("NotFound", (await Assert.ThrowsAsync<ControlException>(() =>
                         bob.GetServiceActionReportAsync(service.OperationId, ct))).Code);
                 }
+                // Peer disposal removes the temporary Map. A client resynchronizing its topology
+                // rejects game queries locally before the server can check the role.
+                foreach (var reader in new[] { alice, bob })
+                    while (reader.LiveSnapshot == null || reader.ReadMonitoring().Services.ContainsKey(mapId) ||
+                           reader.ReadMonitoring().Source != MonitoringSource.Live)
+                    {
+                        Assert.False(reader.Completion.IsCompleted);
+                        await Task.Delay(50, ct);
+                    }
                 while (chris.Generation < 2 || chris.LiveSnapshot == null)
                 {
                     Assert.False(chris.Completion.IsCompleted);
@@ -390,6 +407,7 @@ public sealed class EndToEndTests(ITestOutputHelper output)
                 await using (var dana = await Connect(() => danaGrant.Access, binary: false))
                     game = await GameCommandTests.Run(app, alice, dana, danaId, bob, ct);
                 await ManagedWorldScenario.Run(app.Services, alice, dir.FullName, ct);
+                await VerifyHistory(alice, bob, chris, submit, ct);
                 var previous = aliceGrant;
                 aliceGrant = await BrowserLogin.RefreshAsync(http, server, previous, ct);
                 Assert.True(previous.Refresh != aliceGrant.Refresh);
@@ -397,7 +415,7 @@ public sealed class EndToEndTests(ITestOutputHelper output)
                 Assert.Equal(3, alice.Generation);
                 Assert.Equal("Partial", (await alice.GetGameOperationAsync(game, ct)).State);
                 Assert.Equal(results[0], await alice.GetOperationAsync(command.OperationId, ct));
-                if (seconds > 0) await Load(seconds, app, accounts, SignIn, getter => Connect(getter), server, http, ct);
+                if (seconds > 0) await Load(seconds, app, chris, accounts, SignIn, getter => Connect(getter), server, http, ct);
                 await accounts.Disable("alice", ct);
                 await Assert.ThrowsAsync<HttpRequestException>(() => BrowserLogin.RefreshAsync(http, server, aliceGrant, ct));
                 var denied = await Assert.ThrowsAsync<ControlException>(() => alice.SetAutoStartAsync(command, ct));
@@ -430,7 +448,62 @@ public sealed class EndToEndTests(ITestOutputHelper output)
         }
     }
 
-    private async Task Load(int seconds, WebApplication app, Accounts accounts,
+    private static async Task VerifyHistory(AdminSessionV2 alice, AdminSessionV2 bob, AdminSessionV2 chris,
+        ConfirmServiceAction submit, CancellationToken ct)
+    {
+        Assert.True(alice.SupportsServiceHistory && alice.SupportsAuditSearch && bob.SupportsServiceHistory);
+        var now = DateTimeOffset.UtcNow.AddSeconds(1);
+        var query = new ServiceHistoryQuery(Guid.NewGuid(), now.AddHours(-1), now);
+        var all = (await alice.ListMyServiceActionsAsync(query, ct)).Items;
+        Assert.Equal(9, all.Length);
+        Assert.Equal(all.Length, all.DistinctBy(x => x.OperationId).Count());
+        Assert.Equal(submit.OperationId, Assert.Single(all, x => x.TargetId == 0).OperationId);
+        var map = Proto.MakeSvrId(8, Proto.SVRGRP_MAPSVR, 1);
+        var member = Assert.Single((await alice.ListMyServiceActionsAsync(query with
+            { ServiceId = map, States = ["Failed", "Unknown", "Partial"], Action = "Stop" }, ct)).Items);
+        Assert.Equal(Proto.MakeSvrId(8, Proto.SVRGRP_WORLDSVR, 1), member.TargetId);
+        Assert.Equal(map, member.MatchedServiceId);
+        Assert.Equal("RestartNotPersisted", member.ReasonCode);
+        Assert.Contains(all, x => x.OperationId == member.OperationId && x.MatchedServiceId == x.TargetId);
+        Assert.NotEqual(submit.OperationId, Assert.Single((await bob.ListMyServiceActionsAsync(query, ct)).Items).OperationId);
+        Assert.Equal("Forbidden", (await Assert.ThrowsAsync<ControlException>(() => chris.ListMyServiceActionsAsync(query, ct))).Code);
+        var small = query with { Limit = 2 };
+        var first = await alice.ListMyServiceActionsAsync(small, ct);
+        Assert.NotNull(first.Continuation);
+        var next = small with { Continuation = first.Continuation };
+        Assert.Equal("InvalidCursor", (await Assert.ThrowsAsync<ControlException>(() => bob.ListMyServiceActionsAsync(next, ct))).Code);
+        foreach (var invalid in new[] { next with { Action = "Stop" }, next with { UntilUtc = now.AddMinutes(1) },
+            next with { Continuation = "!" + first.Continuation } })
+            Assert.Equal("InvalidCursor", (await Assert.ThrowsAsync<ControlException>(() => alice.ListMyServiceActionsAsync(invalid, ct))).Code);
+        var collected = first.Items.ToList();
+        while (next.Continuation != null)
+        {
+            var part = await alice.ListMyServiceActionsAsync(next with { RequestId = Guid.NewGuid() }, ct);
+            collected.AddRange(part.Items);
+            Assert.True(collected.Count <= all.Length);
+            next = next with { Continuation = part.Continuation };
+        }
+        Assert.Equal(all, collected);
+        foreach (var invalid in new[] { query with { Limit = 101 }, query with { States = ["Other"] },
+            query with { FromUtc = now.AddDays(-32) }, query with { UntilUtc = query.FromUtc } })
+            Assert.Equal("InvalidRequest", (await Assert.ThrowsAsync<ControlException>(() => alice.ListMyServiceActionsAsync(invalid, ct))).Code);
+        var audit = new AuditSearchQuery(Guid.NewGuid(), query.FromUtc, now, alice.OperatorId,
+            submit.OperationId, "ExecuteServiceAction", Limit: 1);
+        Assert.Equal("Forbidden", (await Assert.ThrowsAsync<ControlException>(() => bob.SearchAuditAsync(audit, ct))).Code);
+        Assert.Equal("InvalidRequest", (await Assert.ThrowsAsync<ControlException>(() =>
+            alice.SearchAuditAsync(audit with { OperatorId = null }, ct))).Code);
+        var attempt = await alice.SearchAuditAsync(audit, ct);
+        Assert.Equal("OperationConflict", Assert.Single(attempt.Items).Outcome);
+        Assert.NotNull(attempt.Continuation);
+        var calls = await alice.SearchAuditAsync(audit with { Continuation = attempt.Continuation }, ct);
+        Assert.Equal("Handled", Assert.Single(calls.Items).Outcome);
+        Assert.NotEqual(attempt.Items[0].EventId, calls.Items[0].EventId);
+        var rejected = await alice.SearchAuditAsync(audit with { OperatorId = bob.OperatorId, Outcome = "PlanExpired" }, ct);
+        Assert.Equal(submit.RequestId, Assert.Single(rejected.Items).RequestId);
+        Assert.Empty((await alice.SearchAuditAsync(audit with { Action = "' OR 1=1 --" }, ct)).Items);
+    }
+
+    private async Task Load(int seconds, WebApplication app, AdminSessionV2 reader, Accounts accounts,
         Func<string, Task<BrowserLogin.Grant>> login, Func<Func<string>, Task<AdminSessionV2>> connect,
         Uri server, HttpClient http, CancellationToken token)
     {
@@ -446,7 +519,7 @@ public sealed class EndToEndTests(ITestOutputHelper output)
             for (int i = 0; i < 20; i++)
             {
                 string name = $"load-{i}";
-                await accounts.Provision(name, 7, Password, token);
+                await accounts.Provision(name, 1, Password, token);
                 var grant = await login(name);
                 var client = await connect(() => grant.Access);
                 clients.Add((client, async () =>
@@ -456,7 +529,7 @@ public sealed class EndToEndTests(ITestOutputHelper output)
                 }));
             }
             while (clients[0].Client.ReadMonitoring().Source != MonitoringSource.Live) await Task.Delay(50, token);
-            var denied = clients[0].Client.PreviewServiceActionAsync(new(Guid.NewGuid(), 1, "Start"), token);
+            var denied = reader.PreviewServiceActionAsync(new(Guid.NewGuid(), 1, "Start"), token);
             long count = 0;
             var histogram = new long[15001];
             var sw = Stopwatch.StartNew();
@@ -499,11 +572,34 @@ public sealed class EndToEndTests(ITestOutputHelper output)
             }
             Assert.Equal("Forbidden", (await Assert.ThrowsAsync<ControlException>(() => denied)).Code);
             await using var verify = await app.Services.GetRequiredService<IDbContextFactory<ControlDb>>().CreateDbContextAsync(token);
-            var readerId = clients[0].Client.OperatorId;
+            var readerId = reader.OperatorId;
             Assert.False(await verify.Receipts.AnyAsync(r => r.OperatorId == readerId, token));
             long total = 0;
             int p95 = Array.FindIndex(histogram, n => (total += n) >= count * 0.95);
             output.WriteLine($"20 clients, 200 simulated services, {count} snapshots, p95 = {p95} ms, elapsed = {sw.Elapsed}");
+
+            // Only the isolated, disposable SQL Server catalog is used for this opt-in benchmark.
+            await verify.Database.ExecuteSqlRawAsync("""
+                INSERT INTO Audit (Id,OccurredUtc,Action,Outcome)
+                SELECT TOP (100000) NEWID(),SYSUTCDATETIME(),N'Synthetic',N'Handled'
+                FROM sys.all_objects a CROSS JOIN sys.all_objects b
+                """, token);
+            var until = DateTimeOffset.UtcNow;
+            async Task<double> Search(AdminSessionV2 client)
+            {
+                var started = Stopwatch.GetTimestamp();
+                var result = await client.SearchAuditAsync(new(Guid.NewGuid(), until.AddDays(-1), until), token);
+                Assert.Equal(50, result.Items.Length);
+                return Stopwatch.GetElapsedTime(started).TotalMilliseconds;
+            }
+            await Task.WhenAll(clients.Select(c => Search(c.Client)));
+            var times = new List<double>();
+            for (int i = 0; i < 10; i++)
+                times.AddRange(await Task.WhenAll(clients.Select(c => Search(c.Client))));
+            times.Sort();
+            var latency = times[(int)(times.Count * .95) - 1];
+            output.WriteLine($"20 sessions, 100000 synthetic audit events, {times.Count} searches, p95 = {latency:F1} ms");
+            Assert.True(latency < 1000, $"Audit p95 {latency:F1} ms");
         }
         finally { foreach (var pair in clients) await pair.Client.DisposeAsync(); }
     }

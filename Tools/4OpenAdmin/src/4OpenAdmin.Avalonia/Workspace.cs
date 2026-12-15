@@ -6,16 +6,27 @@ using FourOpen.Control.Contracts.V2;
 
 namespace FourOpen.Admin.Desktop;
 
+public sealed record HistoryEffect(string Service, string Outcome, bool Attention);
+
 public sealed record HistoryRow(Guid Id, string Status, string Detail, bool Pending, bool ServiceAction = false)
 {
+    internal uint TargetId { get; init; }
+    internal ServiceActionTarget[]? Targets { get; init; }
+    public HistoryEffect[] Effects { get; init; } = [];
+    public string Summary { get; init; } = Detail;
     public string Caption => Describe(Status);
     public string Category => ServiceAction ? "Služby" : "Oznámení";
     internal static string Describe(string state) => state switch
     {
         "Applied" => "Provedeno", "Sent" => "Odesláno", "Partial" => "Částečně", "Failed" => "Neúspěšné",
-        "Unknown" => "Nejistý výsledek", "Rejected" => "Odmítnuto", "Accepted" => "Přijato",
+        "Unverified" => "Výsledek neověřen", "Unknown" => "Nejistý výsledek", "Rejected" => "Odmítnuto", "Accepted" => "Přijato",
         "Unavailable" => "Nedostupná služba", "NotSent" => "Neodesláno", _ => state
     };
+}
+
+public sealed record TargetGroup(byte Id, string Name)
+{
+    public override string ToString() => $"{Name} (#{Id})";
 }
 
 public sealed record ItemRow(string World, string Id, string Name, string State);
@@ -31,6 +42,7 @@ public sealed partial class Workspace : ObservableObject
     internal event Action? SignedOut;
 
     public string? EnvironmentName { get; init; }
+    public string EnvironmentLabel => string.IsNullOrWhiteSpace(EnvironmentName) ? "4Open" : EnvironmentName;
     [ObservableProperty] private string endpoint = "";
     [ObservableProperty] private string message = "";
     [ObservableProperty] private bool signedIn;
@@ -41,7 +53,10 @@ public sealed partial class Workspace : ObservableObject
     [ObservableProperty] private bool canAnnounce;
     [ObservableProperty] private bool canBroadcast;
     [ObservableProperty] private bool canRead;
-    [ObservableProperty] private string group = "";
+    [ObservableProperty] private TargetGroup[] targetGroups = [];
+    [ObservableProperty] private TargetGroup? itemGroup, announcementGroup;
+    [ObservableProperty] private string encodingHint = "", recipientSummary = "";
+    [ObservableProperty] private string resultHint = "Vyberte skupinu a zadejte ID nebo název předmětu.";
     [ObservableProperty] private string itemId = "";
     [ObservableProperty] private string itemName = "";
     [ObservableProperty] private ItemRow[] matches = [];
@@ -55,15 +70,27 @@ public sealed partial class Workspace : ObservableObject
     [ObservableProperty] private int page;
     public ObservableCollection<HistoryRow> History { get; } = [];
 
-    partial void OnGroupChanged(string value) { Invalidate(); Matches = []; }
-    partial void OnTextChanged(string value) => Invalidate();
+    partial void OnItemGroupChanged(TargetGroup? value)
+    {
+        Matches = [];
+        ResultHint = "Vyberte skupinu a zadejte ID nebo název předmětu.";
+    }
+    partial void OnAnnouncementGroupChanged(TargetGroup? value) => Invalidate();
+    partial void OnTextChanged(string value)
+    {
+        Invalidate();
+        var invalid = value.EnumerateRunes().Where(r => r.Value > 255 || System.Text.Rune.IsControl(r))
+            .Distinct().Take(8).Select(r => System.Text.Rune.IsControl(r) ? $"U+{r.Value:X4}" : $"„{r}“");
+        EncodingHint = string.Join(" ", invalid) is { Length: > 0 } chars
+            ? $"Nahraďte znaky mimo povolenou sadu Latin-1  {chars}" : "";
+    }
     partial void OnAllGroupsChanged(bool value) => Invalidate();
 
     private void Invalidate()
     {
         Ready = false;
         _plan = null;
-        PreviewText = ValidUntil = "";
+        PreviewText = ValidUntil = RecipientSummary = "";
         Recipients = [];
     }
 
@@ -82,6 +109,7 @@ public sealed partial class Workspace : ObservableObject
         if (session.Completion.IsCompleted)
         {
             Live = false;
+            Notifications.Reset();
             CancelService();
             Services.Clear();
             Invalidate();
@@ -90,12 +118,36 @@ public sealed partial class Workspace : ObservableObject
         }
         var frame = session.ReadMonitoring();
         Services.Update(frame);
+        var choices = frame.Groups.Where(g => g.Key > 0).OrderBy(g => g.Key)
+            .Select(g => new TargetGroup(g.Key, g.Value)).ToArray();
+        if (!TargetGroups.SequenceEqual(choices))
+        {
+            var item = ItemGroup;
+            var announcement = AnnouncementGroup;
+            Invalidate();
+            TargetGroups = choices;
+            ItemGroup = choices.FirstOrDefault(g => g == item);
+            AnnouncementGroup = choices.FirstOrDefault(g => g == announcement);
+        }
         UpdateServiceActions(frame);
+        BindHistory(session);
+        bool monitoring = session.Permissions.Contains("services.read");
+        Notifications.Center.Update(frame, monitoring, monitoring && CanReadServices, CanReadGame);
+        if (!monitoring) Notifications.ShowingConnection = false;
+        if (!monitoring && Services.Inspecting) Services.CloseDetailCommand.Execute(null);
         LastSeen = $"Poslední snímek  {frame.CapturedAt.ToLocalTime():HH:mm:ss}";
+        CanSearch = session.Permissions.Contains("items.search");
+        CanAnnounce = CanReadGame && session.Permissions.Contains("announcements.send");
+        CanBroadcast = CanAnnounce && session.Permissions.Contains("announcements.send.all");
+        if (!CanSearch) { ItemGroup = null; Matches = []; }
+        if (!CanAnnounce) { AnnouncementGroup = null; Text = ""; Invalidate(); }
+        if (!CanBroadcast) AllGroups = false;
+        if (Page == 1 && !CanSearch || Page == 2 && !CanAnnounce || Page == 3 && !CanRead) Page = 0;
         if (frame.Source != MonitoringSource.Live)
         {
             Live = false;
             Invalidate();
+            await PollServices(session, frame);
             return;
         }
         if (!Live || _generation != frame.Generation)
@@ -103,13 +155,6 @@ public sealed partial class Workspace : ObservableObject
             _refreshPending = true;
             _generation = frame.Generation;
             Invalidate();
-            CanSearch = session.Permissions.Contains("items.search");
-            CanReadGame = session.Permissions.Contains("game.operations.read.own");
-            CanRead = CanReadGame || CanReadServices;
-            CanAnnounce = CanReadGame && session.Permissions.Contains("announcements.send");
-            CanBroadcast = CanAnnounce && session.Permissions.Contains("announcements.send.all");
-            if (Page == 1 && !CanSearch || Page == 2 && !CanAnnounce || Page == 3 && !CanRead) Page = 0;
-            if (!CanBroadcast) AllGroups = false;
             Live = true;
         }
         if (_plan?.ExpiresUtc <= DateTimeOffset.UtcNow)
@@ -118,11 +163,12 @@ public sealed partial class Workspace : ObservableObject
             Message = "Platnost náhledu skončila. Vytvořte nový náhled.";
         }
         await PollServices(session, frame);
+        if (_session != session || session.Generation != frame.Generation) return;
         if (_refreshPending && !Busy && CanReadGame)
         {
             _refreshPending = false;
             foreach (var row in History.Where(r => r.Pending && !r.ServiceAction).ToArray())
-                await Run(async s => Record(await s.GetGameOperationAsync(row.Id, _stop.Token)));
+                await Run(async s => Record(s, await s.GetGameOperationAsync(row.Id, _stop.Token)));
         }
     }
 
@@ -148,23 +194,29 @@ public sealed partial class Workspace : ObservableObject
         finally { Busy = false; }
     }
 
-    private byte? SelectedGroup() => byte.TryParse(Group, out var id) && id > 0 ? id : null;
+    private string ServiceName(uint id) => _session?.ReadMonitoring().Services.GetValueOrDefault(id)?.Name ?? $"Služba #{id}";
+    private byte? AnnouncementTargetId => AnnouncementGroup != null && TargetGroups.Contains(AnnouncementGroup)
+        ? AnnouncementGroup.Id : null;
 
     [RelayCommand]
     private Task Find() => Run(async s =>
     {
-        if (!CanSearch || SelectedGroup() is not { } groupId ||
+        if (!CanSearch || ItemGroup is not { Id: var groupId } target || !TargetGroups.Contains(target) ||
             !ushort.TryParse(string.IsNullOrWhiteSpace(ItemId) ? "0" : ItemId, out var item) ||
             item == 0 && string.IsNullOrWhiteSpace(ItemName))
         {
-            Message = "Vyplňte číslo skupiny a ID nebo název předmětu.";
+            Message = "Vyberte skupinu a ID nebo název předmětu.";
             return;
         }
         Matches = [];
+        ResultHint = "";
+        var generation = s.Generation;
         var result = await s.FindItemsAsync(new(Guid.NewGuid(), groupId, item, ItemName), _stop.Token);
+        if (s != _session || generation != s.Generation || !CanSearch || target != ItemGroup) return;
+        ResultHint = "Ve zvolené skupině nebyly nalezeny žádné předměty.";
         Matches = result.Worlds.SelectMany(w => w.Items.Length > 0
-            ? w.Items.Select(i => new ItemRow(w.ServiceId.ToString(), i.ItemId.ToString(), i.Name, i.InitialState.ToString()))
-            : new[] { new ItemRow(w.ServiceId.ToString(), "—", w.Outcome switch
+            ? w.Items.Select(i => new ItemRow(ServiceName(w.ServiceId), i.ItemId.ToString(), i.Name, $"Kód {i.InitialState}"))
+            : new[] { new ItemRow(ServiceName(w.ServiceId), "—", w.Outcome switch
                 {
                     "EmptyUnverified" => "Prázdný výsledek bez ověření databáze",
                     "Timeout" => "Časový limit vypršel",
@@ -180,30 +232,41 @@ public sealed partial class Workspace : ObservableObject
     private Task Preview() => Run(async s =>
     {
         Invalidate();
-        if (!CanAnnounce || AllGroups && !CanBroadcast || !AllGroups && SelectedGroup() == null ||
+        if (!CanAnnounce || AllGroups && !CanBroadcast || !AllGroups && AnnouncementTargetId == null ||
             string.IsNullOrWhiteSpace(Text) || Text.Length > 1024 || Text.Any(c => c > 255 || char.IsControl(c)))
         {
             Message = "Zvolte cíl a zadejte zprávu s nejvýše 1 024 znaky Latin-1.";
             return;
         }
         var generation = s.Generation;
-        var query = new PreviewAnnouncementQuery(Guid.NewGuid(), AllGroups ? null : SelectedGroup(), AllGroups, Text);
+        var query = new PreviewAnnouncementQuery(Guid.NewGuid(), AllGroups ? null : AnnouncementTargetId, AllGroups, Text);
         var plan = await s.PreviewAnnouncementAsync(query, _stop.Token);
-        if (!Live || s.LiveSnapshot == null || generation != s.Generation || query.Text != Text ||
-            query.AllGroups != AllGroups || !AllGroups && query.GroupId != SelectedGroup()) return;
+        if (_session != s || !CanAnnounce || !Live || s.LiveSnapshot == null || generation != s.Generation || query.Text != Text ||
+            query.AllGroups != AllGroups || !AllGroups && query.GroupId != AnnouncementTargetId) return;
+        if (!AllGroups && plan.Targets.Any(t => t.GroupId != query.GroupId))
+        {
+            Message = "Cíle náhledu neodpovídají vybrané skupině.";
+            return;
+        }
         _plan = plan;
         PreviewText = plan.Text;
         Recipients = plan.Targets.Select(Label).ToArray();
+        RecipientSummary = $"Dostupné cíle  {plan.Targets.Count(t => t.ServiceId.HasValue)} z {plan.Targets.Length}";
         ValidUntil = $"Platí do {plan.ExpiresUtc.ToLocalTime():HH:mm:ss}";
         Ready = plan.Targets.Any(t => t.ServiceId.HasValue);
     });
 
-    private static string Label(AnnouncementTarget t) =>
-        $"Skupina {t.GroupId}    ·    " + (t.ServiceId.HasValue ? $"{t.Kind} {t.ServiceId}" : "Nedostupná");
-
-    private void Record(GameOperation result)
+    private string Label(AnnouncementTarget t)
     {
-        var old = History.FirstOrDefault(h => h.Id == result.OperationId);
+        var group = TargetGroups.FirstOrDefault(g => g.Id == t.GroupId)?.ToString() ?? $"Skupina #{t.GroupId}";
+        return group + "   ·   " + (t.ServiceId is { } id ? ServiceName(id) : "Cíl nedostupný");
+    }
+
+    private void Record(IGameAdminSession owner, GameOperation result)
+    {
+        if (_session != owner || !CanReadGame || !owner.Permissions.Contains("game.operations.read.own")) return;
+        NotifyResult(NotificationKind.Announcement, result.OperationId, result.State, "Odeslání oznámení hráčům");
+        var old = History.FirstOrDefault(h => !h.ServiceAction && h.Id == result.OperationId);
         if (old != null) History.Remove(old);
         History.Insert(0, new(result.OperationId, result.State,
             (result.ReasonCode == null ? "" : result.ReasonCode + "\n") +
@@ -214,20 +277,32 @@ public sealed partial class Workspace : ObservableObject
     [RelayCommand]
     private Task Confirm() => Run(async s =>
     {
-        if (!CanAnnounce || !Ready || _plan is not { } plan || plan.ExpiresUtc <= DateTimeOffset.UtcNow ||
+        if (!CanAnnounce || !s.Permissions.Contains("announcements.send") ||
+            !s.Permissions.Contains("game.operations.read.own") || AllGroups && !s.Permissions.Contains("announcements.send.all") ||
+            !Ready || _plan is not { } plan || plan.ExpiresUtc <= DateTimeOffset.UtcNow ||
             _generation != s.Generation) { Invalidate(); return; }
         Invalidate();
         var id = Guid.NewGuid();
         OperationId = id.ToString();
         History.Insert(0, new(id, "Čeká na výsledek", "", true));
-        Page = 3;
-        Record(await s.SendAnnouncementAsync(new(Guid.NewGuid(), id, plan.PreviewId), _stop.Token));
+        ShowTab("game");
+        Notifications.Center.Track(NotificationKind.Announcement, id);
+        try { Record(s, await s.SendAnnouncementAsync(new(Guid.NewGuid(), id, plan.PreviewId), _stop.Token)); }
+        catch (Exception ex)
+        {
+            if (_session == s)
+                NotifyResult(NotificationKind.Announcement, id,
+                    ex is ControlException { Code: "Forbidden" or "InvalidRequest" or "PreviewExpired" } ? "Rejected" : "Unverified",
+                    "Odeslání oznámení hráčům");
+            throw;
+        }
     });
 
     [RelayCommand]
     private Task Inspect() => Run(async s =>
     {
-        if (CanReadGame && Guid.TryParse(OperationId, out var id)) Record(await s.GetGameOperationAsync(id, _stop.Token));
+        AnnouncementFocus = null;
+        if (CanReadGame && Guid.TryParse(OperationId, out var id)) Record(s, await s.GetGameOperationAsync(id, _stop.Token));
         else Message = "Zadejte platný identifikátor operace.";
     });
 
@@ -236,6 +311,8 @@ public sealed partial class Workspace : ObservableObject
     {
         if (_session is not { } session) return;
         _session = null;
+        Notifications.Reset();
+        AnnouncementFocus = null;
         Services.PropertyChanged -= SelectionChanged;
         ResetManagement();
         SignedIn = Live = false;
@@ -243,7 +320,9 @@ public sealed partial class Workspace : ObservableObject
         History.Clear();
         Services.Clear();
         Matches = [];
-        Message = ItemId = ItemName = Text = Group = OperationId = LastSeen = "";
+        ItemGroup = AnnouncementGroup = null;
+        TargetGroups = [];
+        Message = ItemId = ItemName = Text = OperationId = LastSeen = "";
         AllGroups = false;
         Invalidate();
         try { await session.DisposeAsync(); }

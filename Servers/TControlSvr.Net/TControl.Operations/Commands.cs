@@ -128,6 +128,7 @@ public sealed class Commands(Sessions sessions, Accounts accounts, AccessPolicy 
                 PlanJson = JsonSerializer.Serialize(plan), AcceptedUtc = now, ExecuteByUtc = now.AddSeconds(30) };
             db.Receipts.Add(receipt);
             db.ServiceActionReports.Add(record);
+            db.ServiceHistoryIndex.AddRange(HistoryEntry.From(record, plan));
             if (setting.Value() != plan.AutoStart || !valid)
             {
                 receipt.State = OperationStates.Rejected;

@@ -13,6 +13,8 @@ public interface IAdminHubV2
     Task<Reply<GameOperation>> SendAnnouncement(SendAnnouncementCommand request);
     Task<Reply<GameOperation>> GetGameOperation(OperationQuery request);
     Task<Reply<Snapshot>> GetSnapshot(Query request);
+    Task<Reply<ServiceHistoryPage>> ListMyServiceActions(ServiceHistoryQuery request);
+    Task<Reply<AuditSearchPage>> SearchAudit(AuditSearchQuery request);
     Task<Reply<AuditPage>> GetAudit(AuditQuery request);
     Task<Reply<Health>> Probe(Query request);
     Task<Reply<PreVersionPage>> GetPreVersions(PreVersionQuery request);
@@ -44,6 +46,8 @@ public sealed record OpenedSession(Guid SessionId, long Generation,
     string[] Permissions, byte[] ResumeProof, Snapshot InitialState)
 {
     public Guid OperatorId { get; init; }
+    public bool SupportsServiceHistory { get; init; }
+    public bool SupportsAuditSearch { get; init; }
     public bool SupportsServicePlans { get; init; }
 }
 public sealed record Query(Guid RequestId);

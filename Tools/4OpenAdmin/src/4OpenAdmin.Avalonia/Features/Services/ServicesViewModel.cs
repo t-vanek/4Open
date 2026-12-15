@@ -11,13 +11,40 @@ public sealed partial class ServicesViewModel : ObservableObject
     private ServiceRowViewModel[] _all = [];
     private MonitoringFrame? _frame;
     public ObservableCollection<ServiceRowViewModel> Rows { get; } = [];
-    [ObservableProperty] private ServiceRowViewModel? selected;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ListSelection))] private ServiceRowViewModel? selected;
+    private ServiceRowViewModel? _returnSelection;
+    internal bool Inspecting { get; private set; }
+
+    // Open a temporary detail without clearing filters, changing the row order or scrolling the list.
+    public ServiceRowViewModel? ListSelection
+    {
+        get => Inspecting ? null : Selected;
+        set
+        {
+            if (Inspecting && value == null) return;
+            Inspecting = false;
+            _returnSelection = null;
+            Selected = value;
+        }
+    }
+
+    internal bool Inspect(uint id, Guid epoch)
+    {
+        if (_frame?.Cursor.ServerEpoch != epoch || !_byId.TryGetValue(id, out var row)) return false;
+        if (!Inspecting) _returnSelection = Selected;
+        Inspecting = true;
+        Selected = row;
+        OnPropertyChanged(nameof(ListSelection));
+        return true;
+    }
     [ObservableProperty] private ServiceDetailViewModel? detail;
     [ObservableProperty] private string sourceLabel = "", summary = "", message = "", attention = "";
-    [ObservableProperty] private string allLabel = "", problemLabel = "", statusHeader = "";
-    [ObservableProperty] private bool live, empty, hasFilters;
+    [ObservableProperty] private string allLabel = "", problemLabel = "", unverifiedLabel = "", countLabel = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(StatusHeader))] private bool live;
+    [ObservableProperty] private bool empty, hasFilters;
     [ObservableProperty] private string query = "";
-    [ObservableProperty] private bool onlyProblems;
+    [ObservableProperty] private bool onlyProblems, onlyUnverified;
+    public bool ShowingAll => !OnlyProblems && !OnlyUnverified;
     [ObservableProperty] private string[] groups = [AllGroups], types = [AllTypes];
     private const string AllGroups = "Všechny skupiny", AllTypes = "Všechny typy", AllStates = "Všechny stavy";
     [ObservableProperty] private string? group = AllGroups, type = AllTypes, state = AllStates;
@@ -29,10 +56,31 @@ public sealed partial class ServicesViewModel : ObservableObject
     partial void OnGroupChanged(string? value) => Filter();
     partial void OnTypeChanged(string? value) => Filter();
     partial void OnStateChanged(string? value) => Filter();
-    partial void OnOnlyProblemsChanged(bool value) => Filter();
+    partial void OnOnlyProblemsChanged(bool value)
+    {
+        if (value) OnlyUnverified = false;
+        OnPropertyChanged(nameof(ShowingAll));
+        Filter();
+    }
+
+    partial void OnOnlyUnverifiedChanged(bool value)
+    {
+        if (value) OnlyProblems = false;
+        OnPropertyChanged(nameof(ShowingAll));
+        Filter();
+    }
     partial void OnSelectedChanged(ServiceRowViewModel? value) => UpdateDetail();
 
-    [RelayCommand] private void ShowAll() => OnlyProblems = false;
+    [RelayCommand] private void ShowAll() => OnlyProblems = OnlyUnverified = false;
+    [RelayCommand] private void ShowUnverified() => OnlyUnverified = true;
+    [RelayCommand]
+    private void CloseDetail()
+    {
+        Inspecting = false;
+        Selected = _returnSelection != null && Rows.Contains(_returnSelection) ? _returnSelection : null;
+        _returnSelection = null;
+        OnPropertyChanged(nameof(ListSelection));
+    }
     [RelayCommand] private void ShowProblems() => OnlyProblems = true;
     [RelayCommand] private void Reset()
     {
@@ -40,16 +88,20 @@ public sealed partial class ServicesViewModel : ObservableObject
         Group = AllGroups;
         Type = AllTypes;
         State = AllStates;
-        OnlyProblems = false;
+        ShowAll();
     }
 
     internal void Clear()
     {
+        Inspecting = false;
+        _returnSelection = null;
         _frame = null;
         _byId.Clear();
         _all = [];
         Selected = null;
         Rows.Clear();
+        Order = new();
+        Grouping = NoGrouping;
         Reset();
         Groups = [AllGroups];
         Types = [AllTypes];
@@ -60,6 +112,8 @@ public sealed partial class ServicesViewModel : ObservableObject
     internal void Update(MonitoringFrame frame)
     {
         uint? reselect = null;
+        if (Inspecting && (_frame?.Cursor.ServerEpoch != frame.Cursor.ServerEpoch ||
+            Selected == null || !frame.Services.ContainsKey(Selected.Id))) CloseDetail();
         if (_frame?.Cursor.ServerEpoch != frame.Cursor.ServerEpoch)
         {
             reselect = Selected?.Id;
@@ -74,7 +128,6 @@ public sealed partial class ServicesViewModel : ObservableObject
             MonitoringSource.Delayed => "Opožděná data",
             _ => "Synchronizace"
         };
-        StatusHeader = Live ? "Monitoring" : "Poslední stav";
         var age = ServiceRowViewModel.Age(frame.ServerNow - frame.CapturedAt);
         Message = frame.Source switch
         {
@@ -85,8 +138,7 @@ public sealed partial class ServicesViewModel : ObservableObject
             MonitoringSource.Delayed => $"TControl   ·   Opožděná data   ·   Snímek {age}",
             _ => "TControl   ·   Ověřuji aktuálnost dat…"
         };
-        Summary = Live ? $"Služby  {frame.Services.Count}    /    Skupiny  {frame.Groups.Count}    /    AutoStart {(frame.AutoStart.Enabled ? "zapnut" : "vypnut")}" :
-            $"Poslední známý stav   ·   {ServiceRowViewModel.Time(frame.CapturedAt, frame.ServerNow)}";
+        Summary = $"Skupiny  {frame.Groups.Count}    ·    {(Live ? "Snímek" : "Poslední snímek")}  {ServiceRowViewModel.Time(frame.CapturedAt, frame.ServerNow)}";
 
         foreach (var removed in _byId.Keys.Where(id => !frame.Services.ContainsKey(id)).ToArray())
             _byId.Remove(removed);
@@ -131,13 +183,18 @@ public sealed partial class ServicesViewModel : ObservableObject
             (State is null or AllStates || r.Status == State || r.Process == State || r.Link == State) &&
             (query.Length == 0 || Contains(r.Name) || Contains(r.Group) || Contains(r.Type) || Contains(r.Machine) ||
                 Contains(r.Id.ToString()) || Contains(r.Process) || Contains(r.Link) || Contains(r.Status));
-        HasFilters = OnlyProblems || query.Length != 0 || Group is not (null or AllGroups) ||
+        HasFilters = OnlyProblems || OnlyUnverified || query.Length != 0 || Group is not (null or AllGroups) ||
             Type is not (null or AllTypes) || State is not (null or AllStates);
         var matches = _all.Where(Matches).ToArray();
         AllLabel = $"Všechny  {matches.Length}";
-        ProblemLabel = $"{(Live ? "Problémy" : "Dřívější problémy")}  {matches.Count(r => r.Problem)}";
-        var visible = OnlyProblems ? matches.Where(r => r.Problem).ToArray() : matches;
+        ProblemLabel = $"Ke kontrole  {matches.Count(r => r.Problem)}";
+        UnverifiedLabel = $"Neověřené  {matches.Count(r => r.Unverified)}";
+        var visible = Arrange(OnlyProblems ? matches.Where(r => r.Problem).ToArray() :
+            OnlyUnverified ? matches.Where(r => r.Unverified).ToArray() : matches);
+        CountLabel = $"Zobrazeno {visible.Length} z {_all.Length} služeb" +
+            (Grouping is null or NoGrouping ? "" : $"    ·    {Grouping}");
         // Keep the list, realized containers, scroll offset and selection across telemetry ticks.
+        var selection = Selected;
         var wanted = visible.ToHashSet();
         for (var i = Rows.Count - 1; i >= 0; --i)
             if (!wanted.Contains(Rows[i])) Rows.RemoveAt(i);
@@ -145,10 +202,16 @@ public sealed partial class ServicesViewModel : ObservableObject
         {
             if (i < Rows.Count && Rows[i] == visible[i]) continue;
             var old = Rows.IndexOf(visible[i]);
-            if (old >= 0) Rows.Move(old, i);
+            // Avalonia temporarily clears SelectedItem when that item itself moves.
+            // Move its neighbours instead so a pending service plan keeps its target.
+            if (old >= 0 && visible[i] == selection)
+            {
+                for (int j = old; j > i; --j) Rows.Move(j - 1, j);
+            }
+            else if (old >= 0) Rows.Move(old, i);
             else Rows.Insert(i, visible[i]);
         }
-        if (Selected != null && !wanted.Contains(Selected)) Selected = null;
+        if (!Inspecting) Selected = selection != null && wanted.Contains(selection) ? selection : null;
         Empty = Rows.Count == 0;
     }
 }

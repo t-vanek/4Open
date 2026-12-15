@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 
 namespace TControl.Host;
 
-/// <summary>Previews 2, 3 and 7 only add tables. Existing user, token and receipt data stay in place.</summary>
+/// <summary>Additive upgrades for the control database. Existing user, token and receipt data stay in place.</summary>
 public static class Upgrade
 {
     internal static void Configure(ModelBuilder model)
@@ -61,7 +61,12 @@ public static class Upgrade
         int actions = sqlServer
             ? await db.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS [Value] FROM sys.tables WHERE schema_id = SCHEMA_ID('dbo') AND name = 'ServiceActionReports'").SingleAsync()
             : await db.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS [Value] FROM sqlite_master WHERE type='table' AND name='ServiceActionReports'").SingleAsync();
-        if (actions != 0) return;
+        if (actions == 0) await InstallActions(db, sqlServer);
+        await HistorySchema.Install(db, sqlServer);
+    }
+
+    private static async Task InstallActions(ControlDb db, bool sqlServer)
+    {
         var options = new DbContextOptionsBuilder<ActionTables>();
         if (sqlServer) options.UseSqlServer(db.Database.GetDbConnection());
         else options.UseSqlite(db.Database.GetDbConnection());

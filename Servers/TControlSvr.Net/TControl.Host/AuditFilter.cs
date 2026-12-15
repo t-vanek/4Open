@@ -15,6 +15,7 @@ public sealed class AuditFilter(AuditLog audit) : IHubFilter
         IReply? reply = null;
         Guid? operation = invocation.HubMethodArguments.FirstOrDefault() switch
         {
+            ConfirmServiceAction confirmation => confirmation.OperationId,
             SendAnnouncementCommand a => a.OperationId,
             SetAutoStartCommand c => c.OperationId, ServiceCommand c => c.OperationId, OperationQuery q => q.OperationId, _ => null
         };

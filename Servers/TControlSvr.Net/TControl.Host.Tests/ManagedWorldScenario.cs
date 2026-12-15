@@ -12,6 +12,8 @@ namespace TControl.Host.Tests;
 
 internal static class ManagedWorldScenario
 {
+    internal static bool SlowStop => Environment.GetEnvironmentVariable("TCONTROL_TEST_SLOW_STOP") == "1";
+
     internal static async Task Run(IServiceProvider services, AdminSessionV2 session, string root,
         CancellationToken token, [CallerFilePath] string source = "")
     {
@@ -30,6 +32,11 @@ internal static class ManagedWorldScenario
             RestartAfterTick = long.MaxValue, ManagerControl = true
         };
         var world = Managed(Proto.SVRGRP_WORLDSVR);
+        if (SlowStop)
+        {
+            world.Process!.StopTimeoutSeconds = 300;
+            world.Process.Arguments.AddRange(["--ShutdownDelay", "240000"]);
+        }
         var map = Managed(Proto.SVRGRP_MAPSVR);
         // An existing directory in place of Map's record forces the real atomic file replacement to fail.
         string blocked = Path.Combine(root, "processes", $"{map.Id:X8}.json");
@@ -48,7 +55,7 @@ internal static class ManagedWorldScenario
             var id = Guid.NewGuid();
             var receipt = await session.ExecuteServiceActionAsync(new(Guid.NewGuid(), id, plan.PlanId), token);
             Assert.Equal("Accepted", receipt.State);
-            while ((await session.GetOperationAsync(id, token)).State == "Accepted") await Task.Delay(100, token);
+            while ((await session.GetOperationAsync(id, token)).State == "Accepted") await Task.Delay(SlowStop ? 1000 : 100, token);
             return await session.GetServiceActionReportAsync(id, token);
         }
 
@@ -59,18 +66,20 @@ internal static class ManagedWorldScenario
             Guid run = processes.GetProcessIdentity(world)!.Value;
             Assert.False(await processes.StopOwnedAsync(world, Guid.NewGuid(), token));
             Assert.Equal(run, processes.GetProcessIdentity(world));
+            var start = System.Diagnostics.Stopwatch.StartNew();
             var stopped = await Execute(world.Id, "Stop");
+            if (SlowStop) Assert.InRange(start.Elapsed.TotalSeconds, 240, 300);
             Assert.Equal("Partial", stopped.Result.State);
             Assert.Equal("RestartNotPersisted", stopped.Result.ReasonCode);
             Assert.Equal(map.Id, Assert.Single(stopped.Steps, s => s.Persisted == false).ServiceId);
             Assert.True(stopped.Plan.WholeGroup);
-            Assert.Equal("started|stopped", File.ReadAllText(marker));
+            Assert.Equal(SlowStop ? "started|stopping|stopped" : "started|stopped", File.ReadAllText(marker));
             Directory.Delete(blocked);
             var repair = await Execute(map.Id, "RestartPolicy", false);
             Assert.Equal("Applied", repair.Result.State);
             Assert.True(Assert.Single(repair.Steps).Persisted);
             Assert.False(processes.GetRestartIntent(map));
-            Assert.Equal("started|stopped", File.ReadAllText(marker));
+            Assert.Equal(SlowStop ? "started|stopping|stopped" : "started|stopped", File.ReadAllText(marker));
         }
         finally
         {

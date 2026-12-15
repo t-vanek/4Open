@@ -8,36 +8,33 @@ public sealed partial class Workspace
 {
     internal string JournalRoot { get; init; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "4OpenAdmin", "Pending");
-    private ServiceJournal? _journal;
-    private readonly Dictionary<Guid, Watch> _watch = [];
-    private bool _reading;
-    private sealed class Watch
-    {
-        public int Failures;
-        public DateTimeOffset Next;
-        public ServiceActionReport? Observe;
-    }
+    private OperationTracker? _tracker;
 
     private void ResetManagement()
     {
         CancelService();
-        CanReadGame = CanReadServices = CanRead = false;
-        _journal = null;
-        _watch.Clear();
+        CanAudit = CanReadGame = CanReadServices = CanRead = false;
+        SelectTab("");
+        Operations.Bind(null, false);
+        Audit.Bind(null, false);
+        _tracker?.Dispose();
+        _tracker = null;
     }
 
-    private void AddResult(Guid id, string status, string detail, bool pending)
+    private void AddResult(Guid id, string status, string detail, bool pending) =>
+        AddResult(new HistoryRow(id, status, detail, pending, true));
+
+    private void AddResult(HistoryRow row)
     {
-        var index = History.ToList().FindIndex(h => h.ServiceAction && h.Id == id);
-        var row = new HistoryRow(id, status, detail, pending, true);
-        if (index < 0) History.Insert(0, row);
-        else if (History[index] != row) History[index] = row;
+        var index = History.ToList().FindIndex(h => h.ServiceAction && h.Id == row.Id);
+        if (index < 0) { History.Insert(0, row); return; }
+        var old = History[index];
+        if (old.Detail != row.Detail || old.Status != row.Status || old.Pending != row.Pending) History[index] = row;
     }
 
     private void Finish(Guid id)
     {
-        _watch.Remove(id);
-        try { _journal?.Remove(id); }
+        try { _tracker?.Finish(id); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             Message = "Místní záznam zůstal uložený. Po přihlášení znovu ověříme výsledek.";
@@ -54,17 +51,20 @@ public sealed partial class Workspace
         var id = Guid.NewGuid();
         try
         {
-            if (_journal == null) throw new IOException();
-            _journal.Add(id);
+            if (_tracker == null) throw new IOException();
+            _tracker.Register(id);
+            Notifications.Center.Track(NotificationKind.Operation, id);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             Message = "Nelze uložit identifikátor operace pro případ výpadku. Příkaz nebyl odeslán.";
             return;
         }
-        OperationId = id.ToString();
+        // Open the pending detail immediately. A list query here would race the submission.
+        SelectTab("services");
         Page = 3;
-        _watch[id] = new();
+        Operations.Lookup = id.ToString();
+        Operations.Select(id);
         AddResult(id, "Odesílám", ActionName(plan), true);
         try
         {
@@ -77,6 +77,7 @@ public sealed partial class Workspace
         {
             if (_session != session) return;
             AddResult(id, "Rejected", ReasonText(ex.Code), false);
+            NotifyResult(NotificationKind.Operation, id, "Rejected", ActionName(plan) + "  ·  " + ReasonText(ex.Code));
             Finish(id);
         }
         catch
@@ -85,29 +86,22 @@ public sealed partial class Workspace
         }
     });
 
-    [RelayCommand]
-    private Task InspectService() => Run(async session =>
+    private Task PollServices(IDesktopAdminSession session, MonitoringFrame frame)
     {
-        if (!CanReadServices || session is not IServiceManagement api || !Guid.TryParse(OperationId, out var id))
-        {
-            Message = "Zadejte platný identifikátor operace.";
-            return;
-        }
-        var report = await api.GetServiceActionReportAsync(id, _stop.Token);
-        if (_session == session) Display(report, _session.ReadMonitoring());
-    });
-
-    private async Task PollServices(IDesktopAdminSession session, MonitoringFrame frame)
-    {
-        if (!CanReadServices || session is not IServiceManagement api || _reading || Busy) return;
-        if (_journal == null)
+        if (!CanReadServices || session is not IServiceManagement api || Busy) return Task.CompletedTask;
+        if (_tracker == null)
         {
             try
             {
-                _journal = new(JournalRoot, api);
-                foreach (var id in _journal.Read())
+                _tracker = new(new ServiceJournal(JournalRoot, api), api, Display,
+                    id =>
+                    {
+                        AddResult(id, "Unverified", "Ověřte později podle ID. Příkaz se neopakuje.", false);
+                        NotifyResult(NotificationKind.Operation, id, "Unverified", "Zásah služby  ·  Ověřte později podle ID.");
+                    });
+                foreach (var id in _tracker.Restore())
                 {
-                    _watch.TryAdd(id, new());
+                    Notifications.Center.Track(NotificationKind.Operation, id);
                     AddResult(id, "Ověřuji výsledek", "Obnova po přihlášení", true);
                 }
             }
@@ -116,36 +110,7 @@ public sealed partial class Workspace
                 Message = "Místní evidence operací není dostupná.";
             }
         }
-        _reading = true;
-        try
-        {
-            foreach (var (id, watch) in _watch.ToArray())
-            {
-                if (_session != session || Busy || !Live) break;
-                if (watch.Observe is { } report) { Display(report, frame); continue; }
-                if (frame.ServerNow < watch.Next) continue;
-                try
-                {
-                    var result = await api.GetOperationAsync(id, _stop.Token);
-                    if (_session != session || !_watch.ContainsKey(id)) return;
-                    var details = await api.GetServiceActionReportAsync(result.OperationId, _stop.Token);
-                    if (_session != session || !_watch.ContainsKey(id)) return;
-                    watch.Failures = 0;
-                    watch.Next = frame.ServerNow.AddSeconds(2);
-                    Display(details, session.ReadMonitoring());
-                }
-                catch
-                {
-                    if (_session != session || !_watch.ContainsKey(id)) return;
-                    if (!Live || session.ReadMonitoring().Source != MonitoringSource.Live) break;
-                    watch.Next = frame.ServerNow.AddSeconds(1 << Math.Min(watch.Failures, 4));
-                    if (++watch.Failures < 5) continue;
-                    AddResult(id, "Unknown", "Výsledek neověřen. Ověřte později podle ID. Příkaz se neopakuje.", false);
-                    _watch.Remove(id); // keep the journal entry for the next sign-in
-                }
-            }
-        }
-        finally { _reading = false; }
+        return _tracker?.Poll(session, frame) ?? Task.CompletedTask;
     }
 
     private void Display(ServiceActionReport report, MonitoringFrame frame)
@@ -160,54 +125,81 @@ public sealed partial class Workspace
         if (result.ReasonCode != null) lines.Add(ReasonText(result.ReasonCode));
         if (result.Setting is { } setting)
             lines.Add($"AutoStart {(setting.Enabled ? "zapnut" : "vypnut")}   ·   revize {setting.SettingsRevision}");
+        if (plan.WholeGroup) lines.Add($"Plán zahrnoval {plan.Targets.Length} služeb ve skupině.");
+        if (report.Steps.Length == 0 && plan.ServiceId != 0) lines.Add("Bez zaznamenaných kroků.");
+        var effects = new List<HistoryEffect>();
         foreach (var step in report.Steps.Where(s => s.ServiceId != 0))
         {
             var name = plan.Targets.First(t => t.ServiceId == step.ServiceId).Name;
             string effect = step.Effect switch
             {
                 "Start" => "proces spuštěn", "Stop" => "proces zastaven", "Disconnect" => "původní spojení uzavřeno",
-                "EnableRestart" => "restart povolen", _ => "restart zakázán"
+                "EnableRestart" => "restart povolen", "DisableRestart" => "restart zakázán", _ => step.Effect
             };
-            lines.Add($"{name}   ·   " + (!step.Success ? "neprovedeno" : effect + (step.Persisted switch
+            string outcome = !step.Success ? "neprovedeno" : effect + (step.Persisted switch
             {
                 true => "   ·   uloženo", false => "   ·   pouze v paměti, zápis selhal", _ => ""
-            })));
+            });
+            effects.Add(new(name, outcome, !step.Success || step.Persisted == false));
         }
+        if (plan.WholeGroup && report.Steps.Length > 0)
+            foreach (var target in plan.Targets.Where(t => !report.Steps.Any(s => s.ServiceId == t.ServiceId)))
+                effects.Add(new(target.Name, "bez zaznamenaného kroku", true));
         var pending = result.State == "Accepted";
+        bool unverified = false;
         if (pending)
         {
             lines.Add(report.StartedUtc == null ? $"Ve frontě do {report.ExecuteByUtc.ToLocalTime():HH:mm:ss}" : "Probíhá provedení");
-            _watch.TryAdd(id, new());
+            _tracker?.Track(id);
         }
         else if (result.State is "Applied" or "Partial" && plan.Action is "Start" or "Reconnect")
         {
             var target = plan.Targets.Single(t => t.ServiceId == plan.ServiceId);
             var since = report.StartedUtc ?? report.AcceptedUtc;
-            if (frame.Cursor.ServerEpoch != plan.ServerEpoch) lines.Add("TControl byl restartován. Nové spojení nelze ověřit.");
+            if (frame.Cursor.ServerEpoch != plan.ServerEpoch)
+            {
+                unverified = true;
+                lines.Add("TControl byl restartován. Nové spojení nelze ověřit.");
+            }
             else if (frame.Source == MonitoringSource.Live && frame.Services.TryGetValue(plan.ServiceId, out var service) &&
                 service.LinkGeneration > target.LinkGeneration && frame.Samples.TryGetValue(plan.ServiceId, out var sample) &&
                 sample.ReceivedAt >= since && ServiceHealthEvaluator.Evaluate(frame, service).Response == ServiceResponse.Healthy)
                 lines.Add($"Nové spojení odpovědělo v {sample.ReceivedAt.ToLocalTime():HH:mm:ss}.");
-            else if (frame.ServerNow - since > ServiceHealthEvaluator.ResponseLimit) lines.Add("Nová odpověď do 60 s nebyla ověřena.");
+            else if (frame.ServerNow - since > ServiceHealthEvaluator.ResponseLimit)
+            {
+                unverified = true;
+                lines.Add("Nová odpověď do 60 s nebyla ověřena.");
+            }
             else
             {
                 pending = true;
                 lines.Add("Čekáme na odpověď služby z nového spojení.");
-                _watch[id] = new() { Observe = report };
+                _tracker?.Observe(report);
             }
         }
-        AddResult(id, result.State, string.Join("\n", lines), pending);
-        if (!pending) Finish(id);
+        string summary = string.Join("\n", lines);
+        lines.AddRange(effects.Select(e => $"{e.Service}   ·   {e.Outcome}"));
+        var row = new HistoryRow(id, result.State, string.Join("\n", lines), pending, true)
+            { Summary = summary, Effects = effects.ToArray(), TargetId = plan.ServiceId, Targets = plan.Targets };
+        AddResult(row);
+        Operations.ShowTargets(row);
+        if (!pending)
+        {
+            NotifyResult(NotificationKind.Operation, id, unverified && result.State == "Applied" ? "Unverified" : result.State,
+                result.ReasonCode == "RestartNotPersisted" && report.Steps.Any(x => x is { Effect: "Stop", Success: true } && x.ServiceId == plan.ServiceId)
+                    ? $"{targetName}  ·  Proces byl zastaven." : lines[0], result.ReasonCode == "RestartNotPersisted" || report.Steps.Any(x => x.Persisted == false));
+            Finish(id);
+        }
     }
 
-    private static string ReasonText(string reason) => reason switch
+    internal static string ReasonText(string reason) => reason switch
     {
         "TargetChanged" => "Cíl nebo stav služby se změnil. Vytvořte nový náhled.",
         "VersionConflict" => "Nastavení změnil jiný operátor. Vytvořte nový náhled.",
         "PlanExpired" => "Platnost pokynu skončila.", "PlanConsumed" => "Náhled byl již použit.",
         "Busy" => "Probíhá jiná operace. Zkuste to později.",
         "Forbidden" => "Chybí oprávnění k této akci nebo skupině.",
-        "RestartNotPersisted" => "Zkontrolujte uložení restartů. U dotčené služby zvolte Opravit uložení restartu.",
+        "RestartNotPersisted" => "Při tomto zásahu se nepodařilo uložit nastavení restartu.",
         "WorldRestartDisabled" => "Nejdříve obnovte automatický restart Worldu v této skupině.",
         "UnverifiedProcess" => "TControl nemohl ověřit identitu procesu.",
         "NoConnection" => "Služba nemá aktivní spojení.",

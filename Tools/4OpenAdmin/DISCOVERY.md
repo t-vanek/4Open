@@ -1,4 +1,4 @@
-# 4OpenAdmin 0.1.5 · Přihlášení v Avalonii
+# 4OpenAdmin 0.1.8 · Přihlášení v Avalonii
 
 ## Pro operátora
 
@@ -6,9 +6,25 @@ Spusťte `4OpenAdmin.Avalonia.exe` v balíčku Windows x64 nebo `dotnet 4OpenAdm
 
 Je-li k dispozici několik prostředí bez výchozí volby, vyberte jedno podle názvu a stiskněte **Ověřit server**. Při chybě zkontrolujte VPN a připojení. Ověření lze zrušit a spustit znovu. Po neúspěšném přihlášení zadejte heslo a nový kód znovu. Používáte-li stejný účet v konzoli, nejprve tam ukončete relaci příkazem `disconnect`.
 
+## Služby
+
+Kliknutí na název sloupce přepíná vzestupné, sestupné a výchozí pořadí podle skupiny a ID. **Odpověď** se řadí podle stáří měření. Pomlčka patří vždy za známé hodnoty. **Seskupit služby** umožňuje členění podle skupiny, typu nebo stavu. Řazení se uplatní v každé sekci zvlášť. **Zrušit filtry** zachová řazení i seskupení. Ctrl+F přejde na hledání.
+
+**Ke kontrole** označuje problémové služby. **Neověřené** ukazuje zbývající služby bez potvrzené zdravé odpovědi. Při ztrátě spojení je seznam historický. K ovládání je třeba čerstvý snímek a odpovídající oprávnění. Přes **Další akce** se dostanete ke správě restartu a zastavení. U Worldu porovnejte dopad na proces a na automatický restart jednotlivých členů. Esc zruší náhled. V úzkém okně se po zavření detailu vrátíte do seznamu.
+
+**Předměty** a **Oznámení** mají samostatný výběr skupiny. Před odesláním zkontrolujte adresáty i počty dostupných cílů. Nepodporované znaky nahraďte podle upozornění pod textem zprávy.
+
+## Dohledání zásahu
+
+Vyberte službu a otevřete **Moje zásahy**. V přehledu **Operace** najdete vlastní zásahy i po přihlášení z jiného počítače. Výchozí interval je 24 hodin. Zvolit lze také 7 nebo 31 dní. Volitelné datum ve formátu RRRR-MM-DD určuje poslední zahrnutý den v UTC. Zobrazené časy jsou místní. Po změně filtrů použijte **Použít filtry**. Filtr **Vyžaduje kontrolu** zahrnuje částečné, neúspěšné a nejisté výsledky.
+
+Zastavení Worldu najdete také přes službu Map zahrnutou v plánu. V detailu vyberte člena skupiny a zkontrolujte provedené kroky, uložení restartu a nový snímek. Tlačítko **Zobrazit** otevře službu. Případná oprava vyžaduje nový náhled a potvrzení. Při ztrátě odpovědi klient ověřuje výsledek podle uloženého ID. Příkaz se znovu neodesílá. Místní stav **Výsledek neověřen** znamená, že se klientovi nepodařilo získat výsledek. V části **Hledat podle ID** lze použít i ID mimo časový filtr.
+
+**Oznámení** a **Audit** mají vlastní oprávnění. Audit zahrnuje i jiné účty. Při hledání konkrétní operace vyplňte zároveň ID operátora. Rozbalením řádku získáte úplná ID i původní kódy. Záznam `Handled` potvrzuje zpracování volání, skutečný výsledek je u zásahu.
+
 ## Jednorázové nastavení pro správce
 
-1. Nasaďte TControl.Host 2.0.0-preview.7 před aktualizací desktopu. Stávající soubor profilů zůstává platný. Před aktualizací nechte doběhnout frontu, zastavte hostitele a zálohujte databázi správy. Spusťte nový host s `--init-db` pro doplnění tabulky `ServiceActionReports`. Na preview.6 zůstane ovládání služeb vypnuté. Při připojení k preview.5 bude ověření stavu služeb omezené. Starší služba TControl.Server na TCP 3615 toto přihlášení nepodporuje. Pro jedno prostředí provozujte jediného správce. Nastavte HTTPS, důvěryhodný certifikát a veřejné jméno služby v `Identity__Issuer`. Zkontrolujte, že DNS funguje také přes VPN.
+1. Nasaďte TControl.Host 2.0.0-preview.8 před aktualizací desktopu. Stávající soubor profilů zůstává platný. Před aktualizací nechte doběhnout frontu, zastavte hostitele a zálohujte databázi správy. Spusťte nový host s `--init-db` pro doplnění `ServiceHistoryIndex` a indexů auditu. Na preview.7 lze vyhledat vlastní operaci podle ID a zobrazit nejvýše 100 posledních událostí auditu. Na preview.6 zůstane ovládání služeb vypnuté. Při připojení k preview.5 bude ověření stavu služeb omezené. Starší služba TControl.Server na TCP 3615 toto přihlášení nepodporuje. Pro jedno prostředí provozujte jediného správce. Nastavte HTTPS, důvěryhodný certifikát a veřejné jméno služby v `Identity__Issuer`. Zkontrolujte, že DNS funguje také přes VPN.
 2. V prostředí se stejnou konfigurací jako hostitel vytvořte profil. Níže uvedená doména je pouze příklad. Výstup obsahuje název a issuer. Neobsahuje klíče, hesla ani připojení k databázi.
 
 ```bash

@@ -1,6 +1,6 @@
-# 4OpenAdmin.Client 0.2.0-preview.7
+# 4OpenAdmin.Client 0.2.0-preview.8
 
-Avalonia 0.1.5 discovers a trusted TControl.Host preview.7 instance on startup and after logout.
+Avalonia 0.1.8 discovers a trusted TControl.Host preview.8 instance on startup and after logout.
 Use [the deployment guide](DISCOVERY.md) to install a profile for LAN or VPN use.
 Without an installed profile the only default is https://localhost:7443/.
 The operator signs in directly in Avalonia, including MFA, without a browser or local listener.
@@ -16,6 +16,19 @@ and `game-operation GUID`. Only confirmation can send a message. Keep the operat
 connection is interrupted. Sent means that the transport write completed. The game has no receipt
 for player display. The client never resends a message after a lost response. See the host README
 for game group restrictions, permissions and the required database upgrade.
+
+## Desktop notifications
+
+The bell collects monitoring incidents and exceptional outcomes of the signed-in operator’s commands.
+Opening the panel leaves unread counts unchanged. Opening a detail or marking all as read clears
+the corresponding badges. The first live snapshot seeds existing problems as read. Each subsequent
+outage stays open until two distinct healthy replies from the same service connection arrive.
+Delayed or offline monitoring produces one shared incident and suspends service evaluation.
+
+The panel retains active incidents and the latest 100 closed entries in memory until logout.
+Brief changes between snapshots and events while the application is closed can be missed.
+Operation history, the pending operation journal and audit remain separate. No extra connection,
+server upgrade or database migration is required for the bell.
 
 ## TControl v2
 
@@ -52,11 +65,42 @@ make it recent. With preview.5 the desktop marks unverifiable replies and proces
 
 The Services view offers group, type and status filters, search by service, ID, machine and
 localized state, and a virtualized list. Select a row to inspect the last known measurements.
+Click a column header to cycle through ascending, descending and default group/ID order.
+Ascending reply age shows the newest replies first. Monitoring puts disconnected services
+and timeouts first. Missing measurements sort last in both directions. Use the grouping
+selector in the filters to split results by group, type or monitoring status. The selected
+order applies within each section. Clearing filters preserves sorting and grouping.
+
 A dash indicates missing or stale data. The header offers environment-wide AutoStart.
 The selected service offers Start, Stop, Reconnect and automatic restart policy. Review the
 impact, including other managed services in the same group when stopping a World process.
 
-### Service management in preview.7
+### Service history and audit in preview.8
+
+Upgrade the control database with `--init-db` before starting the new host. The game database is unchanged.
+Both readers use the existing personal session and can read while monitoring is delayed.
+Capabilities describe the host. The host checks permissions separately for every request.
+
+- `IServiceHistory.ListMyServiceActionsAsync` requires `SupportsServiceHistory` and `operations.read.own`. Use `history [SERVICE_ID]` in the console. Omit the ID for one row per operation. A service ID includes membership in a World stop plan. ID 0 selects global AutoStart.
+- `IAuditReader.SearchAuditAsync` requires `SupportsAuditSearch` and `audit.read`. Use `audit-search [OPERATOR_GUID [OPERATION_GUID]]`. An operation ID requires its operator ID. `Handled` describes the call. Check the receipt for the outcome of the change.
+- Both console commands show the latest 24 hours. Use `more` immediately after either command to read the next page. Use `report GUID` for the confirmed plan and its steps or `operation GUID` for a legacy receipt. The original `audit` command still works.
+- On preview.7, Avalonia retains lookup by ID and a limited audit view of the last 100 events. Service history and audit search are advertised independently.
+
+```csharp
+IServiceHistory history = session;
+var until = DateTimeOffset.UtcNow;
+var query = new ServiceHistoryQuery(Guid.NewGuid(), until.AddDays(-1), until, ServiceId: serviceId);
+var page = await history.ListMyServiceActionsAsync(query, ct);
+if (page.Continuation != null)
+    page = await history.ListMyServiceActionsAsync(query with
+        { RequestId = Guid.NewGuid(), Continuation = page.Continuation }, ct);
+```
+
+Keep the original UTC interval (inclusive start, exclusive end, at most 31 days), filters and page size
+(1–100, default 50) when paging. A cursor expires after 15 minutes or on host restart.
+Refresh from the first page after changing filters or receiving `InvalidCursor`.
+
+### Service management since preview.7
 
 Drain the old queue, stop the host, back up the control database and run the new host with
 `--init-db` before restarting it. See [the upgrade instructions](../../Servers/TControlSvr.Net/TControl.Host/README.md).
@@ -79,7 +123,7 @@ if (await ConfirmWithOperator(plan, ct))
     var id = Guid.NewGuid();
     await RememberOperationId(id, ct);
     var result = await management.ExecuteServiceActionAsync(new(Guid.NewGuid(), id, plan.PlanId), ct);
-    // Accepted is pending. Reconcile with GetOperationAsync and GetServiceActionReportAsync.
+    // Accepted is pending. Read GetServiceActionReportAsync until the receipt is final.
 }
 ```
 

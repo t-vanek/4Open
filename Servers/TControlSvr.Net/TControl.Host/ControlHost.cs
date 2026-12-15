@@ -90,6 +90,7 @@ public static class ControlHost
         services.AddSingleton<AccessPolicy>();
         services.AddSingleton<AuditLog>();
         services.AddSingleton<AuditFilter>();
+        services.AddSingleton<HistoryReader>();
         services.AddSingleton<Sessions>();
         var keys = services.AddDataProtection().SetApplicationName("4Open.TControl");
         if (config["Identity:KeyDirectory"] is { Length: > 0 } directory)
@@ -165,7 +166,10 @@ public static class ControlHost
 
         // Obtain the existing exclusive supervisor lease before touching live operations.
         _ = services.GetRequiredService<IServiceController>();
-        // Fail before accepting requests if --init-db has not installed the game report schema.
+        // Preview.8 needs a complete migration, including writes made while rolled back to preview.7.
+        if (await db.ServiceActionReports.AnyAsync(r => !db.ServiceHistoryIndex.Any(h =>
+                h.OperatorId == r.OperatorId && h.OperationId == r.OperationId && h.IsPrimary)))
+            throw new InvalidOperationException("Run --init-db to complete the service history migration.");
         _ = await db.ServiceActionReports.FirstOrDefaultAsync();
         _ = await db.GameReports.Select(r => new { r.PreviewId, r.Deliveries }).FirstOrDefaultAsync();
         var settings = await db.Settings.SingleAsync(s => s.Id == 1);

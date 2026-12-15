@@ -5,6 +5,7 @@ namespace TControl.Host;
 
 public sealed class ControlDb(DbContextOptions<ControlDb> options) : DbContext(options)
 {
+    public DbSet<HistoryEntry> ServiceHistoryIndex => Set<HistoryEntry>();
     public DbSet<ServiceActionRecord> ServiceActionReports => Set<ServiceActionRecord>();
     public DbSet<GameReport> GameReports => Set<GameReport>();
     public DbSet<Factor> Factors => Set<Factor>();
@@ -31,6 +32,9 @@ public sealed class ControlDb(DbContextOptions<ControlDb> options) : DbContext(o
         Upgrade.Configure(model);
         Upgrade.ConfigureReports(model);
         Upgrade.ConfigureActions(model);
+        HistorySchema.Configure(model);
+        model.Entity<AuditEntry>().HasIndex(a => new { a.OccurredUtc, a.Id });
+        model.Entity<AuditEntry>().HasIndex(a => new { a.OperatorId, a.OperationId, a.OccurredUtc, a.Id });
         model.Entity<Account>().Property(a => a.Stamp).IsConcurrencyToken();
         model.Entity<Account>().ToTable("Operators", table => table.HasCheckConstraint("CK_Operators_Role", "[Role] BETWEEN 1 AND 7"));
         model.Entity<Account>().Property(a => a.Login).HasMaxLength(50);

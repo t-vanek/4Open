@@ -11,15 +11,27 @@ public sealed partial class ServiceRowViewModel(uint id) : ObservableObject
     [ObservableProperty] private string name = "", group = "", type = "", machine = "";
     [ObservableProperty] private string process = "", link = "", status = "", reply = "", players = "", ping = "";
     [ObservableProperty] private bool good, warning;
+    [ObservableProperty] private string? section;
+    internal byte GroupId { get; private set; }
+    [ObservableProperty] private string restart = "";
+    [ObservableProperty] private bool isMap, isRelay, isWorld, disconnected;
+    internal bool Unverified => !Problem && Health.Response != ServiceResponse.Healthy;
     public bool Problem => Health.IsProblem;
     internal ServiceHealth Health { get; private set; }
+    internal long? ReplyAgeTicks { get; private set; }
     internal Sample? Last { get; private set; }
 
     internal void Update(MonitoringFrame frame, Service service)
     {
         Name = service.Name;
+        GroupId = service.GroupId;
         Group = $"{service.GroupId} · {frame.Groups.GetValueOrDefault(service.GroupId, "—")}";
         Type = frame.Types.GetValueOrDefault(service.TypeId, service.TypeId.ToString());
+        IsMap = Type.Equals("Map", StringComparison.OrdinalIgnoreCase);
+        IsRelay = Type.Equals("Relay", StringComparison.OrdinalIgnoreCase);
+        IsWorld = Type.Equals("World", StringComparison.OrdinalIgnoreCase);
+        Restart = (service.RestartEnabled switch { true => "Povolen", false => "Zakázán", _ => "Neznámý" })
+            + (service.RestartPersisted == false ? " · neuložen" : "");
         Machine = frame.Machines.GetValueOrDefault(service.MachineId, service.MachineId.ToString());
         var health = ServiceHealthEvaluator.Evaluate(frame, service);
         Process = health.Process switch
@@ -33,6 +45,7 @@ public sealed partial class ServiceRowViewModel(uint id) : ObservableObject
         {
             "Connected" => "Připojeno", "Disconnected" => "Odpojeno", _ => "Neověřeno"
         };
+        Disconnected = health.Response == ServiceResponse.Disconnected;
         Status = health.Response switch
         {
             ServiceResponse.Healthy => "V pořádku", ServiceResponse.Disconnected => "Odpojeno",
@@ -45,6 +58,8 @@ public sealed partial class ServiceRowViewModel(uint id) : ObservableObject
         Warning = live && Problem;
         frame.Samples.TryGetValue(Id, out var sample);
         if (sample != null) Last = sample;
+        ReplyAgeTicks = Last != null && (!live || frame.ServerNow - Last.ReceivedAt >= TimeSpan.FromSeconds(-1))
+            ? (frame.ServerNow - Last.ReceivedAt).Ticks : null;
         Reply = Last == null ? "—" : live ? Age(frame.ServerNow - Last.ReceivedAt) :
             Time(Last.ReceivedAt, frame.ServerNow);
         Players = Good ? sample!.Users.ToString() : "—";
@@ -82,14 +97,8 @@ public sealed record ServiceDetailViewModel(string Identity, string Reason, stri
                 ServiceResponse.Healthy => "Služba odpovídá na kontrolní dotazy.",
                 _ => "Chybí čas poslední odpovědi a začátku spojení."
             };
-        var service = frame.Services[row.Id];
-        string restart = service.RestartEnabled switch
-        {
-            true => "   /   restart povolen", false => "   /   restart zakázán", _ => ""
-        };
-        if (service.RestartPersisted == false) restart += " (neuloženo)";
-        return new($"{row.Group}   /   {row.Type}   /   {row.Machine}   /   ID {row.Id}{restart}",
-            $"{row.Process} · {row.Link}   —   {reason}",
+        return new($"{row.Group}   /   {row.Machine}   /   #{row.Id}",
+            reason,
             last == null ? "—" : ServiceRowViewModel.Time(last.ReceivedAt, frame.ServerNow),
             last?.Users.ToString() ?? "—", last == null ? "—" : $"{last.PingMs} ms",
             last?.PeakUsers.ToString() ?? "—", last?.StopCount.ToString() ?? "—");

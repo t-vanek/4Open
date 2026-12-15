@@ -14,7 +14,7 @@
 
 Klient pro Windows přešel výhradně na **64 bitů**. Volitelný grafický režim přináší dynamické stíny, odrazy na vodě a pohyb vegetace. Běžné teleporty už neopakují úvodní scénu. Na dvou testovaných trasách se samotné načtení cílové mapy zkrátilo z 625–1 125 ms na 93–110 ms.
 
-[GRAFIKA 4.12](#grafika-412) · [GRAFIKA 4.8.2](#grafika-482) · [Pro hráče](#pro-hrace) · [Přidáno](#novinky) · [Opraveno](#opravy) · [Výkon](#mereni) · [Odebráno](#odebrane-funkce) · [Server a nástroje](#provoz) · [4OpenAdmin 0.1.5](#4openadmin-015) · [Omezení](#limity) · [Historie](#zmeny)
+[GRAFIKA 4.12](#grafika-412) · [GRAFIKA 4.8.2](#grafika-482) · [Pro hráče](#pro-hrace) · [Přidáno](#novinky) · [Opraveno](#opravy) · [Výkon](#mereni) · [Odebráno](#odebrane-funkce) · [Server a nástroje](#provoz) · [4OpenAdmin 0.1.8](#4openadmin-018) · [Omezení](#limity) · [Historie](#zmeny)
 
 <a name="grafika-412"></a>
 
@@ -239,6 +239,32 @@ Na třetí trase trvalo načtení mapy **78 ms**. Celý první interval po telep
 - **Nastavení klienta.** Aktualizovány texty značky, místní připojení, volba vykreslování a rozložení chatu a inventáře. Úpravy zahrnují i širokoúhlé rozlišení 3 440 × 1 440.
 - **Kontrola dat.** Přibyly nástroje pro porovnávání klientských souborů, export zvuků, překlady, evidenci původu obnovených dat a kontrolu rozdílů proti referenčnímu klientovi. Doplněno sledování importovaného balíku objektů ve Windows.
 - **Měření.** Nástroje pro porovnání grafických režimů zaznamenávají časy snímků, nahrávání textur, přípravu rozhraní, vykreslování postav a nově také čekání na načítání objektů mapy.
+
+<a name="4openadmin-018"></a>
+
+### 4OpenAdmin 0.1.8 · Upozornění
+
+- Zvoneček ukazuje počet nepřečtených zpráv. Záložka Aktivní ponechá problém viditelný i po přečtení. Z upozornění lze otevřít detail služby nebo vlastního zásahu.
+- Při výpadku monitoringu vznikne jediné společné upozornění. Obnovení služby potvrdí dvě různé odpovědi. Otevření historie nevytváří další hlášení.
+- Panel v paměti uchovává aktivní problémy a posledních 100 uzavřených položek do odhlášení. Události mezi snímky nebo mimo relaci může vynechat. TControl zůstává ve verzi preview.8.
+
+<a name="4openadmin-017"></a>
+
+### 4OpenAdmin 0.1.7 · Rozhraní Avalonie
+
+- Služby lze řadit podle sloupců a seskupovat podle skupiny, typu nebo stavu. Vedle seznamu je detail s posledním měřením. V úzkém okně se seznam a detail střídají.
+- Potvrzení zásahu rozlišuje dopad na proces a automatický restart každé služby. Historie odděluje výsledek od aktuálního stavu. V auditu lze rozbalit původní kódy a ID.
+- Předměty a Oznámení mají vlastní výběr skupiny. U oznámení se před náhledem zobrazí nepodporované znaky.
+
+<a name="4openadmin-016"></a>
+
+### 4OpenAdmin 0.1.6 · TControl.Host 2.0.0-preview.8
+
+- **Moje zásahy.** Operátor dohledá své příkazy z jiného počítače i přes službu, která byla členem skupiny při zastavení Worldu. Detail rozlišuje potvrzený plán, provedené kroky, uložení restartu a současný stav. Případná oprava vyžaduje nový náhled a potvrzení.
+- **Obnova spojení.** Klient po ztrátě odpovědi ověřuje výsledek podle uloženého ID. Příkaz neopakuje. Místní neověřený výsledek odlišuje od nejistého výsledku na serveru.
+- **Audit.** S oprávněním `audit.read` lze hledat podle období, operátora, operace, akce a výsledku. Záznam `Handled` potvrzuje zpracování volání. Průběh zásahu se eviduje samostatně. Konzole přidává `history`, `audit-search` a `more`.
+
+**Přechod z preview.7.** Po dokončení fronty zastavte hostitele, zazálohujte databázi správy, stav procesů a klíče a spusťte `dotnet TControl.Host.dll --init-db`. Migrace doplní vazby ze starších plánů a indexy auditu. Herní databáze se nemění. [Pokyny pro správce](Servers/TControlSvr.Net/TControl.Host/README.md)
 
 <a name="4openadmin-015"></a>
 

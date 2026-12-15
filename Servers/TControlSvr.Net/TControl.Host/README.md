@@ -1,12 +1,22 @@
-# TControl 2.0.0-preview.7, 4OpenAdmin.Client 0.2.0-preview.7 a Avalonia 0.1.5
+# TControl 2.0.0-preview.8, 4OpenAdmin.Client 0.2.0-preview.8 a Avalonia 0.1.6
 
 TControl.Host je alternativní spustitelný server pro .NET 10. Jedna osobní relace přes SignalR na `/admin/v2` slouží ke čtení, povoleným změnám a příjmu událostí. Host používá stávající herní konektory, plánovač i správce procesů. V tomto režimu se neotevírá starý port 3615. Spouštějte jediného správce pro dané prostředí. Každé prostředí potřebuje vlastní databázi správy a vlastní soukromý adresář stavu procesů.
 
-## Přechod na preview.7
+## Přechod na preview.8
 
 1. Zastavte zadávání změn a nechte doběhnout `Dispatches`. Zastavte starý host, zazálohujte samostatnou databázi správy, adresář stavu procesů a klíče.
-2. S původním připojením a konfigurací spusťte `dotnet TControl.Host.dll --init-db`. SQLite i SQL Server doplní tabulku `ServiceActionReports`. Herní databáze se nemění. Běžnému účtu hostitele přidělte nad novou tabulkou SELECT, INSERT a UPDATE.
+2. S původním připojením a konfigurací spusťte `dotnet TControl.Host.dll --init-db` pod migračním účtem. Instalace vytvoří `ServiceHistoryIndex`, doplní indexy auditu a po dávkách po 100 plánech ověří a doplní vazby ze `ServiceActionReports`. Běžný účet hostitele potřebuje SELECT a INSERT na `ServiceHistoryIndex` a SELECT, INSERT a UPDATE na `ServiceActionReports`. Herní databáze se nemění.
 3. Spusťte jedinou instanci hostitele. Ověřte monitoring a práva operátorů. Poté aktualizujte konzoli a desktop. Staré zápisy V2 vrátí `PreviewRequired`. Nový desktop na preview.6 monitoruje služby bez jejich ovládání. Původní protokol TCP v1 zůstává samostatný.
+
+Při chybě migrace nespouštějte novou verzi. Ověřte nahlášené ID účtu a operace proti záloze, opravte příčinu a spusťte `--init-db` znovu. Potvrzené dávky zůstávají zachované. Při návratu na preview.7 nejprve vyprázdněte frontu a zastavte hostitele. Přidané tabulky a indexy ponechte. Před dalším spuštěním preview.8 zopakujte migraci i kvůli novým zásahům z preview.7.
+
+### Vlastní historie a audit
+
+Kromě `services.read` vyžaduje `ListMyServiceActions` právo `operations.read.own`. Vlastníka určí přihlášená relace. Bez ID služby se vrací jeden hlavní cíl na plán. Filtr služby zahrne i účast v plánu zastavení celého Worldu. ID 0 označuje změnu AutoStartu. Rozsah plánu sám nepotvrzuje provedení. Stav a důvod pocházejí z `Receipts`, provedené kroky z `GetServiceActionReport`. Starší záznamy bez plánu lze dohledat přes `GetOperation`.
+
+`SearchAudit` vyžaduje `audit.read`. Při hledání operace zadejte také ID operátora. Volání `ExecuteServiceAction` se zaznamená s ID operace i při odmítnutí. Výsledek `Handled` potvrzuje zpracování volání. Změnu služby ověřte samostatně podle výsledku operace. Starší auditní události bez vazby se zpětně nepřiřazují. Právo k auditu neposkytuje přístup k plánům jiných účtů.
+
+Oba dotazy používají UTC od začátku včetně do konce bez uvedeného okamžiku. Maximální interval je 31 dní. Stránka obsahuje standardně 50, nejvýše 100 záznamů. Kurzor platí 15 minut pro daný běh serveru, účet, typ dotazu, časové okno, filtry a limit. Při změně filtrů nebo po chybě `InvalidCursor` začněte od první stránky. Při změně stavu během listování může řádek přestat odpovídat filtru.
 
 ### Potvrzení zásahu
 
@@ -129,7 +139,7 @@ SQL Server používá samostatnou prázdnou databázi s výchozím schématem db
 
 Procedura přijímá jediný parametr `@Login nvarchar(50)`. Vyhledá aktivní účet s platnou rolí pevným příkazem SELECT. Ověření hesla provede na serveru ASP.NET Core PasswordHasher s náhodnou solí a PBKDF2. Heslo se do SQL neposílá. V původní vrstvě TControl.Data se procedury vybírají z pevného seznamu. Poziční parametry zůstaly zachované. Tato změna nepokrývá případné dynamické SQL uvnitř původních procedur z databázové zálohy.
 
-Pro běžnou službu oddělte přihlašovací údaje k databázi od účtu, který vytváří schéma a zřizuje operátory. Povolte spuštění TOPLoginV2, čtení Id, Role, Stamp a Enabled z Operators a potřebné operace nad tabulkami OpenIddict, Settings, Receipts, Outbox a Dispatches. Tabulka Factors potřebuje čtení a aktualizaci LastStep, Audit potřebuje čtení a vkládání záznamů. Běžný účet nepotřebuje oprávnění měnit schéma nebo zřizovat operátory. Omezte přístup k zálohám, hashům, certifikátům a konfiguraci. Do logů neukládejte těla požadavků, tokeny ani návratové URL s kódem.
+Pro běžnou službu oddělte přihlašovací údaje k databázi od účtu, který vytváří schéma a zřizuje operátory. Povolte spuštění TOPLoginV2, čtení Id, Role, Stamp a Enabled z Operators a potřebné operace nad tabulkami OpenIddict, Settings, Receipts, Outbox, Dispatches, GameReports, ServiceActionReports a ServiceHistoryIndex. Tabulka Factors potřebuje čtení a aktualizaci LastStep, Audit potřebuje čtení a vkládání záznamů. Běžný účet nepotřebuje oprávnění měnit schéma nebo zřizovat operátory. Omezte přístup k zálohám, hashům, certifikátům a konfiguraci. Do logů neukládejte těla požadavků, tokeny ani návratové URL s kódem.
 
 ## Provozní konfigurace
 
@@ -172,7 +182,9 @@ Zastavte přijímání změn a dokončete operace původního správce. Zálohuj
 
 Automatické testy zahrnují Kestrel s certifikátem platným pouze pro test, formulář s ochranou CSRF, PKCE, WebSocket, výpadek spojení, souběh, revokaci, SQL parametry a simulovaný stav po pádu. Testy používají SQLite a generování SQL příkazů bez připojení. Volitelné testy potřebují `TCONTROL_TEST_STATE` pro inicializovanou testovací databázi správy a `TCONTROL_TEST_GLOBAL` pro testovací TGlobal_gsp.
 
-Pro integrační běh s reálným SQL Serverem nastavte `TCONTROL_TEST_SQL_SANDBOX` na připojení k izolovanému vývojovému serveru s právem vytvářet databáze. Test vytvoří databázi s náhodným názvem TControlTest_ a po dokončení ji odstraní. Připojení nezapisujte do repozitáře. Pro zátěžovou zkoušku nastavte také `TCONTROL_LOAD_SECONDS` na délku měření v sekundách. Hodnota 60 spustí minutovou zkoušku, hodnota 86400 celodenní běh. Test používá 20 měřených osobních relací, 200 simulovaných služeb v paměti, skutečný WebSocket a SQL audit. Spouštějte nad samostatným serverem s dostatkem prostoru pro audit.
+Pro integrační běh s reálným SQL Serverem nastavte `TCONTROL_TEST_SQL_SANDBOX` na připojení k izolovanému vývojovému serveru s právem vytvářet databáze. Test vytvoří databázi s náhodným názvem TControlTest_ a po dokončení ji odstraní. Připojení nezapisujte do repozitáře. Pro zátěžovou zkoušku nastavte také `TCONTROL_LOAD_SECONDS` na délku měření v sekundách. Hodnota 60 spustí minutovou zkoušku, hodnota 86400 celodenní běh. Test používá 20 měřených osobních relací, 200 simulovaných služeb v paměti, skutečný WebSocket a SQL audit. Po měření snímků test vloží do izolované databáze 100 000 syntetických událostí a změří 200 čtení první stránky auditu ve 20 relacích po zahřátí. Cíl P95 je pod jednou sekundou. Spouštějte nad samostatným serverem s dostatkem prostoru pro audit.
+
+Volitelné `TCONTROL_TEST_SLOW_STOP=1` prodlouží ukončování testovacího procesu Worldu na čtyři minuty s limitem 300 sekund. Test ověří i částečný výsledek po simulované chybě zápisu restartu Map a samostatnou opravu.
 
 ```bash
 dotnet test Servers/TControlSvr.Net/TControl.Host.Tests -c Release --filter FullyQualifiedName~SqlServerRoundTrip --logger "console;verbosity=detailed"

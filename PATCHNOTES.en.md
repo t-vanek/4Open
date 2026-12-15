@@ -14,7 +14,7 @@
 
 The Windows client now runs exclusively on **64-bit systems**. The optional modern graphics mode adds dynamic shadows, water reflections and wind animation for vegetation. Regular teleports no longer replay the opening cutscene. On two tested routes, loading the destination map alone took 93–110 ms, down from 625–1,125 ms.
 
-[GRAFIKA 4.12](#grafika-412) · [GRAFIKA 4.8.2](#grafika-482) · [For players](#notes-players) · [Added](#notes-added) · [Fixed](#notes-fixed) · [Performance](#notes-performance) · [Removed](#notes-removed) · [Servers and tools](#notes-servers) · [4OpenAdmin 0.1.5](#4openadmin-015) · [Limitations](#notes-limits) · [History](#notes-history)
+[GRAFIKA 4.12](#grafika-412) · [GRAFIKA 4.8.2](#grafika-482) · [For players](#notes-players) · [Added](#notes-added) · [Fixed](#notes-fixed) · [Performance](#notes-performance) · [Removed](#notes-removed) · [Servers and tools](#notes-servers) · [4OpenAdmin 0.1.8](#4openadmin-018) · [Limitations](#notes-limits) · [History](#notes-history)
 
 <a name="grafika-412"></a>
 
@@ -239,6 +239,32 @@ The **original 524 ms stall** occurred in version 4.7.1. It did not recur on ret
 - **Client settings.** Updated branding text, local connection settings, renderer selection, and chat and inventory layouts. The changes cover ultrawide displays at 3,440 × 1,440.
 - **Data checks.** Added tools for comparing client files, exporting audio, translating text, tracking the sources of restored data and checking differences against the reference client. Added tracking for the imported object package on Windows.
 - **Profiling.** Graphics comparison tools record frame times, texture uploads, UI preparation, character rendering and now also time spent waiting for map objects to load.
+
+<a name="4openadmin-018"></a>
+
+### 4OpenAdmin 0.1.8 · Notifications
+
+- The bell counts unread messages. Active incidents stay visible after reading. Entries open the affected service or the operator’s own operation details.
+- One shared alert covers monitoring outages. Two distinct replies confirm service recovery. Browsing history does not generate new alerts.
+- Active incidents and the latest 100 closed entries remain in memory until sign-out. Events between snapshots or outside a session may be missed. TControl remains at preview.8.
+
+<a name="4openadmin-017"></a>
+
+### 4OpenAdmin 0.1.7 · Avalonia interface
+
+- Sort services by column and group them by group, type or status. Service details show the last measurement alongside the list. Narrow windows switch between the two views.
+- Action previews separate process changes from automatic restart changes for each service. History distinguishes recorded results from current state. Expand audit entries for original codes and IDs.
+- Items and announcements now have independent group selectors. The message editor identifies unsupported characters before preview.
+
+<a name="4openadmin-016"></a>
+
+### 4OpenAdmin 0.1.6 · TControl.Host 2.0.0-preview.8
+
+- **My actions.** Operators can find their service actions from another workstation, including World stops that affected a group member. The detail view separates the confirmed plan, recorded steps, persisted restart settings and current status. Repairs require a fresh preview and confirmation.
+- **Connection recovery.** After a lost reply the client checks the saved operation ID without resending the command. A locally unverified result is distinct from an unknown server outcome.
+- **Audit.** Operators with `audit.read` can search by time, operator, operation, action and outcome. `Handled` confirms request processing. Service outcomes are recorded separately. The console adds `history`, `audit-search` and `more`.
+
+**Upgrading from preview.7.** Drain the queue, stop the host, back up the control database, process state and keys, then run `dotnet TControl.Host.dll --init-db`. The migration indexes earlier plans and audit events. The game database is unchanged. [Host instructions](Servers/TControlSvr.Net/TControl.Host/README.md)
 
 <a name="4openadmin-015"></a>
 

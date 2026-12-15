@@ -15,7 +15,7 @@ public sealed class ControlException(string code) : Exception(code)
 }
 
 /// <summary>One authenticated WebSocket. A command is never replayed by the reconnect loop.</summary>
-public sealed class AdminSessionV2 : IDesktopAdminSession, IServiceManagement
+public sealed class AdminSessionV2 : IDesktopAdminSession, IServiceManagement, IServiceHistory, IAuditReader
 {
     private readonly HubConnection _hub;
     private readonly Lock _gate = new();
@@ -400,12 +400,32 @@ public sealed class AdminSessionV2 : IDesktopAdminSession, IServiceManagement
     }
 
     // A topology resync blocks writes, but does not invalidate durable operation receipts.
-    private Task<T> ReadReceipt<T>(string method, Guid operation, CancellationToken token) where T : class
+    private Task<T> Read<T>(string method, Guid id, object query, CancellationToken token) where T : class
     {
         lock (_gate)
             if (!_live || _disposed != 0) throw new ControlException("Disconnected");
+        return Call<T>(method, id, query, token, allowStale: true);
+    }
+
+    private Task<T> ReadReceipt<T>(string method, Guid operation, CancellationToken token) where T : class
+    {
         var id = Guid.NewGuid();
-        return Call<T>(method, id, new OperationQuery(id, operation), token, allowStale: true);
+        return Read<T>(method, id, new OperationQuery(id, operation), token);
+    }
+
+    public bool SupportsServiceHistory => _session?.SupportsServiceHistory == true;
+    public bool SupportsAuditSearch => _session?.SupportsAuditSearch == true;
+
+    public Task<ServiceHistoryPage> ListMyServiceActionsAsync(ServiceHistoryQuery query, CancellationToken token = default)
+    {
+        if (!SupportsServiceHistory) throw new ControlException("UpgradeRequired");
+        return Read<ServiceHistoryPage>("ListMyServiceActions", query.RequestId, query, token);
+    }
+
+    public Task<AuditSearchPage> SearchAuditAsync(AuditSearchQuery query, CancellationToken token = default)
+    {
+        if (!SupportsAuditSearch) throw new ControlException("UpgradeRequired");
+        return Read<AuditSearchPage>("SearchAudit", query.RequestId, query, token);
     }
 
     public Task<ServiceActionReport> GetServiceActionReportAsync(Guid operation, CancellationToken token = default)
@@ -430,7 +450,7 @@ public sealed class AdminSessionV2 : IDesktopAdminSession, IServiceManagement
     public Task<AuditPage> GetAuditAsync(int limit = 25, CancellationToken token = default)
     {
         var id = Guid.NewGuid();
-        return Call<AuditPage>("GetAudit", id, new AuditQuery(id, limit), token);
+        return Read<AuditPage>("GetAudit", id, new AuditQuery(id, limit), token);
     }
     public Task<Health> ProbeAsync(CancellationToken token = default)
     {

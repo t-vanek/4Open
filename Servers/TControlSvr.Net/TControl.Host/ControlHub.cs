@@ -7,7 +7,7 @@ using Wolverine;
 
 namespace TControl.Host;
 
-public sealed class ControlHub(Sessions sessions, Accounts accounts, AccessPolicy policy, Projection projection, IMessageBus bus,
+public sealed class ControlHub(Sessions sessions, Accounts accounts, AccessPolicy policy, Projection projection, IMessageBus bus, HistoryReader history,
     IDbContextFactory<ControlDb> factory, IConfiguration config, ILogger<ControlHub> log)
     : Hub<IAdminEventsV2>, IAdminHubV2
 {
@@ -132,6 +132,16 @@ public sealed class ControlHub(Sessions sessions, Accounts accounts, AccessPolic
             return receipt == null || receipt.Command.StartsWith("Announcement/", StringComparison.Ordinal) ? Fail<Operation>(request.RequestId, "NotFound") :
                 new(request.RequestId, receipt.Result(), null);
         });
+
+    public Task<Reply<ServiceHistoryPage>> ListMyServiceActions(ServiceHistoryQuery request) =>
+        Run<ServiceHistoryPage>(request?.RequestId, (op, token) => policy.Can(op, AccessPolicy.Operations)
+            ? history.List(op.Id, request!, token)
+            : Task.FromResult(Fail<ServiceHistoryPage>(request!.RequestId, "Forbidden")));
+
+    public Task<Reply<AuditSearchPage>> SearchAudit(AuditSearchQuery request) =>
+        Run<AuditSearchPage>(request?.RequestId, (op, token) => policy.Can(op, AccessPolicy.Audit)
+            ? history.Search(op.Id, request!, token)
+            : Task.FromResult(Fail<AuditSearchPage>(request!.RequestId, "Forbidden")));
 
     public Task<Reply<AuditPage>> GetAudit(AuditQuery request) =>
         Run<AuditPage>(request?.RequestId, async (op, token) =>

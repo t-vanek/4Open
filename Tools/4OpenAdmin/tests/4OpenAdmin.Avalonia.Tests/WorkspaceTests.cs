@@ -20,7 +20,7 @@ public static class TestApp
         .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false });
 }
 
-public class WorkspaceTests
+public partial class WorkspaceTests
 {
     private sealed class FakeResolver(bool multiple = false) : IControlServerResolver
     {
@@ -81,7 +81,7 @@ public class WorkspaceTests
             Task.FromResult(new GameOperation(id, "Sent", null, [new(new(1, 102, "Relay"), "Sent")]));
     }
 
-    private sealed class ManagementSession : FakeSession, IServiceManagement
+    private class ManagementSession : FakeSession, IServiceManagement
     {
         public Guid OperatorId { get; init; } = Guid.NewGuid();
         public Uri Server { get; init; } = new("https://control.example.org/");
@@ -130,14 +130,19 @@ public class WorkspaceTests
 
         public Task<Operation> GetOperationAsync(Guid id, CancellationToken token)
         {
-            Reads++;
-            if (Missing) throw new ControlException("NotFound");
+            LegacyReads++;
             Assert.Equal(Saved!.Result.OperationId, id);
             return Task.FromResult(Saved.Result);
         }
 
+        public int LegacyReads;
         public Task<ServiceActionReport> GetServiceActionReportAsync(Guid id, CancellationToken token)
-            => Task.FromResult(Saved!);
+        {
+            Reads++;
+            if (Missing) throw new ControlException("NotFound");
+            Assert.Equal(Saved!.Result.OperationId, id);
+            return Task.FromResult(Saved);
+        }
     }
 
     [AvaloniaFact]
@@ -156,8 +161,11 @@ public class WorkspaceTests
         await vm.PreviewServiceCommand.ExecuteAsync("Stop");
         Assert.True(vm.Reviewing);
         Assert.Contains("Sever", vm.ReviewTitle);
-        Assert.Contains("Map 01", vm.ReviewList);
-        Assert.DoesNotContain("Map 02", vm.ReviewList);
+        Assert.Contains(vm.ReviewRows, row => row.Service.Contains("Map 01"));
+        Assert.Single(vm.ReviewRows, row => row.Stopping);
+        Assert.Equal(3, vm.ReviewRows.Count(r => r.Restart == "Vypne se"));
+        Assert.Contains("1 proces", vm.ReviewSummary);
+        Assert.DoesNotContain(vm.ReviewRows, row => row.Service.Contains("Map 02"));
         Render(window, "monitor-confirm");
         vm.Services.Selected = vm.Services.Rows[1];
         Assert.False(vm.Reviewing);
@@ -211,6 +219,7 @@ public class WorkspaceTests
         Assert.Contains("zápis selhal", row.Detail);
         Assert.Equal(0, next.Submissions);
         Assert.Equal(2, next.Reads);
+        Assert.Equal(0, next.LegacyReads);
         Assert.Empty(new ServiceJournal(root, next).Read());
         recovered.Page = 3;
         var window = new MainWindow(recovered);
@@ -356,6 +365,10 @@ public class WorkspaceTests
         window.Height = 650;
         Render(window, "monitor-small");
         Assert.Same(map, model.Selected);
+        Assert.False(list.IsEffectivelyVisible);
+        Press(window, PhysicalKey.Escape);
+        Assert.Null(model.Selected);
+        Assert.True(list.IsEffectivelyVisible);
         Assert.NotNull(list.ContainerFromItem(map));
         var toggle = window.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.ToggleButton>()
             .Single(x => x.Name == "FilterButton");
@@ -363,6 +376,7 @@ public class WorkspaceTests
         Render(window, "monitor-filters");
         Assert.True(window.GetVisualDescendants().OfType<ComboBox>().Count(x => x.IsEffectivelyVisible) >= 3);
         toggle.IsChecked = false;
+        list.SelectedItem = map;
         session.Frame = frame with { Services = services.SetItem(202, services[202] with { LinkGeneration = 8, ConnectedAtUtc = now }) };
         await vm.Tick();
         Assert.Equal("Čekání", map.Status);
@@ -464,7 +478,7 @@ public class WorkspaceTests
         Assert.Equal(5, vm.Services.Rows.Count);
         Render(window, "services");
         vm.Page = 1;
-        vm.Group = "1";
+        vm.ItemGroup = vm.TargetGroups.First();
         vm.ItemId = "77";
         await vm.FindCommand.ExecuteAsync(null);
         Assert.Equal("Café", Assert.Single(vm.Matches).Name);
@@ -481,6 +495,10 @@ public class WorkspaceTests
         await vm.ConfirmCommand.ExecuteAsync(null);
         Assert.Equal(0, session.Writes);
         vm.AllGroups = false;
+        Assert.Null(vm.AnnouncementGroup);
+        await vm.PreviewCommand.ExecuteAsync(null);
+        Assert.False(vm.Ready);
+        vm.AnnouncementGroup = vm.TargetGroups.First();
         await vm.PreviewCommand.ExecuteAsync(null);
         await vm.ConfirmCommand.ExecuteAsync(null);
         Assert.Equal(1, session.Writes);
@@ -525,7 +543,7 @@ public class WorkspaceTests
         vm.Services.Query = "";
         Render(window, "services-small");
         menu.SelectedIndex = 2;
-        vm.Group = "1";
+        vm.AnnouncementGroup = vm.TargetGroups.First();
         vm.Text = "Restart serveru za 15 minut.";
         await vm.PreviewCommand.ExecuteAsync(null);
         Assert.Single(vm.Recipients);
@@ -677,8 +695,9 @@ public class WorkspaceTests
     public async Task LostReplyIsLookedUpWithoutRepeatingTheWrite()
     {
         var session = new FakeSession { LoseReply = true };
-        var vm = new Workspace { Group = "1", Text = "Restart" };
+        var vm = new Workspace { Text = "Restart" };
         await vm.Attach(session);
+        vm.AnnouncementGroup = vm.TargetGroups.First();
         await vm.PreviewCommand.ExecuteAsync(null);
         session.Online = false;
         await vm.Tick();

@@ -6,13 +6,19 @@ using FourOpen.Control.Contracts.V2;
 
 namespace FourOpen.Admin.Desktop;
 
+public sealed record ReviewRow(string Service, string Process, string Restart, string Players, string Measured, bool Stopping);
+
 public sealed partial class Workspace
 {
+    [ObservableProperty] private string autoState = "", actionNotice = "";
+    [ObservableProperty] private bool moreActions, suggestReconnect, expandedActions;
     [ObservableProperty] private bool canReadGame, canReadServices, showActions, reviewing;
     [ObservableProperty] private bool canStart, canStop, canReconnect, canRestart, canAuto;
     [ObservableProperty] private string startHint = "", stopHint = "", reconnectHint = "", restartHint = "", autoHint = "";
     [ObservableProperty] private string autoLabel = "", restartLabel = "", reviewTitle = "", reviewWarning = "",
-        reviewList = "", reviewExpiry = "", confirmLabel = "";
+        reviewSummary = "", reviewExpiry = "", confirmLabel = "";
+    [ObservableProperty] private ReviewRow[] reviewRows = [];
+    [ObservableProperty] private bool destructive;
     private ServiceActionPlan? _review;
     private long _reviewGeneration;
     private long _selectionRevision;
@@ -20,6 +26,7 @@ public sealed partial class Workspace
     private void SelectionChanged(object? sender, PropertyChangedEventArgs args)
     {
         if (args.PropertyName != nameof(Services.Selected)) return;
+        ExpandedActions = false;
         _selectionRevision++;
         if (_review is { ServiceId: not 0 }) CancelService();
         if (_session != null) UpdateServiceActions(_session.ReadMonitoring());
@@ -51,6 +58,13 @@ public sealed partial class Workspace
         CanReconnect = ReconnectHint == "";
         CanRestart = RestartHint == "";
         CanAuto = AutoHint == "";
+        AutoState = frame.AutoStart.Enabled ? "Zapnutý" : "Vypnutý";
+        MoreActions = CanRestart || CanStop;
+        SuggestReconnect = CanReconnect && Services.Selected?.Health.Response == ServiceResponse.Timeout;
+        ActionNotice = frame.Source != MonitoringSource.Live ? "Zásahy vyžadují aktuální snímek." :
+            CanStart || CanReconnect || MoreActions ? "" :
+            !supported || !CanReadServices || !session.Permissions.Any(x => x is "services.start" or "services.stop" or
+                "services.reconnect" or "services.restart-policy.write") ? "Pouze čtení" : "V tomto stavu není k dispozici žádný zásah.";
         AutoLabel = frame.AutoStart.Enabled ? "Vypnout AutoStart" : "Zapnout AutoStart";
         RestartLabel = selected?.RestartPersisted == false ? "Opravit uložení restartu" : selected?.RestartEnabled switch
         {
@@ -71,6 +85,15 @@ public sealed partial class Workspace
         if (!CanReadServices || frame.Source != MonitoringSource.Live || _reviewGeneration != frame.Generation ||
             plan.ServerEpoch != frame.Cursor.ServerEpoch || plan.ExpiresUtc <= frame.ServerNow ||
             plan.AutoStart != frame.AutoStart || plan.ServiceId != 0 && plan.ServiceId != Services.Selected?.Id) return false;
+        string? permission = plan.Action switch
+        {
+            "Stop" => "services.stop", "Start" => "services.start", "Reconnect" => "services.reconnect",
+            "RestartPolicy" => "services.restart-policy.write", "AutoStart" => "services.autostart.write", _ => null
+        };
+        if (permission == null || _session?.Permissions.Contains(permission) != true ||
+            _session.Permissions.Contains("operations.read.own") != true ||
+            plan.ServiceId != 0 && !plan.Targets.Any(t => t.ServiceId == plan.ServiceId) ||
+            plan.Targets.DistinctBy(t => t.ServiceId).Count() != plan.Targets.Length) return false;
         if (plan.ServiceId == 0 && plan.Targets.Length != frame.Services.Count) return false;
         if (plan.WholeGroup && frame.Services.Values.Count(s =>
                 s.GroupId == plan.Targets[0].GroupId && s.ControlMode == "Managed") != plan.Targets.Length) return false;
@@ -122,35 +145,65 @@ public sealed partial class Workspace
         };
         if (target != null && target.Name.Length <= 24 && action is "Start" or "Stop")
             ConfirmLabel += $" {target.Name}";
+        Destructive = action == "Stop";
+        int disabled = plan.Targets.Count(t => t.Managed && t.RestartEnabled);
+        ReviewSummary = action switch
+        {
+            "Stop" => $"Zastaví se 1 proces   ·   Automatický restart se vypne u {disabled} " +
+                (disabled == 1 ? "služby" : "služeb"),
+            "Start" => "Spustí se 1 proces s povoleným automatickým restartem.",
+            "Reconnect" => "Původní spojení se uzavře. Proces se nezastaví.",
+            "RestartPolicy" when target?.RestartEnabled == enabled => "Uloží se současné nastavení automatického restartu.",
+            "RestartPolicy" => "Změní se automatický restart jedné služby.",
+            _ => $"Celé prostředí   ·   Způsobilé služby ke spuštění při zapnutém AutoStartu  {plan.Targets.Count(Eligible)}"
+        };
         ReviewWarning = action switch
         {
-            "Stop" when plan.WholeGroup => $"Zastaví se pouze {target!.Name}. Ostatní procesy mohou běžet dál. " +
-                $"Automatický restart se vypne pro všechny uvedené služby ({plan.Targets.Length}). " +
-                "Po spuštění Worldu obnovte restarty ostatních služeb jednotlivě podle plánu údržby.",
-            "Stop" => "Proces se zastaví a jeho automatický restart se vypne.",
-            "Start" => "Spuštění povolí i automatický restart této služby. První odpověď ověříme zvlášť.",
-            "Reconnect" => "Původní spojení se uzavře. TControl poté čeká na nové spojení a odpověď služby.",
+            "Stop" when plan.WholeGroup => "Po údržbě zkontrolujte restart ostatních služeb ve skupině. Počty hráčů se mohou překrývat.",
+            "Stop" => "Po zastavení se služba automaticky nespustí.",
+            "Start" or "Reconnect" => "Nové spojení ověříme až po první odpovědi služby.",
             "RestartPolicy" when enabled == true && plan.AutoStart.Enabled && target!.StatusCode == 1 =>
                 "AutoStart je zapnutý. Proces se může spustit v příštím cyklu.",
-            "RestartPolicy" => "Změní se pouze nastavení automatického restartu této služby.",
-            _ => $"Změna platí pro celé prostředí. Ke spuštění je způsobilých {plan.Targets.Count(Eligible)} služeb."
+            "RestartPolicy" => "Ostatní služby ve skupině zůstanou beze změny.",
+            _ when enabled == true => "Zastavené služby s povoleným restartem se mohou spustit v příštím cyklu.",
+            _ => "Běžící procesy se nezastaví."
         };
-        ReviewWarning += $"\nAutoStart je nyní {(plan.AutoStart.Enabled ? "zapnut" : "vypnut")}   ·   revize {plan.AutoStart.SettingsRevision}";
-        ReviewList = string.Join("\n\n", plan.Targets.Select(t =>
-            $"{t.Name}  ·  #{t.ServiceId}  ·  skupina {t.GroupId}   /   " +
-            (t.Users == null ? "hráči neznámí" : $"{t.Users} hráčů v {t.MeasuredAtUtc?.ToLocalTime():HH:mm:ss}") +
-            "\n" + (!t.Managed ? "Pouze monitoring" : (t.StatusCode == 4 ? "Běží" : t.StatusCode == 1 ? "Zastaveno" : "Přechodný stav") +
-                $"   ·   restart {(t.RestartEnabled ? "povolen" : "zakázán")}" + (t.RestartPersisted ? "" : "   ·   neuloženo") +
-                (plan.ServiceId == 0 && Eligible(t) ? "   ·   způsobilá" : ""))));
+        ReviewRows = plan.Targets.OrderByDescending(t => t.ServiceId == plan.ServiceId)
+            .Select(t => Impact(plan, t)).ToArray();
+        ExpandedActions = false;
         Reviewing = true;
         UpdateServiceActions(latest);
     });
+
+    private static ReviewRow Impact(ServiceActionPlan plan, ServiceActionTarget t)
+    {
+        bool selected = t.ServiceId == plan.ServiceId;
+        string process = (plan.Action, selected) switch
+        {
+            ("Stop", true) => "Zastaví se", ("Start", true) => "Spustí se",
+            ("AutoStart", _) when plan.Enabled == true && Eligible(t) => "Může se spustit",
+            _ when !t.Managed => "Pouze sledování",
+            _ => t.StatusCode switch { 4 => "Poběží dál", 1 => "Zastaven", _ => "Beze změny" }
+        };
+        bool? desired = plan.Action switch
+        {
+            "Start" => true, "Stop" => false, "RestartPolicy" => plan.Enabled, _ => null
+        };
+        string restart = !t.Managed ? "—" : desired != null && t.RestartEnabled != desired ?
+            (desired.Value ? "Zapne se" : "Vypne se") :
+            (t.RestartEnabled ? "Povolen" : "Zakázán") + (t.RestartPersisted ? "" : " · neuložen");
+        return new($"{t.Name}  ·  #{t.ServiceId}", process, restart,
+            t.Users?.ToString() ?? "—", t.MeasuredAtUtc?.ToLocalTime().ToString("HH:mm:ss") ?? "",
+            selected && plan.Action == "Stop");
+    }
 
     private static bool Eligible(ServiceActionTarget t) => t.Managed && t.RestartEnabled && t.StatusCode == 1;
 
     private static string ActionName(ServiceActionPlan plan) => plan.Action switch
     {
         "Start" => "Spustit", "Stop" => "Zastavit", "Reconnect" => "Obnovit spojení",
+        "RestartPolicy" when plan.Targets.Any(t => t.ServiceId == plan.ServiceId && t.RestartEnabled == plan.Enabled)
+            => "Opravit uložení restartu",
         "RestartPolicy" => plan.Enabled == true ? "Povolit restart" : "Zakázat restart",
         _ => plan.Enabled == true ? "Zapnout AutoStart" : "Vypnout AutoStart"
     };
@@ -160,6 +213,8 @@ public sealed partial class Workspace
     {
         Reviewing = false;
         _review = null;
-        ReviewTitle = ReviewList = ReviewWarning = ReviewExpiry = ConfirmLabel = "";
+        ReviewRows = [];
+        Destructive = false;
+        ReviewTitle = ReviewSummary = ReviewWarning = ReviewExpiry = ConfirmLabel = "";
     }
 }

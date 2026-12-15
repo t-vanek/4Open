@@ -34,23 +34,23 @@
     <Setter Property="Padding" Value="12,8"/>
     <Setter Property="MinHeight" Value="40"/>
     <Setter Property="VerticalContentAlignment" Value="Center"/>
-    <Setter Property="CornerRadius" Value="4"/>
+    <Setter Property="CornerRadius" Value="7"/>
     <Setter Property="BorderBrush" Value="#7389A1"/>
     <Setter Property="Background" Value="{DynamicResource Night}"/>
     <Setter Property="Foreground" Value="{DynamicResource Body}"/>
   </Style>
   <Style Selector="Button">
-    <Setter Property="CornerRadius" Value="4"/>
+    <Setter Property="CornerRadius" Value="7"/>
     <Setter Property="Padding" Value="16,9"/>
     <Setter Property="MinHeight" Value="40"/>
     <Setter Property="FontWeight" Value="SemiBold"/>
     <Setter Property="HorizontalContentAlignment" Value="Center"/>
     <Setter Property="Background" Value="{DynamicResource Raised}"/>
-    <Setter Property="BorderBrush" Value="{DynamicResource Rim}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource PanelLine}"/>
     <Setter Property="Foreground" Value="{DynamicResource Ivory}"/>
   </Style>
   <Style Selector="Button.primary">
-    <Setter Property="Background" Value="{DynamicResource Gilt}"/>
+    <Setter Property="Background" Value="{DynamicResource Gold}"/>
     <Setter Property="BorderBrush" Value="{DynamicResource Ivory}"/>
     <Setter Property="Foreground" Value="{DynamicResource Ink}"/>
   </Style>
@@ -74,17 +74,17 @@
   </Style>
   <Style Selector="ListBox.navigation ListBoxItem">
     <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
-    <Setter Property="FontSize" Value="15"/>
+    <Setter Property="FontSize" Value="14"/>
     <Setter Property="FontWeight" Value="Medium"/>
     <Setter Property="Margin" Value="0,3"/>
     <Setter Property="Background" Value="Transparent"/>
     <Setter Property="Template">
       <ControlTemplate>
         <Border Background="{TemplateBinding Background}" CornerRadius="4" BorderThickness="1" BorderBrush="{TemplateBinding BorderBrush}">
-          <Grid Height="50">
+          <Grid Height="44">
             <Border Name="Mark" Width="3" HorizontalAlignment="Left" Margin="0,7" CornerRadius="1" Background="{DynamicResource Gold}" IsVisible="{TemplateBinding IsSelected}"/>
             <ContentPresenter Name="NavigationContent" Background="Transparent" Foreground="{TemplateBinding Foreground}"
-                              Content="{TemplateBinding Content}" VerticalAlignment="Center" Margin="15,0,4,0"/>
+                              Content="{TemplateBinding Content}" VerticalAlignment="Center" Margin="10,0,3,0"/>
           </Grid>
         </Border>
       </ControlTemplate>
@@ -97,8 +97,8 @@
     <Setter Property="Background" Value="{DynamicResource Raised}"/>
   </Style>
   <Style Selector="ListBox.navigation ListBoxItem:selected">
-    <Setter Property="Background" Value="{DynamicResource Selection}"/>
-    <Setter Property="BorderBrush" Value="{DynamicResource Rim}"/>
+    <Setter Property="Background" Value="#303035"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource PanelLine}"/>
     <Setter Property="Foreground" Value="{DynamicResource Ivory}"/>
   </Style>
   <Style Selector="ListBox.navigation ListBoxItem:selected Path.icon">
@@ -107,59 +107,78 @@
   <Style Selector="ListBox.navigation ListBoxItem:disabled">
     <Setter Property="Opacity" Value="0.48"/>
   </Style>
+  <Style Selector="Button.danger">
+    <Setter Property="Background" Value="{DynamicResource DangerFill}"/>
+    <Setter Property="BorderBrush" Value="#96504D"/>
+    <Setter Property="Foreground" Value="{DynamicResource Danger}"/>
+  </Style>
+  <Style Selector="Button.danger:pointerover /template/ ContentPresenter">
+    <Setter Property="Background" Value="#633437"/>
+    <Setter Property="Foreground" Value="#FFE4E0"/>
+  </Style>
+  <Style Selector="Button.link">
+    <Setter Property="Foreground" Value="{DynamicResource Gold}"/>
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="BorderThickness" Value="0"/>
+    <Setter Property="Padding" Value="6,4"/>
+    <Setter Property="MinHeight" Value="30"/>
+  </Style>
+  <Style Selector="Button.tab">
+    <Setter Property="Background" Value="Transparent"/>
+    <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+    <Setter Property="BorderThickness" Value="0,0,0,2"/>
+    <Setter Property="BorderBrush" Value="Transparent"/>
+    <Setter Property="Padding" Value="4,8"/>
+    <Setter Property="CornerRadius" Value="0"/>
+  </Style>
+  <Style Selector="Button.tab.active">
+    <Setter Property="Foreground" Value="{DynamicResource Gold}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource Gold}"/>
+  </Style>
+  <Style Selector="ComboBox">
+    <Setter Property="HorizontalAlignment" Value="Stretch"/>
+    <Setter Property="MinHeight" Value="38"/>
+    <Setter Property="Background" Value="{DynamicResource Table}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource PanelLine}"/>
+    <Setter Property="CornerRadius" Value="7"/>
+    <Setter Property="VerticalContentAlignment" Value="Center"/>
+  </Style>
   <Style Selector="ContentControl.frame">
-    <Setter Property="Padding" Value="22"/>
+    <Setter Property="Padding" Value="18"/>
     <Setter Property="Template">
       <ControlTemplate>
-        <Grid>
-          <Border CornerRadius="5" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource Rim}" BorderThickness="1">
-            <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" Padding="{TemplateBinding Padding}"
-                              HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
-          </Border>
-          <Path Data="{DynamicResource Corner}" HorizontalAlignment="Left" VerticalAlignment="Top" Fill="{DynamicResource Gilt}" IsHitTestVisible="False"/>
-          <Path Data="{DynamicResource Corner}" HorizontalAlignment="Right" VerticalAlignment="Top" Fill="{DynamicResource Gilt}" RenderTransform="scaleX(-1)" IsHitTestVisible="False"/>
-        </Grid>
+        <Border CornerRadius="9" Background="{DynamicResource Surface}" BorderBrush="{DynamicResource PanelLine}" BorderThickness="1">
+          <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" Padding="{TemplateBinding Padding}"
+                            HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch"/>
+        </Border>
       </ControlTemplate>
     </Setter>
   </Style>
   <Style Selector="ContentControl.banner">
-    <Setter Property="Height" Value="174"/>
+    <Setter Property="Height" Value="104"/>
     <Setter Property="Template">
       <ControlTemplate>
-        <Grid ClipToBounds="True">
-          <Border Background="{TemplateBinding Background}" Width="494" HorizontalAlignment="Right"
-                  RenderOptions.BitmapInterpolationMode="HighQuality">
+        <Grid Background="#101F32" ClipToBounds="True">
+          <Border Background="{TemplateBinding Background}" Width="520" HorizontalAlignment="Right" RenderOptions.BitmapInterpolationMode="HighQuality">
             <Border.OpacityMask>
               <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
                 <GradientStop Offset="0" Color="Transparent"/>
-                <GradientStop Offset="0.17" Color="#33000000"/>
-                <GradientStop Offset="0.53" Color="Black"/>
+                <GradientStop Offset="0.35" Color="#50000000"/>
+                <GradientStop Offset="0.78" Color="Black"/>
               </LinearGradientBrush>
             </Border.OpacityMask>
           </Border>
-          <Border>
-            <Border.Background>
-              <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
-                <GradientStop Offset="0" Color="#FF0D1D30"/>
-                <GradientStop Offset="0.37" Color="#F70D1D30"/>
-                <GradientStop Offset="0.66" Color="#000D1D30"/>
-              </LinearGradientBrush>
-            </Border.Background>
-          </Border>
-          <StackPanel Margin="32,0" Spacing="8" VerticalAlignment="Center" HorizontalAlignment="Left">
-            <StackPanel Orientation="Horizontal" Spacing="9">
-              <Path Data="{DynamicResource Star}" Fill="{DynamicResource Gold}"/>
-              <TextBlock Classes="kicker" Text="4OPEN ADMIN"/>
-            </StackPanel>
+          <StackPanel Margin="24,0" Spacing="4" VerticalAlignment="Center" HorizontalAlignment="Left">
             <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}" FontFamily="{DynamicResource DisplayFace}"
-                              FontSize="32" FontWeight="Bold" Foreground="{DynamicResource Ivory}"/>
-            <ContentPresenter Content="{TemplateBinding Tag}" Foreground="{DynamicResource Muted}" FontSize="14"/>
+                              FontSize="30" FontWeight="Bold" Foreground="{DynamicResource Ivory}"/>
+            <ContentPresenter Content="{TemplateBinding Tag}" Foreground="{DynamicResource Muted}" FontSize="13.5"/>
           </StackPanel>
-          <Border VerticalAlignment="Bottom" Background="{DynamicResource Rule}" Height="1"/>
+          <Border VerticalAlignment="Bottom" Background="{DynamicResource PanelLine}" Height="1"/>
         </Grid>
       </ControlTemplate>
     </Setter>
   </Style>
+  <Style Selector="Window.short ContentControl.banner"><Setter Property="Height" Value="82"/></Style>
   <Style Selector="Border.row">
     <Setter Property="BorderThickness" Value="0,1,0,0"/>
     <Setter Property="BorderBrush" Value="{DynamicResource Stroke}"/>
