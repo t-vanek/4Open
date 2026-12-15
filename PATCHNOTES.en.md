@@ -10,11 +10,11 @@
   <a href="INSTALLATION.en.md">Installation guide</a>
 </p>
 
-**October 25 – December 14, 2026 · Client through GRAFIKA 4.12 · .NET server**
+**October 25 – December 15, 2026 · Client through GRAFIKA 4.12 · .NET server**
 
 The Windows client now runs exclusively on **64-bit systems**. The optional modern graphics mode adds dynamic shadows, water reflections and wind animation for vegetation. Regular teleports no longer replay the opening cutscene. On two tested routes, loading the destination map alone took 93–110 ms, down from 625–1,125 ms.
 
-[GRAFIKA 4.12](#grafika-412) · [GRAFIKA 4.8.2](#grafika-482) · [For players](#notes-players) · [Added](#notes-added) · [Fixed](#notes-fixed) · [Performance](#notes-performance) · [Removed](#notes-removed) · [Servers and tools](#notes-servers) · [Limitations](#notes-limits) · [History](#notes-history)
+[GRAFIKA 4.12](#grafika-412) · [GRAFIKA 4.8.2](#grafika-482) · [For players](#notes-players) · [Added](#notes-added) · [Fixed](#notes-fixed) · [Performance](#notes-performance) · [Removed](#notes-removed) · [Servers and tools](#notes-servers) · [4OpenAdmin 0.1.5](#4openadmin-015) · [Limitations](#notes-limits) · [History](#notes-history)
 
 <a name="grafika-412"></a>
 
@@ -232,13 +232,29 @@ The **original 524 ms stall** occurred in version 4.7.1. It did not recur on ret
 ## Servers, tools and operations
 
 - **Docker.** The local setup includes Login, World, Map, Control and Patch, plus SQL Server and Mailpit for test email. Added reusable TLS certificates, a recovery procedure and deployment documentation.
-- **Service management.** The Happy operator console, written in Rust, communicates with Control. Process management supports graceful shutdown, recovery after restart and operator permission checks.
+- **Service management.** [4OpenAdmin](#4openadmin-015) connects to TControl.Host over HTTPS. The Rust console Happy uses the original Control TCP interface. Process management supports graceful shutdown, recovery after restart and operator permission checks.
 - **Login.** The Map server verifies character ownership. Internal control connections authenticate both endpoints with TLS. Updated the cryptography dependency in the database projects.
 - **Networking and database.** The server batches outgoing messages, limits queues for slow connections and uses new login indexes. It loads character appearances in batches. Migrations 023–061 accompany these changes.
 - **Builds and diagnostics.** Fixed client builds on localized Windows installations, resource loading and address storage in 64-bit crash dumps. The build checks the target architecture and verifies that the client has no Direct3D 9 dependencies.
 - **Client settings.** Updated branding text, local connection settings, renderer selection, and chat and inventory layouts. The changes cover ultrawide displays at 3,440 × 1,440.
 - **Data checks.** Added tools for comparing client files, exporting audio, translating text, tracking the sources of restored data and checking differences against the reference client. Added tracking for the imported object package on Windows.
 - **Profiling.** Graphics comparison tools record frame times, texture uploads, UI preparation, character rendering and now also time spent waiting for map objects to load.
+
+<a name="4openadmin-015"></a>
+
+### 4OpenAdmin 0.1.5 · TControl.Host 2.0.0-preview.7
+
+The [4OpenAdmin desktop app](Tools/4OpenAdmin/DISCOVERY.md) uses a trusted profile to find the server. Operators sign in directly in Avalonia, including the second factor when enabled. One personal session covers monitoring and all actions the operator has permission to perform.
+
+- **Live monitoring.** Filter services by group, type or status. Separate indicators show whether the process is running, the connection is open and the service is responding. If TControl stops sending fresh data, the last snapshot stays visible and the app blocks changes.
+- **Service actions.** Start or stop a process, reconnect a service, change its automatic restart policy or toggle AutoStart for the whole environment. The preview lists affected services and expires after 30 seconds. TControl checks the target again before acting. After a reconnect, the app waits for a fresh reply on the new connection.
+- **Operation history.** If the reply is lost, the app looks up the original operation ID, even after the operator signs in again. It never resends the command automatically. A `Partial` result identifies which restart settings failed to save so the operator can retry just those writes.
+
+**Stopping World disables automatic restarts for every managed service in its group.** Other processes can keep running. Starting World again only restores its own restart policy. Re-enable the others individually as needed.
+
+**Upgrading from preview.6.** Let queued operations finish, stop the old host and back up the control database, process state and keys. Run `dotnet TControl.Host.dll --init-db` with the new host and the existing control database connection. This adds `ServiceActionReports` to SQLite or SQL Server. The game database is unchanged. Follow the [host upgrade guide](Servers/TControlSvr.Net/TControl.Host/README.md) before updating the desktop and console. The client library and console are both at version 0.2.0-preview.7. With preview.6, the new desktop can monitor services but cannot control them.
+
+**Verification.** 266 tests passed on Linux, including SQLite and SQL Server tests. The Windows builds and the live game topology in `TGlobal_gsp` still need runtime verification.
 
 <a name="notes-limits"></a>
 
@@ -267,5 +283,6 @@ The **original 524 ms stall** occurred in version 4.7.1. It did not recur on ret
 | Dec 13 | Czech and English guides, 4.8.2 release notes and community goal | `e319855` `f8e4633` |
 | Dec 14 | Windows client cleanup and package verification | `8fa6819` |
 | Dec 14 | GRAFIKA 4.9 through 4.12, terrain, water, shadows, SMAA, resolution changes and character lighting | `fc78981` |
+| Dec 15 | 4OpenAdmin 0.1.3–0.1.5 and TControl v2 preview.5–preview.7, sign-in, migration coverage, monitoring and service actions | `4bb3f13` `f9dc81b` `9b27db6` |
 
 Supporting documentation includes the [x64 client audit](Client/X64-AUDIT.md), [graphics benchmark guide](Client/BUILD-CMAKE.md), [Gor quest audit](Gameforge/gor-full-audit.json), [game content restoration status](Gameforge/baseline-readiness.json) and [installation guide](INSTALLATION.en.md).

@@ -10,11 +10,11 @@
   <a href="INSTALLATION.md">Instalační návod</a>
 </p>
 
-**25. října – 14. prosince 2026 · Klient do verze GRAFIKA 4.12 · Server .NET**
+**25. října – 15. prosince 2026 · Klient do verze GRAFIKA 4.12 · Server .NET**
 
 Klient pro Windows přešel výhradně na **64 bitů**. Volitelný grafický režim přináší dynamické stíny, odrazy na vodě a pohyb vegetace. Běžné teleporty už neopakují úvodní scénu. Na dvou testovaných trasách se samotné načtení cílové mapy zkrátilo z 625–1 125 ms na 93–110 ms.
 
-[GRAFIKA 4.12](#grafika-412) · [GRAFIKA 4.8.2](#grafika-482) · [Pro hráče](#pro-hrace) · [Přidáno](#novinky) · [Opraveno](#opravy) · [Výkon](#mereni) · [Odebráno](#odebrane-funkce) · [Server a nástroje](#provoz) · [Omezení](#limity) · [Historie](#zmeny)
+[GRAFIKA 4.12](#grafika-412) · [GRAFIKA 4.8.2](#grafika-482) · [Pro hráče](#pro-hrace) · [Přidáno](#novinky) · [Opraveno](#opravy) · [Výkon](#mereni) · [Odebráno](#odebrane-funkce) · [Server a nástroje](#provoz) · [4OpenAdmin 0.1.5](#4openadmin-015) · [Omezení](#limity) · [Historie](#zmeny)
 
 <a name="grafika-412"></a>
 
@@ -232,13 +232,29 @@ Na třetí trase trvalo načtení mapy **78 ms**. Celý první interval po telep
 ## Server, nástroje a provoz
 
 - **Docker.** Lokální sestava zahrnuje služby Login, World, Map, Control a Patch, databázi SQL Server a Mailpit pro testovací poštu. Doplněny opakovaně použitelné certifikáty TLS, postup obnovy a dokumentace nasazování.
-- **Správa služeb.** Operátorská konzole Happy v Rustu komunikuje se službou Control. Správa procesů podporuje řízené zastavení, obnovení po restartu a kontrolu oprávnění operátorů.
+- **Správa služeb.** [4OpenAdmin](#4openadmin-015) se připojuje k TControl.Host přes HTTPS. Konzole Happy v Rustu používá původní rozhraní Control přes TCP. Správa procesů podporuje řízené zastavení, obnovení po restartu a kontrolu oprávnění operátorů.
 - **Přihlašování.** Mapový server ověřuje vlastnictví postavy. Interní řídicí spojení ověřují obě strany pomocí TLS. Aktualizována kryptografická závislost databázových projektů.
 - **Síť a databáze.** Server odesílá zprávy po dávkách, omezuje fronty pomalých připojení a používá nové indexy pro přihlášení. Vzhled postav načítá hromadně. Změny doprovázejí migrace 023–061.
 - **Sestavení a diagnostika.** Opraveno sestavení klienta v lokalizovaném prostředí Windows, načítání prostředků a ukládání adres v 64bitových výpisech pádů. Sestavení kontroluje architekturu i nepřítomnost závislostí na Direct3D 9.
 - **Nastavení klienta.** Aktualizovány texty značky, místní připojení, volba vykreslování a rozložení chatu a inventáře. Úpravy zahrnují i širokoúhlé rozlišení 3 440 × 1 440.
 - **Kontrola dat.** Přibyly nástroje pro porovnávání klientských souborů, export zvuků, překlady, evidenci původu obnovených dat a kontrolu rozdílů proti referenčnímu klientovi. Doplněno sledování importovaného balíku objektů ve Windows.
 - **Měření.** Nástroje pro porovnání grafických režimů zaznamenávají časy snímků, nahrávání textur, přípravu rozhraní, vykreslování postav a nově také čekání na načítání objektů mapy.
+
+<a name="4openadmin-015"></a>
+
+### 4OpenAdmin 0.1.5 · TControl.Host 2.0.0-preview.7
+
+[Desktopová aplikace 4OpenAdmin](Tools/4OpenAdmin/DISCOVERY.md) najde server podle důvěryhodného profilu. Operátor se přihlásí přímo v Avalonii, včetně ověření druhým faktorem, pokud je zapnutý. V jedné osobní relaci může sledovat služby i provádět změny podle svých oprávnění.
+
+- **Živý přehled.** Služby lze filtrovat podle skupiny, typu nebo stavu. Přehled zvlášť ukazuje, zda proces běží, spojení je otevřené a služba odpovídá. Když TControl přestane dodávat aktuální data, aplikace ponechá poslední snímek na obrazovce a zablokuje změny.
+- **Ovládání služeb.** Operátor může spustit nebo zastavit proces, obnovit spojení, změnit automatický restart služby nebo přepnout AutoStart celého prostředí. Náhled vypíše dotčené služby a platí 30 sekund. TControl před provedením znovu ověří cíl. Po obnově spojení aplikace čeká na první odpověď z nového spojení.
+- **Historie operací.** Při ztrátě odpovědi aplikace dohledá výsledek podle původního ID i po novém přihlášení. Příkaz automaticky neopakuje. U výsledku `Partial` ukáže, která nastavení restartu se nepodařilo uložit. Operátor může zopakovat jen tyto zápisy.
+
+**Zastavení Worldu vypne automatické restarty všech spravovaných služeb v jeho skupině.** Ostatní procesy mohou běžet dál. Po opětovném spuštění se automatický restart povolí jen u Worldu. U ostatních služeb ho podle potřeby povolte jednotlivě.
+
+**Přechod z preview.6.** Nechte doběhnout frontu, zastavte původní službu TControl.Host a zálohujte databázi správy, stav procesů a klíče. S novou verzí hostitele a původním připojením k databázi správy spusťte `dotnet TControl.Host.dll --init-db`. Příkaz doplní tabulku `ServiceActionReports` do SQLite nebo SQL Serveru. Herní databáze se nemění. Podle [návodu k aktualizaci hostitele](Servers/TControlSvr.Net/TControl.Host/README.md) ověřte server a potom aktualizujte desktop a konzoli. Klientská knihovna i konzole mají verzi 0.2.0-preview.7. S preview.6 nový desktop umožňuje služby pouze sledovat.
+
+**Ověření.** Na Linuxu prošlo 266 testů včetně zkoušek se SQLite a SQL Serverem. Zbývá ověřit běh na Windows a načtení skutečné herní topologie z `TGlobal_gsp`.
 
 <a name="limity"></a>
 
@@ -267,5 +283,6 @@ Na třetí trase trvalo načtení mapy **78 ms**. Celý první interval po telep
 | 13. 12. | České a anglické návody, přehled změn 4.8.2 a komunitní cíl | `e319855` `f8e4633` |
 | 14. 12. | Odstranění rizikových součástí klienta a kontrola balíčku pro Windows | `8fa6819` |
 | 14. 12. | GRAFIKA 4.9 až 4.12, terén, voda, stíny, SMAA, změna rozlišení a osvětlení postav | `fc78981` |
+| 15. 12. | 4OpenAdmin 0.1.3–0.1.5 a TControl v2 preview.5–preview.7, přihlášení, stav migrace, monitoring a ovládání služeb | `4bb3f13` `f9dc81b` `9b27db6` |
 
 Podklady k ověření zahrnují [audit klienta x64](Client/X64-AUDIT.md), [postup měření grafiky](Client/BUILD-CMAKE.md), [audit úkolů Goru](Gameforge/gor-full-audit.json), [stav obnovy herního obsahu](Gameforge/baseline-readiness.json) a [návod k nasazení](INSTALLATION.md).
