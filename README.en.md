@@ -94,5 +94,3 @@ SQL-backed tests require additional setup. See the relevant service guide above.
 4Open grew out of the [4Dev fork](https://github.com/t-vanek/4Dev) of [Pi-Bouf/4Dev](https://github.com/Pi-Bouf/4Dev). Thanks to Zemi, Araz and everyone who has contributed so far.
 
 The repository does not yet have a project-wide license. Check the permissions for each component before reusing or redistributing code, game data or artwork.
-
-[4Open website source](https://github.com/t-vanek/4Open-Web)

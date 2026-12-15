@@ -94,5 +94,3 @@ Testy závislé na SQL vyžadují další nastavení podle dokumentace konkrétn
 4Open navazuje na [fork 4Dev](https://github.com/t-vanek/4Dev) odvozený z [Pi-Bouf/4Dev](https://github.com/Pi-Bouf/4Dev). Děkujeme Zemi, Arazovi a všem dosavadním přispěvatelům.
 
 Repozitář zatím nemá jednotnou projektovou licenci. Před dalším použitím či šířením kódu, herních dat nebo grafiky ověřte oprávnění pro danou část.
-
-[Zdrojové soubory webu 4Open](https://github.com/t-vanek/4Open-Web)
