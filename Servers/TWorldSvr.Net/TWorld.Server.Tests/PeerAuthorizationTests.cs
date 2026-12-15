@@ -11,7 +11,7 @@ public sealed class PeerAuthorizationTests
 {
     private sealed class Certificates : IDisposable
     {
-        public readonly string DirectoryPath = Path.Combine(Path.GetTempPath(), "4dev-peer-" + Guid.NewGuid().ToString("N"));
+        public readonly string DirectoryPath = Path.Combine(Path.GetTempPath(), "4open-peer-" + Guid.NewGuid().ToString("N"));
         public readonly string Password = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
         public readonly X509Certificate2 Server, Map, Control, Unknown;
         public Certificates()

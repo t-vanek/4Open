@@ -1,7 +1,7 @@
 #pragma once
 #include <stdint.h>
 
-// 4Dev uses single-threaded bgfx. Diagnostics and the A/B switch belong
+// 4Open uses single-threaded bgfx. Diagnostics and the A/B switch belong
 // to the thread calling frame(), never a resource loading worker.
 namespace bgfx
 {

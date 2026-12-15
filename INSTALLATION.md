@@ -1,4 +1,4 @@
-<h1 align="center">4Dev</h1>
+<h1 align="center">4Open</h1>
 
 <p align="center">
   <strong>Instalační návod</strong><br>
@@ -13,7 +13,7 @@
   <a href="#potize">Řešení potíží</a>
 </p>
 
-Ve čtyřech krocích zprovozníte 4Dev na jednom počítači. Docker se postará o databázi, pět herních serverů a místní poštu.
+Ve čtyřech krocích zprovozníte 4Open na jednom počítači. Docker se postará o databázi, pět herních serverů a místní poštu.
 Herního klienta sestavíte přímo ve [Windows](#windows) nebo v [Linuxu](#linux).
 
 ## 1. Připravte si nástroje a zálohy
@@ -39,8 +39,8 @@ V PowerShellu přejděte do složky, kam chcete projekt uložit, a spusťte nás
 
 ```powershell
 git lfs install
-git clone https://github.com/t-vanek/4Dev.git
-Set-Location 4Dev
+git clone https://github.com/t-vanek/4Open.git
+Set-Location 4Open
 git lfs pull
 ```
 
@@ -173,7 +173,7 @@ Chcete-li zapnout ověření e-mailem pro účet `test`, spusťte po dokončení
 DECLARE @id int;
 SELECT @id=dwUserID FROM dbo.TACCOUNT_PW WHERE szUserID='test';
 IF @id IS NULL THROW 50001, 'Test account is missing.', 1;
-EXEC dbo.TLoginTwoFactorConfigure @dwUserID=@id, @szEmail=N'test@4dev.local', @bEnabled=1;
+EXEC dbo.TLoginTwoFactorConfigure @dwUserID=@id, @szEmail=N'test@4open.local', @bEnabled=1;
 '@ | docker exec -i araz-mssql /bin/bash -c '/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -C -b -d TGlobal_gsp'
 ```
 

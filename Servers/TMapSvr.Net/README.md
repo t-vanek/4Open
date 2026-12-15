@@ -22,13 +22,13 @@ library pass startup/read-only checks. Real-client journeys remain unverified. D
 
 ## Current implementation
 
-All production mail stores now use the shared `FourDev.Mail` Wolverine 6.59.1 layer: player mailbox,
+All production mail stores now use the shared `FourOpen.Mail` Wolverine 6.59.1 layer: player mailbox,
 bills/refunds, quest reservations/continuations and server rewards. Interactive handlers are awaited
 by the game actor. New server rewards use durable SQL transport; native letter/coins/items/receipt
 and the World notification outbox commit together. Old queued letters retain their IDs when forwarded.
 Migration 046 provisions the dedicated message/transport schemas; production disables auto-DDL and
 purging. Mail claim failures no longer grant contents, SQL release is transactional, and deletion
-rejects any unclaimed attachment count. See `Gameforge/wolverine-mail.json` and `Servers/FourDev.Mail`.
+rejects any unclaimed attachment count. See `Gameforge/wolverine-mail.json` and `Servers/FourOpen.Mail`.
 The complete player exchange/war settlement and real-client acceptance remain separate gaps. Source is deployed as recorded above.
 Validation: 1,775 Map tests, 220 World tests and 72 distinct native/framework SQL scenarios pass.
 The 14 Wolverine scenarios also pass from published output in the runtime image without an SDK.
@@ -279,7 +279,7 @@ Configured security-database failures refuse entry. Production game entry requir
 DB-free synthetic gameplay is available only through the test harness.
 
 Tests include fake-channel gameplay, real encrypted loopback sockets, and isolated SQL transactions (set
-`T4DEV_TEST_ADMIN` to enable those). Reproducible performance checks are in
+`T4OPEN_TEST_ADMIN` to enable those). Reproducible performance checks are in
 [`Tools/ServerBenchmarks`](../../Tools/ServerBenchmarks/README.md).
 
 ## Original phase history

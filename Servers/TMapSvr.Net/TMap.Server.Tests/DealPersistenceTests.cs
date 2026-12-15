@@ -39,7 +39,7 @@ public sealed class DealPersistenceTests
         public Fixture(bool seeded = true, bool loaded = true)
         {
             var options = new TMap.Server.MapServerOptions();
-            options.Db.GameConnectionString = "Server=127.0.0.1,1;Database=4DevQuestTest_unreachable;User Id=fixture;Password=unused;Encrypt=False;Connect Timeout=1;ConnectRetryCount=0;Pooling=False";
+            options.Db.GameConnectionString = "Server=127.0.0.1,1;Database=4OpenQuestTest_unreachable;User Id=fixture;Password=unused;Encrypt=False;Connect Timeout=1;ConnectRetryCount=0;Pooling=False";
             var state = new MapState(); var templates = new TemplateStore();
             templates.Items[300] = new(300, 0, new float[4], IsSell: 1);
             templates.Items[301] = new(301, 0, new float[4], IsSell: 1);

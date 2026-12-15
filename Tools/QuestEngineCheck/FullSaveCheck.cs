@@ -40,7 +40,7 @@ internal static class FullSaveCheck
     {
         var connection = Environment.GetEnvironmentVariable("FULL_SAVE_DB") ?? throw new InvalidOperationException("FULL_SAVE_DB required");
         var b = new SqlConnectionStringBuilder(connection);
-        if (!b.DataSource.StartsWith("4dev-full-save-sql-", StringComparison.Ordinal) || b.InitialCatalog != "TGame_gsp")
+        if (!b.DataSource.StartsWith("4open-full-save-sql-", StringComparison.Ordinal) || b.InitialCatalog != "TGame_gsp")
             throw new InvalidOperationException("Disposable full-save SQL container required; never use the running game instance");
         async Task<object?> Scalar(string sql)
         {
@@ -54,7 +54,7 @@ internal static class FullSaveCheck
         }
         async Task<long> Number(string sql) => Convert.ToInt64(await Scalar(sql));
         void Require(bool ok, string message) { if (!ok) throw new InvalidOperationException(message); }
-        Require(Convert.ToString(await Scalar("SELECT value FROM sys.extended_properties WHERE class=0 AND name=N'4DevDisposableFixture'")) == "full-save-v1",
+        Require(Convert.ToString(await Scalar("SELECT value FROM sys.extended_properties WHERE class=0 AND name=N'4OpenDisposableFixture'")) == "full-save-v1",
             "Missing disposable database marker");
         if (args[0].StartsWith("--full-exchange-", StringComparison.Ordinal))
         {

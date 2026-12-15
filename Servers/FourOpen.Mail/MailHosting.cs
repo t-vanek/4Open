@@ -4,7 +4,7 @@ using Microsoft.Extensions.Hosting;
 using Wolverine;
 using Wolverine.SqlServer;
 
-namespace FourDev.Mail;
+namespace FourOpen.Mail;
 
 public static class MailHosting
 {

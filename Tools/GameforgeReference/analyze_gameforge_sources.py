@@ -135,7 +135,7 @@ def main():
         path = args.research_cache / (key + '.html')
         if not path.exists():
             try:
-                with urlopen(Request(url, headers={'User-Agent': '4Dev-Gameforge-reference-audit/1.0'}), timeout=25) as response:
+                with urlopen(Request(url, headers={'User-Agent': '4Open-Gameforge-reference-audit/1.0'}), timeout=25) as response:
                     if urlparse(response.url).hostname not in allowed:
                         raise ValueError('Unexpected research redirect')
                     payload = response.read(5_000_001)

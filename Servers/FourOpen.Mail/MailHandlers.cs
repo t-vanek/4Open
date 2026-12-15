@@ -3,7 +3,7 @@ using Wolverine;
 using Wolverine.RDBMS;
 using Wolverine.Runtime;
 
-namespace FourDev.Mail;
+namespace FourOpen.Mail;
 
 public sealed class MailSqlBackend(string gameConnection, string? globalConnection)
 {

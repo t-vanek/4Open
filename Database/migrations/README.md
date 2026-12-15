@@ -293,7 +293,7 @@ records, saves a backup and can be rerun without adding duplicates.
 captured portal acknowledgements and removes the duplicate portal binding on NPC 26176.
 It reuses the existing second-post spawn, adds one captured hideout spawn and preserves player
 state. Run the isolated migration and full request/World/verdict checks with
-`FOURDEV_TRAINING_SQL_TEST=1 python Tools/GameforgeReference/test_gor_training_sql.py --portals`.
+`FOUROPEN_TRAINING_SQL_TEST=1 python Tools/GameforgeReference/test_gor_training_sql.py --portals`.
 Evidence and deployment: `Gameforge/gor-training/portal-destinations.json`.
 
 `059_gor_moray_combat.sql` corrects the uniquely owned level-10 Moray attribute row:
@@ -301,7 +301,7 @@ physical power 72–75, magic power 74–77, physical attack level 23 and MP 485
 the original server capture. The internal base/weapon split uses the existing level-10
 base and is explicitly recorded as an inference. Other monster attributes, quest rules
 and combat formulas are preserved. Run the captured-packet and isolated SQL/native hit
-checks with `FOURDEV_MORAY_SQL_TEST=1 python -m unittest discover -s Tools/GameforgeReference -p test_moray_combat.py -v`.
+checks with `FOUROPEN_MORAY_SQL_TEST=1 python -m unittest discover -s Tools/GameforgeReference -p test_moray_combat.py -v`.
 Evidence and remaining unknowns: `Gameforge/gor-training/moray-combat.json`.
 
 `060_gor_moray_defense.sql` applies the explicitly approved functional substitute for
@@ -309,8 +309,8 @@ Moray 801: physical and magic defense levels 124 -> 11. It depends on 059 and le
 damage-reduction power, other attributes and player progress intact. The value 11 is
 the inherited standard level-10 reference, not a verified Gameforge value. The reviewed
 SQL body is the same as `Gameforge/gor-training/moray-defense-proposal.sql`.
-Validate both repairs in an isolated SQL fixture with `FOURDEV_MORAY_SQL_TEST=1
-FOURDEV_MORAY_DEFENSE_TEST=1 python -m unittest discover -s Tools/GameforgeReference -p test_moray_combat.py -v`.
+Validate both repairs in an isolated SQL fixture with `FOUROPEN_MORAY_SQL_TEST=1
+FOUROPEN_MORAY_DEFENSE_TEST=1 python -m unittest discover -s Tools/GameforgeReference -p test_moray_combat.py -v`.
 Approval, checks and deployment: `Gameforge/gor-training/moray-defense-proposal.json`.
 
 `061_gor_marka_spawn.sql` corrects only the three coordinates of existing Marka spawn
@@ -318,6 +318,6 @@ Approval, checks and deployment: `Gameforge/gor-training/moray-defense-proposal.
 quest 11027 hunt marker; inherited SQL placed the boss about 90 units away and
 10 units higher. Existing count, radius, probability, delay, attributes and saved
 progress are retained. Run the isolated migration, rejection and SQL-loaded native
-appearance/kill-credit/respawn checks with `FOURDEV_MARKA_SQL_TEST=1 python -m
+appearance/kill-credit/respawn checks with `FOUROPEN_MARKA_SQL_TEST=1 python -m
 unittest discover -s Tools/GameforgeReference -p test_marka_spawn.py -v`.
 Evidence and remaining limits: `Gameforge/gor-training/marka-spawn.json`.

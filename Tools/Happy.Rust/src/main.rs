@@ -2,7 +2,7 @@
 mod ui;
 fn main() -> eframe::Result {
     eframe::run_native(
-        "Happy · 4Dev",
+        "Happy · 4Open",
         eframe::NativeOptions {
             viewport: eframe::egui::ViewportBuilder::default()
                 .with_inner_size([1280.0, 820.0])

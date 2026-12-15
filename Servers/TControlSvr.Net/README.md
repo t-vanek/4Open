@@ -106,8 +106,8 @@ known service id, never an executable, argument, environment variable or arbitra
   "Control": {
     "AutoStart": true,
     "LocalMachineId": 1,
-    "ProcessStateDirectory": "C:/4Dev/runtime/control-processes",
-    "UploadRoot": "C:/4Dev/deploy",
+    "ProcessStateDirectory": "C:/4Open/runtime/control-processes",
+    "UploadRoot": "C:/4Open/deploy",
     "Servers": [
       {
         "Host": "127.0.0.1",
@@ -118,7 +118,7 @@ known service id, never an executable, argument, environment variable or arbitra
         "Name": "World",
         "Process": {
           "FileName": "TWorld.Server.exe",
-          "WorkingDirectory": "C:/4Dev/servers/world",
+          "WorkingDirectory": "C:/4Open/servers/world",
           "Arguments": [],
           "Environment": { "World__Port": "3816" },
           "StopTimeoutSeconds": 45,

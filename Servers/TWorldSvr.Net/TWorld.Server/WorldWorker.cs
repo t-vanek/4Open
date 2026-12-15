@@ -1,5 +1,5 @@
 using System.Threading.Channels;
-using FourDev.Mail;
+using FourOpen.Mail;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;

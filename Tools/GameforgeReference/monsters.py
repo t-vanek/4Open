@@ -47,7 +47,7 @@ class Source:
                 with self.lock:
                     time.sleep(max(0, 0.4 - (time.monotonic() - self.last)))
                     self.last = time.monotonic()
-                request = Request(url, headers={"User-Agent": "4Dev-Gameforge-reference-audit/1.0"})
+                request = Request(url, headers={"User-Agent": "4Open-Gameforge-reference-audit/1.0"})
                 try:
                     with urlopen(request, timeout=30) as response:
                         if urlparse(response.url).hostname != urlparse(self.base).hostname:

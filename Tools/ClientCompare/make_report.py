@@ -60,7 +60,7 @@ def make(out):
     def add(s=''):lines.append(s)
     add('4STORY — POROVNÁNÍ ORIGINÁLNÍHO A NAŠEHO KLIENTA')
     add('Datum: 27. 10. 2026 (Europe/Prague)')
-    add('Originál: '+d['official']);add('Náš runtime: '+d['ours']);add('Náš kód: Client/ + Lib/Own/ v repozitáři 4Dev')
+    add('Originál: '+d['official']);add('Náš runtime: '+d['ours']);add('Náš kód: Client/ + Lib/Own/ v repozitáři 4Open')
     add()
     add('HLAVNÍ ZJIŠTĚNÍ')
     add('Náš klient má modernizovaný engine, vlastní BR, pláště a výrazně více mountů, modelů a předmětů. Originální instalace má více úkolových záznamů, skillů, regionů a některé klientské moduly, které jsme nepřevzali. Žádná strana neobsahuje úplně vše z druhé.')
@@ -130,7 +130,7 @@ def make(out):
     feature_rows=[(f['area'],f['status'],f['conclusion'])for f in features]
     links=[('REPORT.cs.txt','Úplný český report'),('files-diff.csv','Soubory a SHA-256'),('feature-matrix.csv','Matice funkcí a důkazů'),('summary.json','Výsledky v JSON'),('official-only-resources/manifest.csv','439 vytažených záznamů'),('class-code-evidence.csv','Adresy tříd a metod'),('features-official.c','Vybrané funkce originálu'),('features-ours.c','Vybrané funkce našeho klienta'),('decompilation-official/decompiled.c','Úplná dekompilace originálu'),('decompilation-ours/decompiled.c','Úplná dekompilace našeho klienta')]
     markup='''<!doctype html><html lang="cs"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>4Story — porovnání klientů</title><style>body{font:16px/1.55 system-ui,sans-serif;max-width:1180px;margin:40px auto;padding:0 24px;color:#182538;background:#f6f8fb}h1,h2{line-height:1.2}h1{font-size:36px}p{max-width:950px}table{border-collapse:collapse;width:100%;background:white;margin:22px 0;font-size:14px}th,td{text-align:left;vertical-align:top;padding:12px;border-bottom:1px solid #dde4ee}th{background:#e8eef7}a{color:#1654b8}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:white;padding:24px;border:1px solid #dde4ee;font:14px/1.6 ui-monospace,monospace}li{margin:5px 0}.meta{color:#57677b}summary{cursor:pointer;font-weight:600;padding:16px 0}</style>'''
-    markup+='<h1>4Story: originální a náš klient</h1><p class="meta">27. 10. 2026 · lokální instalace Gameforge a runtime 4Dev</p>'
+    markup+='<h1>4Story: originální a náš klient</h1><p class="meta">27. 10. 2026 · lokální instalace Gameforge a runtime 4Open</p>'
     markup+='<p>'+esc(lines[7])+'</p><h2>Rozdíly v datech</h2>'+tab(['Tabulka','Originál','Náš','ID pouze originál','ID pouze náš'],table_rows)
     markup+='<p>Počty označují záznamy a ID. Pro dostupnost ve hře je potřeba odpovídající klientský kód, data a server. Celá tabulka obsahuje i varianty, craftingové a eventové záznamy.</p>'
     markup+='<h2>Funkce a implementace</h2>'+tab(['Oblast','Výsledek','Co bylo ověřeno'],feature_rows)

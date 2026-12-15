@@ -13,8 +13,8 @@ internal static class SqlQueueFixture
     public static async Task ApplyMigration(string connection, string path, bool sqlcmdDefaults = false)
     {
         var b = new SqlConnectionStringBuilder(connection);
-        if (!(b.InitialCatalog.StartsWith("4DevQuestTest_", StringComparison.Ordinal) ||
-            (b.InitialCatalog == "TGame_gsp" && b.DataSource.StartsWith("4dev-full-save-sql-", StringComparison.Ordinal))))
+        if (!(b.InitialCatalog.StartsWith("4OpenQuestTest_", StringComparison.Ordinal) ||
+            (b.InitialCatalog == "TGame_gsp" && b.DataSource.StartsWith("4open-full-save-sql-", StringComparison.Ordinal))))
             throw new InvalidOperationException("Isolated SQL fixture required");
         var sql = await File.ReadAllTextAsync(path);
         sql = sql.Replace("USE [TGame_gsp];", "USE [" + b.InitialCatalog.Replace("]", "]]") + "];");

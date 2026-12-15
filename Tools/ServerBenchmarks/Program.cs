@@ -10,7 +10,7 @@ using TMap.Server.Net;
 
 if (args.FirstOrDefault() == "login") await LoginBurst();
 else if (args.FirstOrDefault() == "map-send") await MapSend();
-else throw new ArgumentException("Use login (T4DEV_TEST_ADMIN required) or map-send.");
+else throw new ArgumentException("Use login (T4OPEN_TEST_ADMIN required) or map-send.");
 
 static async Task Exec(string cs, string sql)
 {
@@ -28,9 +28,9 @@ static async Task<long> LockWaits(string cs)
 
 static async Task LoginBurst()
 {
-    string admin = Environment.GetEnvironmentVariable("T4DEV_TEST_ADMIN")
-        ?? throw new InvalidOperationException("Set T4DEV_TEST_ADMIN to an SQL connection with CREATE DATABASE permission.");
-    string name = "Codex4DevBurst_" + Guid.NewGuid().ToString("N");
+    string admin = Environment.GetEnvironmentVariable("T4OPEN_TEST_ADMIN")
+        ?? throw new InvalidOperationException("Set T4OPEN_TEST_ADMIN to an SQL connection with CREATE DATABASE permission.");
+    string name = "Codex4OpenBurst_" + Guid.NewGuid().ToString("N");
     string cs = new SqlConnectionStringBuilder(admin) { InitialCatalog = name, MaxPoolSize = 100 }.ConnectionString;
     bool created = false;
     try

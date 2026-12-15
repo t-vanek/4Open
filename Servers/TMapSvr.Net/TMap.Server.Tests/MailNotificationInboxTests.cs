@@ -1,4 +1,4 @@
-using FourDev.Mail;
+using FourOpen.Mail;
 using Xunit;
 
 namespace TMap.Server.Tests;

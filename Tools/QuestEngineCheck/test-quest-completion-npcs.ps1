@@ -7,8 +7,8 @@ $changes = @($report.rows | Where-Object status -eq 'verified_npc_mismatch')
 if ($changes.Count -ne 30) { throw 'Expected the frozen 30-row repair plan.' }
 $values = ($changes | ForEach-Object { "($([int]$_.completion_id),$([int]$_.current_npc),$([int]$_.new_npc))" }) -join ','
 $plan = "DECLARE @plan TABLE(Id int PRIMARY KEY,OldNpc int,NewNpc int); INSERT @plan VALUES $values;"
-$fixtureDb = '4DevQuestTest_turnin_' + [Guid]::NewGuid().ToString('N')
-if ($fixtureDb -notmatch '^4DevQuestTest_turnin_[a-f0-9]{32}$') { throw 'Invalid disposable database name.' }
+$fixtureDb = '4OpenQuestTest_turnin_' + [Guid]::NewGuid().ToString('N')
+if ($fixtureDb -notmatch '^4OpenQuestTest_turnin_[a-f0-9]{32}$') { throw 'Invalid disposable database name.' }
 function Invoke-FixtureSql([string]$Sql, [switch]$ExpectedFailure) {
     $output = $Sql | & docker exec -i $Container /bin/bash -c '/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -C -b -W' 2>&1
     $failed = $LASTEXITCODE -ne 0

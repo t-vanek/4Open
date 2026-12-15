@@ -137,7 +137,7 @@ public sealed class LocalProcessController : IServiceController, IAsyncDisposabl
                 if (!File.Exists(file) || configuration.StopTimeoutSeconds is < 1 or > 600)
                     throw new InvalidOperationException("A local executable and shutdown timeout of 1–600 seconds are required.");
                 string executable = File.ResolveLinkTarget(file, returnFinalTarget: true)?.FullName ?? file;
-                var record = new OwnedProcessRecord(service.Id, 0, 0, executable, $"4dev-{Guid.NewGuid():N}",
+                var record = new OwnedProcessRecord(service.Id, 0, 0, executable, $"4open-{Guid.NewGuid():N}",
                     Convert.ToHexString(RandomNumberGenerator.GetBytes(32)), true);
                 // Check that state can be persisted before launching a process.
                 _store.Write(record);
@@ -147,9 +147,9 @@ public sealed class LocalProcessController : IServiceController, IAsyncDisposabl
                 };
                 foreach (string argument in configuration.Arguments) start.ArgumentList.Add(argument);
                 foreach (var (name, value) in configuration.Environment) start.Environment[name] = value;
-                start.Environment["FOURDEV_CONTROLLED_PROCESS"] = "1";
-                start.Environment["FOURDEV_CONTROL_PIPE"] = record.PipeName;
-                start.Environment["FOURDEV_CONTROL_TOKEN"] = record.Token;
+                start.Environment["FOUROPEN_CONTROLLED_PROCESS"] = "1";
+                start.Environment["FOUROPEN_CONTROL_PIPE"] = record.PipeName;
+                start.Environment["FOUROPEN_CONTROL_TOKEN"] = record.Token;
                 Process? process = null;
                 try
                 {

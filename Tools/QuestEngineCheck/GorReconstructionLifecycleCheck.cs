@@ -38,7 +38,7 @@ internal static class GorReconstructionLifecycleCheck
     public static async Task RunAsync()
     {
         var connection=Environment.GetEnvironmentVariable("QUEST_TEST_DB") ?? throw new InvalidOperationException("QUEST_TEST_DB required");
-        if(!Regex.IsMatch(new SqlConnectionStringBuilder(connection).InitialCatalog,"^4DevQuestTest_gor_[a-f0-9]{32}$"))
+        if(!Regex.IsMatch(new SqlConnectionStringBuilder(connection).InitialCatalog,"^4OpenQuestTest_gor_[a-f0-9]{32}$"))
             throw new InvalidOperationException("A generated Gor fixture is required");
         var templates=new TemplateStore();const string ids="1082,1084,1203,1208,3209,3210,3211,9716,10552,10553,10596,10597";
         await using(var db=new SqlConnection(connection))

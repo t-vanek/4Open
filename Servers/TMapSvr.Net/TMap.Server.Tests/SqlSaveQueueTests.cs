@@ -218,7 +218,7 @@ public sealed class SqlSaveQueueTests
     public async Task LogoutRetainsFullSnapshotAfterSqlFailure_AndAdmissionBarrierRejectsPartialState()
     {
         var options = new TMap.Server.MapServerOptions();
-        options.Db.GameConnectionString = "Server=127.0.0.1,1;Database=4DevQuestTest_unreachable;User Id=fixture;Password=unused;Encrypt=False;Connect Timeout=1;ConnectRetryCount=0;Pooling=False";
+        options.Db.GameConnectionString = "Server=127.0.0.1,1;Database=4OpenQuestTest_unreachable;User Id=fixture;Password=unused;Encrypt=False;Connect Timeout=1;ConnectRetryCount=0;Pooling=False";
         var state = new MapState();
         var service = new MapService(options, state, new FakeWorldSink(), new GameDatabase(options.Db.GameConnectionString),
             new TemplateStore(), Microsoft.Extensions.Logging.Abstractions.NullLogger<MapService>.Instance);
@@ -259,7 +259,7 @@ public sealed class SqlSaveQueueTests
     public async Task ShutdownPreservesMainDbLoadedAndTournamentGates(bool main, bool loaded, bool tournament)
     {
         var options = new TMap.Server.MapServerOptions();
-        options.Db.GameConnectionString = "Server=127.0.0.1,1;Database=4DevQuestTest_unreachable;Connect Timeout=1;ConnectRetryCount=0";
+        options.Db.GameConnectionString = "Server=127.0.0.1,1;Database=4OpenQuestTest_unreachable;Connect Timeout=1;ConnectRetryCount=0";
         var state = new MapState();
         var service = new MapService(options, state, new FakeWorldSink(), new GameDatabase(options.Db.GameConnectionString),
             new TemplateStore(), Microsoft.Extensions.Logging.Abstractions.NullLogger<MapService>.Instance);

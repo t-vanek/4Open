@@ -1,6 +1,6 @@
 using TMap.Data;
 
-namespace FourDev.Mail;
+namespace FourOpen.Mail;
 
 // SQL-facing messages contain immutable values only. Never send Character, ClientSession or packet readers.
 public sealed record MailReply<T>(T Value);

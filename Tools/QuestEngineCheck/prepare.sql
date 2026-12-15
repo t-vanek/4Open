@@ -1,7 +1,7 @@
--- sqlcmd -v QuestTestDb=4DevQuestTest_local -i prepare.sql
+-- sqlcmd -v QuestTestDb=4OpenQuestTest_local -i prepare.sql
 -- Schema/procedure copies only. Never copies player data and never overwrites an existing database.
 SET NOCOUNT ON;
-IF N'$(QuestTestDb)' NOT LIKE N'4DevQuestTest[_]%' THROW 51000, 'Isolated database name required', 1;
+IF N'$(QuestTestDb)' NOT LIKE N'4OpenQuestTest[_]%' THROW 51000, 'Isolated database name required', 1;
 IF DB_ID(N'$(QuestTestDb)') IS NOT NULL THROW 51000, 'Test database already exists', 1;
 CREATE DATABASE [$(QuestTestDb)];
 GO

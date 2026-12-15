@@ -1,4 +1,4 @@
-<h1 align="center">4Dev</h1>
+<h1 align="center">4Open</h1>
 
 <p align="center">
   <strong>Game client and servers for 4Story</strong><br>
@@ -11,7 +11,7 @@
   <a href="PATCHNOTES.en.md">Release notes</a>
 </p>
 
-4Dev aims to make 4Story accessible to the community. With the modernized client and five .NET servers, you can run the game on your own PC.
+4Open aims to make 4Story accessible to the community. With the modernized client and five .NET servers, you can run the game on your own PC.
 
 ## Quick start on Windows
 

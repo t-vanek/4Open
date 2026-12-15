@@ -4,8 +4,8 @@ parser=argparse.ArgumentParser(description='Synthetic, disposable SQL checks for
 parser.add_argument('--container',required=True)
 parser.add_argument('--output',type=pathlib.Path,required=True)
 args=parser.parse_args()
-if not re.fullmatch(r'4dev-inventory-sql-[a-z0-9-]+',args.container):
- raise SystemExit('Only a separate 4dev-inventory-sql-* container is allowed')
+if not re.fullmatch(r'4open-inventory-sql-[a-z0-9-]+',args.container):
+ raise SystemExit('Only a separate 4open-inventory-sql-* container is allowed')
 container=args.container
 p=args.output;p.mkdir(parents=True,exist_ok=True)
 # CREATE DATABASE is deliberately the first SQL statement. An existing game catalog fails before any fixture writes.

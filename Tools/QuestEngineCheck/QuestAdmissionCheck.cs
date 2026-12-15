@@ -7,7 +7,7 @@ internal static class QuestAdmissionCheck
     public static async Task RunAsync(GameDatabase map, string connection, List<string> passed)
     {
         var settings = new SqlConnectionStringBuilder(connection);
-        if (!settings.InitialCatalog.StartsWith("4DevQuestTest_", StringComparison.Ordinal))
+        if (!settings.InitialCatalog.StartsWith("4OpenQuestTest_", StringComparison.Ordinal))
             throw new InvalidOperationException("Isolated database required");
         void Require(bool ok, string message) { if (!ok) throw new InvalidOperationException(message); }
         async Task<long> Number(string sql)

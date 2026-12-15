@@ -1,6 +1,6 @@
 using System.Collections.Concurrent;
 
-namespace FourDev.Mail;
+namespace FourOpen.Mail;
 
 // Wolverine handlers wait until the World actor processes the notification. No background handler touches WorldState.
 public sealed class MailNotificationInbox

@@ -15,7 +15,7 @@ builder.Services.Configure<ControlServerOptions>(builder.Configuration.GetSectio
 builder.Services.AddSingleton<IServiceController, LocalProcessController>();
 builder.Services.AddSingleton<IPlatformMonitor, LocalPlatformMonitor>();
 builder.Services.AddSingleton<IFileDeploy, LocalFileDeploy>();
-builder.Services.AddHostedService<FourDev.Hosting.ManagedProcessLifetime>();
+builder.Services.AddHostedService<FourOpen.Hosting.ManagedProcessLifetime>();
 
 builder.Services.AddHostedService<ControlWorker>();
 

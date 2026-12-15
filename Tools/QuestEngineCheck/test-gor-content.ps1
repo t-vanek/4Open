@@ -6,7 +6,7 @@ $planFile=if($WakeUp){'Gameforge/gor-content-repairs/wakeup-plan.json'}else{'Gam
 $migrationFile=if($WakeUp){'Database/migrations/056_gor_wakeup_quest.sql'}else{'Database/migrations/055_gor_content_repairs.sql'}
 $errorId=if($WakeUp){51056}else{51055}
 $plan=Get-Content (Join-Path $repo $planFile) -Raw | ConvertFrom-Json
-$fixtureDb='4DevQuestTest_content_'+[Guid]::NewGuid().ToString('N');$ids=$plan.after.headers.dwQuestID -join ','
+$fixtureDb='4OpenQuestTest_content_'+[Guid]::NewGuid().ToString('N');$ids=$plan.after.headers.dwQuestID -join ','
 function Sql([string]$Text,[switch]$Reject){
     $out=$Text | docker exec -i $Container /bin/bash -c '/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -C -b -W' 2>&1
     $failed=$LASTEXITCODE -ne 0

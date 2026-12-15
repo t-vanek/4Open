@@ -80,5 +80,5 @@ INSERT @out VALUES(N'USE [TGame_gsp];'+@go+
  CASE WHEN EXISTS(SELECT 1 FROM TGame_gsp.sys.identity_columns WHERE object_id=OBJECT_ID(N'TGame_gsp.dbo.TCHARTABLE')) THEN N'SET IDENTITY_INSERT TCHARTABLE ON;' ELSE N'' END+
  N'INSERT TCHARTABLE('+@cols+N') VALUES('+@values+N');'+
  CASE WHEN EXISTS(SELECT 1 FROM TGame_gsp.sys.identity_columns WHERE object_id=OBJECT_ID(N'TGame_gsp.dbo.TCHARTABLE')) THEN N'SET IDENTITY_INSERT TCHARTABLE OFF;' ELSE N'' END+@go+
- N'EXEC sys.sp_addextendedproperty @name=N''4DevDisposableFixture'',@value=N''full-save-v1'';'+@go);
+ N'EXEC sys.sp_addextendedproperty @name=N''4OpenDisposableFixture'',@value=N''full-save-v1'';'+@go);
 SELECT script FROM @out ORDER BY id;

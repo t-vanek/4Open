@@ -44,9 +44,9 @@ class MorayEvidenceTests(unittest.TestCase):
             with self.assertRaises(ValueError):semantic_world(observation['id'],damaged,'s2c')
         self.assertIsNone(semantic_world(observation['id'],body,'c2s'))
 
-    @unittest.skipUnless(os.environ.get('FOURDEV_MORAY_SQL_TEST')=='1','Set FOURDEV_MORAY_SQL_TEST=1 for isolated SQL/native checks')
+    @unittest.skipUnless(os.environ.get('FOUROPEN_MORAY_SQL_TEST')=='1','Set FOUROPEN_MORAY_SQL_TEST=1 for isolated SQL/native checks')
     def test_isolated_migration_and_sql_spawned_native_hits(self):
-        store=SqlServerStore(initialize=False);database='4DevQuestTest_moray_'+uuid.uuid4().hex
+        store=SqlServerStore(initialize=False);database='4OpenQuestTest_moray_'+uuid.uuid4().hex
         created=False;passed=[]
         def execute(sql):return store.execute(sql,database=database)
         def query(sql):return json.loads(''.join(execute(sql).splitlines()) or '[]')
@@ -91,7 +91,7 @@ class MorayEvidenceTests(unittest.TestCase):
                 for t,expected in snapshots.items():self.assertEqual(expected,query('SELECT * FROM '+t+' FOR JSON PATH;'))
                 passed.append(label+' rejects atomically')
             self.assertEqual(1,query('SELECT COUNT(*) AS n FROM TQUESTTABLE WHERE dwCharID=999 AND dwQuestID=11025 FOR JSON PATH;')[0]['n'])
-            if os.environ.get('FOURDEV_MORAY_DEFENSE_TEST')=='1':
+            if os.environ.get('FOUROPEN_MORAY_DEFENSE_TEST')=='1':
                 proposal=json.loads((ROOT/'Gameforge/gor-training/moray-defense-proposal.json').read_text(encoding='utf8'))
                 candidate=(ROOT/'Gameforge/gor-training/moray-defense-proposal.sql').read_text(encoding='utf8').replace('USE [TGame_gsp];','USE ['+database+'];')
                 reset();execute(migration)

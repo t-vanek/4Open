@@ -4,8 +4,8 @@ $ErrorActionPreference='Stop'
 $repo=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $plan=Get-Content (Join-Path $repo 'Gameforge/gor-quest-activation/plan.json') -Raw | ConvertFrom-Json
 $ids=($plan.after.headers | ForEach-Object { [int]$_.dwQuestID }) -join ','
-$fixtureDb='4DevQuestTest_gorevents_'+[Guid]::NewGuid().ToString('N')
-if ($fixtureDb -notmatch '^4DevQuestTest_gorevents_[a-f0-9]{32}$') { throw 'Invalid fixture database name.' }
+$fixtureDb='4OpenQuestTest_gorevents_'+[Guid]::NewGuid().ToString('N')
+if ($fixtureDb -notmatch '^4OpenQuestTest_gorevents_[a-f0-9]{32}$') { throw 'Invalid fixture database name.' }
 function Invoke-FixtureSql([string]$Sql,[switch]$ExpectedFailure) {
     $output=$Sql | & docker exec -i $Container /bin/bash -c '/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -C -b -W' 2>&1
     $failed=$LASTEXITCODE -ne 0

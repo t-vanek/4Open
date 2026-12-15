@@ -7,7 +7,7 @@ in the frozen plan. With `-WakeUp`, the same fixture tests migration 056 using 1
 and two execution cases: canonical map-2010-to-map-0 delivery with persisted acceptance/completion,
 plus the retained legacy switch responding to completion 7125. Trial prerequisites are synthetic;
 actual portal playthrough is not asserted. Fixtures copy static charts and empty native storage
-shapes only; generated `4DevQuestTest_content_*` databases are removed in `finally`.
+shapes only; generated `4OpenQuestTest_content_*` databases are removed in `finally`.
 `--gor-content-readonly <plan.json>` separately checks deployed SQL through the production template
 loader and performs zero SQL writes. These data-only changes do not require another Map image.
 
@@ -19,7 +19,7 @@ producer cycles grant five durable seals, turn-in consumes them, and all four ty
 survive reload and prevent duplicate rewards. The storage test injects the arena result counter;
 `ReconstructedArenaTests` independently exercises real two-round result production for all four
 missions, split rounds, mode isolation, partial teams, forfeit, abandonment and queued payment.
-Only generated `4DevQuestTest_gor_*` databases receive synthetic player rows, then are removed.
+Only generated `4OpenQuestTest_gor_*` databases receive synthetic player rows, then are removed.
 `--gor-reconstruction-readonly` loads live templates and initializes the six populations offline;
 it performs zero SQL writes. These are separate from actual client verification.
 
@@ -33,7 +33,7 @@ scenarios check canonical definitions, reruns, coupled legacy quarantine and sev
 guards. Four more use native `TSaveQuest`/`TSaveQuestTerm`, new database readers and fresh MapService
 instances for acceptance, rewards, completion reload and replay prevention. These cover the quest
 store; the tool explicitly does not claim a gold/EXP native-table round trip or full MapWorker/client
-restart. Only synthetic player state is written to a generated `4DevQuestTest_pakt_*` fixture, removed
+restart. Only synthetic player state is written to a generated `4OpenQuestTest_pakt_*` fixture, removed
 in `finally`. Credentials pass through the child process environment without being printed or saved.
 `QuestSoulRewardTests`, `GorPactQuestTests` and `BattleArenaQuestGuardTests` add eleven actor cases;
 the full Map.Server suite passes 1,853. Evidence: `Gameforge/gor-remaining-quests.json`.
@@ -47,7 +47,7 @@ conflicting arena points and error-page rejection. Evidence: `Gameforge/gor-publ
 An absent website reward field never authorizes removing a pinned reward or enabling an unsupported
 quest. Last-speaker NPCs are labelled as inferences; no SQL writes occur in this tool.
 
-Run `test-gor-event-activation.ps1` to test migration 052 in a fresh `4DevQuestTest_gorevents_*`
+Run `test-gor-event-activation.ps1` to test migration 052 in a fresh `4OpenQuestTest_gorevents_*`
 database. It seeds the frozen disabled identities, checks all six restored mission/completion pairs,
 reruns and preservation, and rejects six conflicting baselines/dependencies. Nine scenarios pass;
 cleanup runs in `finally` and no player rows are copied. Six `GorEventActivationTests` cases exercise
@@ -55,7 +55,7 @@ NPC offers, acceptance, ingredients, rewards, replay and repeated acceptance thr
 packets. The remaining seven requested missions and event-item acquisition are not certified by
 these checks. Evidence: `Gameforge/gor-quest-activation.json`.
 
-`test-gor-quest-givers.ps1` tests migration 051 in a generated `4DevQuestTest_gor_*` database with
+`test-gor-quest-givers.ps1` tests migration 051 in a generated `4OpenQuestTest_gor_*` database with
 static charts only. Seven scenarios verify the three giver changes, reruns, exact preservation and
 atomic rejection of an unexpected giver, fetch count, reward or NPC map. Cleanup runs in `finally`.
 The three `GorPaperQuestTests` cases drive actual actor offer/accept/turn-in packets and reject replay
@@ -63,23 +63,23 @@ rewards. `Tools/GameforgeReference/audit_gor_quests.py` generates the broader re
 its scope classifier has six regression cases. Missing source contracts are reported, never invented.
 
 `test-quest-completion-npcs.ps1` exercises migration 050 against a fresh generated
-`4DevQuestTest_turnin_*` database containing static chart copies only. Eight scenarios cover all
+`4OpenQuestTest_turnin_*` database containing static chart copies only. Eight scenarios cover all
 30 repairs, reruns, exact preservation of the other fields/charts and five atomic conflict rejections.
 The frozen plan is `Gameforge/quest-turn-in-npcs/audit-before.json`; the fixture is removed in `finally`.
 The reference classifier has 12 Python regression cases in `Tools/GameforgeReference/test_quest_turn_in_npcs.py`.
 
 For the Diannina přeměna completion-NPC repair, run `test-dianna-turn-in.ps1`. It creates a fresh
-generated `4DevQuestTest_dianna_*` database in the selected SQL container, copies only the relevant
+generated `4OpenQuestTest_dianna_*` database in the selected SQL container, copies only the relevant
 static chart rows, and exercises migration 049's repair, rerun and three conflict guards. No player
 rows are copied or modified. Cleanup drops only the generated database in `finally`. The four actor
 regressions in `DiannaTurnInTests` verify the corresponding NPC offer, completion and objective guards.
 
-Run `prepare.sql` through sqlcmd with `-v QuestTestDb=4DevQuestTest_local` against the development SQL
+Run `prepare.sql` through sqlcmd with `-v QuestTestDb=4OpenQuestTest_local` against the development SQL
 instance. It creates a fresh database, copies empty storage/quest table shapes and the fifteen native
 stored procedures, and uses minimal synthetic character/text fixtures. It refuses an existing database.
 The source `TGame_gsp` is read only; this is not a full database backup or a production migration.
 
-Set `QUEST_TEST_DB` to a SQL connection string pointing at that new `4DevQuestTest_*` database, then run:
+Set `QUEST_TEST_DB` to a SQL connection string pointing at that new `4OpenQuestTest_*` database, then run:
 
 ```powershell
 dotnet run --project Tools/QuestEngineCheck -c Release
@@ -137,7 +137,7 @@ The default run also checks native companion/pet insert/update and fresh-connect
 stats/equipment/selection/medals, account mount/saddle ownership, required-query failures and retry,
 premium/EXP loading with the optional PC-bang procedure absent, recall/buff fields, allegiance and
 malformed hotkey schemas. Failures are injected by temporarily renaming fixture tables/procedures;
-restoration happens in finally blocks. All writes stay in the fresh 4DevQuestTest_* database.
+restoration happens in finally blocks. All writes stay in the fresh 4OpenQuestTest_* database.
 
 The fixture copies empty pet/companion/mount/recall/aid tables and a local table shaped like the premium
 view. It does not copy a cross-database view or player data. The inherited TGetMountSaddle module retained
@@ -152,7 +152,7 @@ premium writer address TGLOBAL_GSP directly. Never run this fixture on the norma
 
 1. Export metadata only from the reference instance with `export-full-schema.sql`, using sqlcmd
    `-b -m 1 -y 0`. Save its output as the fixture DDL. No player row is read/exported.
-2. Start a fresh disposable SQL container named with prefix `4dev-full-save-sql-`, with its own generated
+2. Start a fresh disposable SQL container named with prefix `4open-full-save-sql-`, with its own generated
    password and no published host port. Run that DDL there using sqlcmd `-b`; its first batch refuses
    either existing native database. The final batch creates a synthetic character and fixture marker.
 3. Set `FULL_SAVE_DB` to that isolated instance's TGame_gsp connection string. The test checks BOTH the
@@ -244,7 +244,7 @@ To run the current Map suite, all 64 native checks and the 14 framework checks i
 ```
 
 The schema must contain only empty native table/procedure definitions, the synthetic full-save seed
-and `4DevDisposableFixture=full-save-v1`. The script creates its own network/container, never mounts
+and `4OpenDisposableFixture=full-save-v1`. The script creates its own network/container, never mounts
 the running game database, refuses result paths outside the repository and removes only its created
 container/network and disposable credential files. Test reports are diagnostic output; player state
 and accepted exchange recovery reside in SQL only. `-KeepFixture` retains the isolated instance for
@@ -278,10 +278,10 @@ WorldWorker/client playthrough. Production never enables the fixture's schema au
 shortened orphan-recovery intervals. See `Gameforge/wolverine-mail.json`.
 
 Inventory slot repair regression (migration 047): start a fresh disposable SQL container whose name
-begins `4dev-inventory-sql-`, wait until SQL is ready, then from the repository root run:
+begins `4open-inventory-sql-`, wait until SQL is ready, then from the repository root run:
 
 ```powershell
-python Tools/QuestEngineCheck/check-inventory-slot-repair.py --container 4dev-inventory-sql-check --output .runtime/inventory-slot-check
+python Tools/QuestEngineCheck/check-inventory-slot-repair.py --container 4open-inventory-sql-check --output .runtime/inventory-slot-check
 ```
 
 The helper refuses other container names and starts with `CREATE DATABASE TGame_gsp`; an existing

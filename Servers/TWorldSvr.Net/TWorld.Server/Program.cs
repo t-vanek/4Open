@@ -1,6 +1,6 @@
 using Serilog;
 using TWorld.Server;
-using FourDev.Mail;
+using FourOpen.Mail;
 
 var builder = Host.CreateApplicationBuilder(args);
 
@@ -13,7 +13,7 @@ builder.Services.AddSerilog((services, lc) => lc
 builder.Services.Configure<WorldServerOptions>(builder.Configuration.GetSection("World"));
 builder.AddGameMail(builder.Configuration["World:Db:GameConnectionString"], builder.Configuration["World:Db:GlobalConnectionString"], world: true);
 builder.Services.AddHostedService<WorldWorker>();
-builder.Services.AddHostedService<FourDev.Hosting.ManagedProcessLifetime>();
+builder.Services.AddHostedService<FourOpen.Hosting.ManagedProcessLifetime>();
 
 var host = builder.Build();
 host.Run();

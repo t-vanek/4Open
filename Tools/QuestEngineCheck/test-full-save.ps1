@@ -13,8 +13,8 @@ if (-not $results.StartsWith($repo + [IO.Path]::DirectorySeparatorChar, [StringC
 }
 New-Item -ItemType Directory -Path $results -Force | Out-Null
 $suffix = [Guid]::NewGuid().ToString('N').Substring(0, 10)
-$sqlName = '4dev-full-save-sql-' + $suffix
-$network = '4dev-exchange-' + $suffix
+$sqlName = '4open-full-save-sql-' + $suffix
+$network = '4open-exchange-' + $suffix
 $password = 'Fixture!' + [Guid]::NewGuid().ToString('N')
 $sqlEnv = Join-Path $results 'sql.env'
 $testEnv = Join-Path $results 'test.env'
@@ -24,7 +24,7 @@ $integration = @'
 set -euo pipefail
 export DOTNET_CLI_TELEMETRY_OPTOUT=1 DOTNET_NOLOGO=1 DOTNET_CLI_HOME=/work/dotnet NUGET_PACKAGES=/work/nuget
 mkdir -p /work/Servers /work/Tools/QuestEngineCheck
-for name in TMapSvr.Net TWorldSvr.Net FourDev.Mail; do
+for name in TMapSvr.Net TWorldSvr.Net FourOpen.Mail; do
  mkdir -p /work/Servers/$name
  tar -C /source/Servers/$name --exclude='*/bin' --exclude='*/obj' --exclude='./TestResults' -cf - . | tar -C /work/Servers/$name -xf -
 done

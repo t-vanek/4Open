@@ -94,8 +94,8 @@ if (args.Length > 0 && args[0].StartsWith("--save-", StringComparison.Ordinal))
 // Deliberately refuse ordinary game databases: this check writes synthetic rows and fault constraints.
 var connection = Environment.GetEnvironmentVariable("QUEST_TEST_DB") ?? throw new InvalidOperationException("QUEST_TEST_DB required");
 var builder = new SqlConnectionStringBuilder(connection);
-if (!builder.InitialCatalog.StartsWith("4DevQuestTest_", StringComparison.Ordinal))
-    throw new InvalidOperationException("An isolated 4DevQuestTest_* database is required");
+if (!builder.InitialCatalog.StartsWith("4OpenQuestTest_", StringComparison.Ordinal))
+    throw new InvalidOperationException("An isolated 4OpenQuestTest_* database is required");
 var map = new TMap.Data.GameDatabase(connection);
 var world = new TWorld.Data.GameDatabase(connection);
 await using var db = new SqlConnection(connection); await db.OpenAsync();

@@ -7,7 +7,7 @@ import uuid
 from reconstruction_store import SqlServerStore,batches,key,row
 
 
-@unittest.skipUnless(os.environ.get('FOURDEV_REFERENCE_SQL_TEST')=='1','Set FOURDEV_REFERENCE_SQL_TEST=1 for the existing SQL container')
+@unittest.skipUnless(os.environ.get('FOUROPEN_REFERENCE_SQL_TEST')=='1','Set FOUROPEN_REFERENCE_SQL_TEST=1 for the existing SQL container')
 class ReferenceSqlRoundtrips(unittest.TestCase):
     def setUp(self):
         self.store=SqlServerStore();self.source=key('collector-sql-test',str(uuid.uuid4()));self.parents=[]

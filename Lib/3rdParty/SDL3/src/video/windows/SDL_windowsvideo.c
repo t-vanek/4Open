@@ -699,7 +699,7 @@ void WIN_VideoQuit(SDL_VideoDevice *_this)
 }
 
 #if !defined(SDL_PLATFORM_XBOXONE) && !defined(SDL_PLATFORM_XBOXSERIES)
-// 4Dev: keep the SDL ABI, but omit the legacy adapter probe in bgfx-only builds.
+// 4Open: keep the SDL ABI, but omit the legacy adapter probe in bgfx-only builds.
 int SDL_GetDirect3D9AdapterIndex(SDL_DisplayID displayID)
 {
     (void)displayID;

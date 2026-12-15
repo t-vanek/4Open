@@ -21,7 +21,7 @@
   <ItemGroup>
     <ProjectReference Include="..\TWorld.Protocol\TWorld.Protocol.csproj" />
     <ProjectReference Include="..\TWorld.Data\TWorld.Data.csproj" />
-    <ProjectReference Include="..\..\FourDev.Mail\FourDev.Mail.csproj" />
+    <ProjectReference Include="..\..\FourOpen.Mail\FourOpen.Mail.csproj" />
   </ItemGroup>
 
 </Project>

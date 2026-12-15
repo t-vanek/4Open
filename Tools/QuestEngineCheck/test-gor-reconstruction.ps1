@@ -3,7 +3,7 @@ param([string]$Container='araz-mssql',[switch]$RunLifecycle)
 $ErrorActionPreference='Stop'
 $repo=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $plan=Get-Content (Join-Path $repo 'Gameforge/gor-remaining-quests/reconstruction-plan.json') -Raw | ConvertFrom-Json
-$fixtureDb='4DevQuestTest_gor_'+[Guid]::NewGuid().ToString('N')
+$fixtureDb='4OpenQuestTest_gor_'+[Guid]::NewGuid().ToString('N')
 $ids=($plan.after.headers.dwQuestID -join ',')
 function Sql([string]$Text,[switch]$Reject){
     $out=$Text | & docker exec -i $Container /bin/bash -c '/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -C -b -W' 2>&1

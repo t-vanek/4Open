@@ -35,9 +35,9 @@ def portal_checks(execute,database):
 
 
 def main():
-    if os.environ.get('FOURDEV_TRAINING_SQL_TEST')!='1':raise RuntimeError('Set FOURDEV_TRAINING_SQL_TEST=1 for isolated fixture checks')
-    store=SqlServerStore(initialize=False);database='4DevQuestTest_training_'+uuid.uuid4().hex
-    assert re.fullmatch('4DevQuestTest_training_[a-f0-9]{32}',database)
+    if os.environ.get('FOUROPEN_TRAINING_SQL_TEST')!='1':raise RuntimeError('Set FOUROPEN_TRAINING_SQL_TEST=1 for isolated fixture checks')
+    store=SqlServerStore(initialize=False);database='4OpenQuestTest_training_'+uuid.uuid4().hex
+    assert re.fullmatch('4OpenQuestTest_training_[a-f0-9]{32}',database)
     plan=json.loads((ROOT/'Gameforge/gor-training/plan.json').read_text(encoding='utf8'))
     sql=(ROOT/'Database/migrations/057_gor_training.sql').read_text(encoding='utf8').replace('USE [TGame_gsp];','USE ['+database+'];')
     created=False;passed=[]

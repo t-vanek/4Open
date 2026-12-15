@@ -5,7 +5,7 @@ const icon = name => `<svg aria-hidden="true"><use href="#${name}"/></svg>`;
 
 if (english) {
   document.documentElement.lang = "en";
-  document.title = "4Dev — Server and client for 4Story";
+  document.title = "4Open — Server and client for 4Story";
   document.querySelectorAll("[data-en]").forEach(node => node.textContent = node.dataset.en);
   document.querySelectorAll(".resources a:not([href*='BUILD-CMAKE']), #archive a").forEach(link => {
     link.href = link.href.replace(".md", ".en.md");
@@ -142,7 +142,7 @@ function showNote(note) {
     item.textContent = text;
     return item;
   }));
-  one("dialog a").href = `https://github.com/t-vanek/4Dev/blob/main/${file}${t("", ".en")}.md${hash}`;
+  one("dialog a").href = `https://github.com/t-vanek/4Open/blob/main/${file}${t("", ".en")}.md${hash}`;
   detail.showModal();
   detail.scrollTop = 0;
 }

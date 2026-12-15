@@ -13,8 +13,8 @@ internal static class SaveRecoveryCheck
     {
         var connection = Environment.GetEnvironmentVariable("QUEST_TEST_DB") ?? throw new InvalidOperationException("QUEST_TEST_DB required");
         var builder = new SqlConnectionStringBuilder(connection);
-        if (!builder.InitialCatalog.StartsWith("4DevQuestTest_", StringComparison.Ordinal))
-            throw new InvalidOperationException("Isolated 4DevQuestTest_* database required");
+        if (!builder.InitialCatalog.StartsWith("4OpenQuestTest_", StringComparison.Ordinal))
+            throw new InvalidOperationException("Isolated 4OpenQuestTest_* database required");
         var map = new GameDatabase(connection);
         string directory = args[1];
         void Require(bool ok, string message) { if (!ok) throw new InvalidOperationException(message); }

@@ -2,7 +2,7 @@
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 
-COPY FourDev.Mail/FourDev.Mail.csproj FourDev.Mail/
+COPY FourOpen.Mail/FourOpen.Mail.csproj FourOpen.Mail/
 COPY TMapSvr.Net/TMap.Protocol/TMap.Protocol.csproj TMapSvr.Net/TMap.Protocol/
 COPY TMapSvr.Net/TMap.Data/TMap.Data.csproj TMapSvr.Net/TMap.Data/
 COPY TMapSvr.Net/TMap.Server/TMap.Server.csproj TMapSvr.Net/TMap.Server/
@@ -10,7 +10,7 @@ COPY TWorldSvr.Net/TWorld.Protocol/TWorld.Protocol.csproj TWorldSvr.Net/TWorld.P
 COPY TWorldSvr.Net/TWorld.Data/TWorld.Data.csproj TWorldSvr.Net/TWorld.Data/
 RUN dotnet restore TMapSvr.Net/TMap.Server/TMap.Server.csproj
 
-COPY FourDev.Mail/ FourDev.Mail/
+COPY FourOpen.Mail/ FourOpen.Mail/
 COPY TMapSvr.Net/TMap.Protocol/ TMapSvr.Net/TMap.Protocol/
 COPY TMapSvr.Net/TMap.Data/ TMapSvr.Net/TMap.Data/
 COPY TMapSvr.Net/TMap.Server/ TMapSvr.Net/TMap.Server/

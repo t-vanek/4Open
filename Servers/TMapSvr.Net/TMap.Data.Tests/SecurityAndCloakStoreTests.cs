@@ -6,12 +6,12 @@ using Xunit.Abstractions;
 namespace TMap.Data.Tests;
 
 /// <summary>Creates and removes its own database; never inserts test accounts/items into a player's database.
-/// Set T4DEV_TEST_ADMIN to an SQL connection with CREATE DATABASE permission to run these checks.</summary>
+/// Set T4OPEN_TEST_ADMIN to an SQL connection with CREATE DATABASE permission to run these checks.</summary>
 public sealed class SecurityAndCloakStoreTests : IAsyncLifetime
 {
     private readonly ITestOutputHelper _output;
-    private readonly string? _admin = Environment.GetEnvironmentVariable("T4DEV_TEST_ADMIN");
-    private readonly string _name = "Codex4DevFeature_" + Guid.NewGuid().ToString("N");
+    private readonly string? _admin = Environment.GetEnvironmentVariable("T4OPEN_TEST_ADMIN");
+    private readonly string _name = "Codex4OpenFeature_" + Guid.NewGuid().ToString("N");
     private string? _cs;
     public SecurityAndCloakStoreTests(ITestOutputHelper output) => _output = output;
 
@@ -23,7 +23,7 @@ public sealed class SecurityAndCloakStoreTests : IAsyncLifetime
 
     public async Task InitializeAsync()
     {
-        if (string.IsNullOrWhiteSpace(_admin)) { _output.WriteLine("DB checks not run: T4DEV_TEST_ADMIN is unset."); return; }
+        if (string.IsNullOrWhiteSpace(_admin)) { _output.WriteLine("DB checks not run: T4OPEN_TEST_ADMIN is unset."); return; }
         await Exec(_admin, $"CREATE DATABASE [{_name}]");
         _cs = new SqlConnectionStringBuilder(_admin) { InitialCatalog = _name }.ConnectionString;
         await Exec(_cs, @"CREATE TABLE TMEDALS(dwCharID int PRIMARY KEY, dwMedals int NOT NULL);

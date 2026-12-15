@@ -6,7 +6,7 @@ DEST = ROOT / '.runtime/client-compare-tools'
 DEST.mkdir(parents=True, exist_ok=True)
 
 def get_json(url):
-    return json.load(urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': '4Dev-local-comparison'}), timeout=60))
+    return json.load(urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': '4Open-local-comparison'}), timeout=60))
 
 def download_extract(spec):
     name, url, digest = spec

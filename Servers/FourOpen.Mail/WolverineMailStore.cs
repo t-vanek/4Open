@@ -2,7 +2,7 @@ using TMap.Data;
 using Wolverine;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace FourDev.Mail;
+namespace FourOpen.Mail;
 
 public sealed class WolverineMailStore(IServiceScopeFactory scopes) : IPostStore, IQuestPostOperationStore, IOperatorPostStore, TWorld.Data.IReservedPostStore
 {

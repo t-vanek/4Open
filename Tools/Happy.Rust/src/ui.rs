@@ -219,7 +219,7 @@ impl Happy {
             ui.add_space(8.0);
             ui.horizontal(|ui| {
                 ui.label(RichText::new("HAPPY").size(25.0).strong().color(ACCENT));
-                ui.label(RichText::new("4Dev operator console").color(DIM));
+                ui.label(RichText::new("4Open operator console").color(DIM));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let text = if self.model.authority > 0 {
                         format!(

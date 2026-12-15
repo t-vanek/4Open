@@ -3,8 +3,8 @@ param([string]$Container='araz-mssql',[switch]$RunLifecycle)
 $ErrorActionPreference='Stop'
 $repo=[IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $plan=Get-Content (Join-Path $repo 'Gameforge/gor-remaining-quests/pakt-plan.json') -Raw | ConvertFrom-Json
-$fixtureDb='4DevQuestTest_pakt_'+[Guid]::NewGuid().ToString('N')
-if($fixtureDb -notmatch '^4DevQuestTest_pakt_[a-f0-9]{32}$'){throw 'Invalid fixture name'}
+$fixtureDb='4OpenQuestTest_pakt_'+[Guid]::NewGuid().ToString('N')
+if($fixtureDb -notmatch '^4OpenQuestTest_pakt_[a-f0-9]{32}$'){throw 'Invalid fixture name'}
 function Sql([string]$Text,[switch]$Reject){
     $out=$Text | & docker exec -i $Container /bin/bash -c '/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -C -b -W' 2>&1
     $failed=$LASTEXITCODE -ne 0

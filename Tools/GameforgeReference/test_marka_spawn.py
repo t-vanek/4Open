@@ -42,10 +42,10 @@ class MarkaSpawnTests(unittest.TestCase):
         for key in ('x', 'y', 'z'):
             self.assertEqual(node[key], proof['spawn_after']['fPos' + key.upper()])
 
-    @unittest.skipUnless(os.environ.get('FOURDEV_MARKA_SQL_TEST') == '1', 'Set FOURDEV_MARKA_SQL_TEST=1 for isolated SQL/native checks')
+    @unittest.skipUnless(os.environ.get('FOUROPEN_MARKA_SQL_TEST') == '1', 'Set FOUROPEN_MARKA_SQL_TEST=1 for isolated SQL/native checks')
     def test_isolated_import_rejection_atomicity_and_native_spawn(self):
         store = SqlServerStore(initialize=False)
-        database = '4DevQuestTest_marka_' + uuid.uuid4().hex
+        database = '4OpenQuestTest_marka_' + uuid.uuid4().hex
         created = False
         proof = json.loads(PROOF.read_text(encoding='utf8'))
         migration = (ROOT / 'Database/migrations/061_gor_marka_spawn.sql').read_text(encoding='utf8').replace('USE [TGame_gsp];', 'USE [' + database + '];')

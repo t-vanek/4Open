@@ -33,7 +33,7 @@ internal static class GorContentLifecycleCheck
     public static async Task RunAsync(string planPath)
     {
         var connection=Environment.GetEnvironmentVariable("QUEST_TEST_DB") ?? throw new InvalidOperationException("QUEST_TEST_DB required");
-        if(!Regex.IsMatch(new SqlConnectionStringBuilder(connection).InitialCatalog,"^4DevQuestTest_content_[a-f0-9]{32}$"))throw new InvalidOperationException("Generated content fixture required");
+        if(!Regex.IsMatch(new SqlConnectionStringBuilder(connection).InitialCatalog,"^4OpenQuestTest_content_[a-f0-9]{32}$"))throw new InvalidOperationException("Generated content fixture required");
         using var plan=JsonDocument.Parse(await File.ReadAllTextAsync(planPath));
         var extra=plan.RootElement.TryGetProperty("extra_root_ids",out var extraRoots)?extraRoots.EnumerateArray().Select(x=>x.GetUInt32()):new uint[]{5917,5919,10634};
         var ids=plan.RootElement.GetProperty("recipe_ids").EnumerateArray().Select(x=>x.GetUInt32())

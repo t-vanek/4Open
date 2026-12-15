@@ -5,7 +5,7 @@ internal static class CharacterStateCheck
 {
     public static async Task RunAsync(GameDatabase map, string connection, List<string> passed)
     {
-        if (!new SqlConnectionStringBuilder(connection).InitialCatalog.StartsWith("4DevQuestTest_", StringComparison.Ordinal))
+        if (!new SqlConnectionStringBuilder(connection).InitialCatalog.StartsWith("4OpenQuestTest_", StringComparison.Ordinal))
             throw new InvalidOperationException("Isolated database required");
         async Task Exec(string sql)
         {

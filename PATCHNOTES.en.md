@@ -1,4 +1,4 @@
-<h1 align="center">4Dev</h1>
+<h1 align="center">4Open</h1>
 
 <p align="center">
   <strong>Release notes</strong><br>

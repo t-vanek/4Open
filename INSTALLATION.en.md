@@ -1,4 +1,4 @@
-<h1 align="center">4Dev</h1>
+<h1 align="center">4Open</h1>
 
 <p align="center">
   <strong>Installation guide</strong><br>
@@ -13,7 +13,7 @@
   <a href="#troubleshooting">Troubleshooting</a>
 </p>
 
-Set up 4Dev on one PC in four steps. Docker runs the database, five game servers and a local mailbox.
+Set up 4Open on one PC in four steps. Docker runs the database, five game servers and a local mailbox.
 Build the game client directly on [Windows](#windows) or [Linux](#linux).
 
 ## 1. Prepare the tools and backups
@@ -39,8 +39,8 @@ Open PowerShell in the folder where you want to keep the project and run these c
 
 ```powershell
 git lfs install
-git clone https://github.com/t-vanek/4Dev.git
-Set-Location 4Dev
+git clone https://github.com/t-vanek/4Open.git
+Set-Location 4Open
 git lfs pull
 ```
 
@@ -173,7 +173,7 @@ To enable email verification for the `test` account, run this entire block in Po
 DECLARE @id int;
 SELECT @id=dwUserID FROM dbo.TACCOUNT_PW WHERE szUserID='test';
 IF @id IS NULL THROW 50001, 'Test account is missing.', 1;
-EXEC dbo.TLoginTwoFactorConfigure @dwUserID=@id, @szEmail=N'test@4dev.local', @bEnabled=1;
+EXEC dbo.TLoginTwoFactorConfigure @dwUserID=@id, @szEmail=N'test@4open.local', @bEnabled=1;
 '@ | docker exec -i araz-mssql /bin/bash -c '/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -C -b -d TGlobal_gsp'
 ```
 

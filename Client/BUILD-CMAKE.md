@@ -47,7 +47,7 @@ From the repository root, use a short run of at least 20 seconds, then close the
 normally. Keep the resolution, renderer, camera, scene and window focus consistent.
 
 ```powershell
-$trace = Join-Path $env:TEMP ("4dev-" + [guid]::NewGuid() + ".csv")
+$trace = Join-Path $env:TEMP ("4open-" + [guid]::NewGuid() + ".csv")
 $env:TCLIENT_FRAME_CSV = $trace
 $env:TCLIENT_BGFX_PROFILE = '0'
 try {

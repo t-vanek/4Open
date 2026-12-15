@@ -50,7 +50,7 @@ internal sealed class TestEnvironment(string root) : IHostEnvironment
 
 internal sealed class TestDirectory : IDisposable
 {
-    public string Path { get; } = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "4dev-control-tests", Guid.NewGuid().ToString("N"));
+    public string Path { get; } = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "4open-control-tests", Guid.NewGuid().ToString("N"));
     public TestDirectory() => Directory.CreateDirectory(Path);
     public void Dispose() => Directory.Delete(Path, recursive: true);
 }

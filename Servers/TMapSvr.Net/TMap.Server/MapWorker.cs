@@ -4,7 +4,7 @@ using Microsoft.Extensions.Options;
 using TMap.Data;
 using TMap.Server.Map;
 using TMap.Server.Net;
-using FourDev.Mail;
+using FourOpen.Mail;
 
 namespace TMap.Server;
 

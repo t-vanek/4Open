@@ -14,7 +14,7 @@ internal static class GorPactLifecycleCheck
     public static async Task RunAsync()
     {
         var connection = Environment.GetEnvironmentVariable("QUEST_TEST_DB") ?? throw new InvalidOperationException("QUEST_TEST_DB required");
-        if (!Regex.IsMatch(new SqlConnectionStringBuilder(connection).InitialCatalog, "^4DevQuestTest_pakt_[a-f0-9]{32}$"))
+        if (!Regex.IsMatch(new SqlConnectionStringBuilder(connection).InitialCatalog, "^4OpenQuestTest_pakt_[a-f0-9]{32}$"))
             throw new InvalidOperationException("A generated pact fixture database is required");
         var templates = new TemplateStore();
         await using (var db = new SqlConnection(connection))

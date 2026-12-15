@@ -7,18 +7,18 @@ using System.Text;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
-namespace FourDev.Hosting;
+namespace FourOpen.Hosting;
 
 /// <summary>Authenticated local shutdown endpoint; independent of the Control process lifetime.</summary>
 public sealed class ManagedProcessLifetime(IHostApplicationLifetime lifetime, ILogger<ManagedProcessLifetime> log) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        if (Environment.GetEnvironmentVariable("FOURDEV_CONTROLLED_PROCESS") != "1") return;
-        string? name = Environment.GetEnvironmentVariable("FOURDEV_CONTROL_PIPE");
-        string? token = Environment.GetEnvironmentVariable("FOURDEV_CONTROL_TOKEN");
+        if (Environment.GetEnvironmentVariable("FOUROPEN_CONTROLLED_PROCESS") != "1") return;
+        string? name = Environment.GetEnvironmentVariable("FOUROPEN_CONTROL_PIPE");
+        string? token = Environment.GetEnvironmentVariable("FOUROPEN_CONTROL_TOKEN");
         if (name is null || token is not { Length: 64 }) throw new InvalidOperationException("Managed process IPC is not configured.");
-        Environment.SetEnvironmentVariable("FOURDEV_CONTROL_TOKEN", null);
+        Environment.SetEnvironmentVariable("FOUROPEN_CONTROL_TOKEN", null);
         // A local supervisor's Ctrl+C must not propagate to a managed Linux game's process group.
         if (OperatingSystem.IsLinux() && setsid() < 0 && getsid(0) != Environment.ProcessId)
             throw new System.ComponentModel.Win32Exception(Marshal.GetLastPInvokeError(), "Cannot detach the managed process session.");

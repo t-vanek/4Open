@@ -36,7 +36,7 @@ internal sealed class OwnedProcessStore : IDisposable
         if (record is null || record.ServiceId != id || record.ProcessId < 0 || string.IsNullOrWhiteSpace(record.Executable)
             || (record.ProcessId > 0 && (record.StartedUtc <= 0 || record.Token is not { Length: 64 }
                 || !record.Token.All(Uri.IsHexDigit) || record.PipeName is not { Length: 37 }
-                || !record.PipeName.StartsWith("4dev-", StringComparison.Ordinal))))
+                || !record.PipeName.StartsWith("4open-", StringComparison.Ordinal))))
             throw new IOException("Invalid owned-process identity.");
         return record;
     }

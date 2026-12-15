@@ -1,5 +1,5 @@
 // Ghidra headless post-script. Export discovered functions and readable pseudocode.
-// @category 4Dev
+// @category 4Open
 import ghidra.app.script.GhidraScript;
 import ghidra.app.decompiler.*;
 import ghidra.program.model.listing.*;

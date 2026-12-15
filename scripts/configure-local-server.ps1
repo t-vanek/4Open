@@ -144,7 +144,7 @@ try {
         @{ Host = 'mapsvr'; Port = 5817; Group = 1; Type = 4; ServerId = 1; Name = 'TMAP_GSP'; PeerTls = (Client-Tls 'mapsvr' $mapPin) }
     ) } }
     Write-LocalConfig 'login' @{ Login = @{ TwoFactor = @{ Smtp = @{
-        Host = 'mailpit'; Port = 1025; Encryption = 'SslOnConnect'; From = 'login@4dev.local'; UserName = ''; Password = ''
+        Host = 'mailpit'; Port = 1025; Encryption = 'SslOnConnect'; From = 'login@4open.local'; UserName = ''; Password = ''
     } } } }
     # Applied after migrations on every importer run, so restored and existing databases agree.
     [IO.File]::WriteAllText((Join-Path $runtime 'configure-topology.sql'), @"

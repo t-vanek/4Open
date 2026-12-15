@@ -14,7 +14,7 @@ internal static class GorTrainingLifecycleCheck
     public static async Task RunAsync(string planPath)
     {
         string connection=Environment.GetEnvironmentVariable("QUEST_TEST_DB") ?? throw new InvalidOperationException("QUEST_TEST_DB required");
-        if(!Regex.IsMatch(new SqlConnectionStringBuilder(connection).InitialCatalog,"^4DevQuestTest_training_[a-f0-9]{32}$"))throw new InvalidOperationException("Isolated generated training fixture required");
+        if(!Regex.IsMatch(new SqlConnectionStringBuilder(connection).InitialCatalog,"^4OpenQuestTest_training_[a-f0-9]{32}$"))throw new InvalidOperationException("Isolated generated training fixture required");
         using var plan=JsonDocument.Parse(await File.ReadAllTextAsync(planPath));
         var db=new GameDatabase(connection);var t=await db.LoadTemplatesAsync();
         var order=new uint[]{11012,11013,11014,11015,11016,11017,11018,11019,11021,11083,11025,11085,11027,11037};

@@ -1,6 +1,6 @@
 <Solution>
   <Folder Name="/Shared/">
-    <Project Path="FourDev.Mail/FourDev.Mail.csproj" />
+    <Project Path="FourOpen.Mail/FourOpen.Mail.csproj" />
   </Folder>
   <Folder Name="/Login/">
     <Project Path="TLoginSvr.Net/TLogin.Protocol/TLogin.Protocol.csproj" />

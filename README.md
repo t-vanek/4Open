@@ -1,4 +1,4 @@
-<h1 align="center">4Dev</h1>
+<h1 align="center">4Open</h1>
 
 <p align="center">
   <strong>Herní klient a servery pro 4Story</strong><br>
@@ -11,7 +11,7 @@
   <a href="PATCHNOTES.md">Přehled změn</a>
 </p>
 
-Cílem projektu 4Dev je zpřístupnit hru 4Story komunitě. Díky modernizovanému klientovi a pěti serverům v .NET si můžete hru spustit na vlastním počítači.
+Cílem projektu 4Open je zpřístupnit hru 4Story komunitě. Díky modernizovanému klientovi a pěti serverům v .NET si můžete hru spustit na vlastním počítači.
 
 ## Rychlé spuštění ve Windows
 

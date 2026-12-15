@@ -158,12 +158,12 @@ services:
       DOTNET_ENVIRONMENT: LocalDocker
       Control__Port: "3615"
       Control__ConnectIntervalSeconds: "5"
-      Control__ProcessStateDirectory: /var/lib/4dev/process-state
+      Control__ProcessStateDirectory: /var/lib/4open/process-state
       Control__Db__GlobalConnectionString: "Server=mssql,1433;Database=TGlobal_gsp;User ID=sa;Password=${SA_PASSWORD};TrustServerCertificate=True;Encrypt=False"
     volumes:
       - ./.runtime/config/control/appsettings.LocalDocker.json:/app/appsettings.LocalDocker.json:ro
       - ./.runtime/certs/controlsvr/identity.pfx:/run/certs/identity.pfx:ro
-      - control-state:/var/lib/4dev
+      - control-state:/var/lib/4open
     ports:
       - "127.0.0.1:3615:3615"
     restart: unless-stopped

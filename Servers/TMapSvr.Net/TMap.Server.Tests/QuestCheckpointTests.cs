@@ -22,7 +22,7 @@ public sealed class QuestCheckpointTests
         public Fixture(bool main = true, bool loaded = true, bool seeded = true)
         {
             var opt = new TMap.Server.MapServerOptions();
-            opt.Db.GameConnectionString = "Server=127.0.0.1,1;Database=4DevQuestTest_unreachable;User Id=fixture;Password=unused;Encrypt=False;Connect Timeout=1;ConnectRetryCount=0;Pooling=False";
+            opt.Db.GameConnectionString = "Server=127.0.0.1,1;Database=4OpenQuestTest_unreachable;User Id=fixture;Password=unused;Encrypt=False;Connect Timeout=1;ConnectRetryCount=0;Pooling=False";
             Service = new(opt, State, new FakeWorldSink(), new GameDatabase(opt.Db.GameConnectionString), T, NullLogger<MapService>.Instance);
             Service.SaveQueueStore = Store;
             Lease = Service.OpenSaveQueue()!;

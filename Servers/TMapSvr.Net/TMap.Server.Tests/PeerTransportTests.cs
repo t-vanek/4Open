@@ -15,7 +15,7 @@ public sealed class PeerTransportTests
 {
     private sealed class Certificates : IDisposable
     {
-        private readonly string _root = Path.Combine(Path.GetTempPath(), "4dev-map-tls-" + Guid.NewGuid().ToString("N"));
+        private readonly string _root = Path.Combine(Path.GetTempPath(), "4open-map-tls-" + Guid.NewGuid().ToString("N"));
         private readonly List<X509Certificate2> _certificates = new();
         public readonly PeerTlsServerOptions Server;
         public readonly PeerTlsClientOptions Client;
