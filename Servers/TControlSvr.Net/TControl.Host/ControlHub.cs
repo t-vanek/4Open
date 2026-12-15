@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using Microsoft.AspNetCore.Mvc;
 using System.Globalization;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
@@ -12,6 +13,9 @@ public sealed class ControlHub(Sessions sessions, Accounts accounts, AccessPolic
     : Hub<IAdminEventsV2>, IAdminHubV2
 {
     private string Connection => Context.ConnectionId;
+
+    public Task<Reply<SecurityPage>> OperatorSecurity(SecurityQuery request, [FromServices] OperatorSecurity security) =>
+        Run<SecurityPage>(request?.RequestId, (op, ct) => security.Execute(op, request!, ct));
     private static Reply<T> Fail<T>(Guid id, string code) where T : class => new(id, null, new(code));
 
     public async Task<Reply<OpenedSession>> OpenSession(OpenSessionRequest request)
@@ -89,7 +93,7 @@ public sealed class ControlHub(Sessions sessions, Accounts accounts, AccessPolic
 
     public Task<Reply<ServiceActionPlan>> PreviewServiceAction(ServiceActionQuery request) =>
         Run<ServiceActionPlan>(request?.RequestId, (op, token) =>
-            !policy.Can(op, AccessPolicy.Operations) || !policy.Can(op, AccessPolicy.ForService(request!.Action))
+            !policy.Can(op, AccessPolicy.Operations) || !policy.CanService(op, request!.Action)
                 ? Task.FromResult(Fail<ServiceActionPlan>(request!.RequestId, "Forbidden"))
                 : bus.InvokeAsync<Reply<ServiceActionPlan>>(new PlanService(Connection, request!, Stopwatch.GetTimestamp()), token));
 
@@ -120,7 +124,7 @@ public sealed class ControlHub(Sessions sessions, Accounts accounts, AccessPolic
 
     public Task<Reply<Operation>> ControlService(ServiceCommand request) =>
         Run<Operation>(request?.RequestId, (op, _) => Task.FromResult(Fail<Operation>(request!.RequestId,
-            policy.Can(op, AccessPolicy.ForService(request.Action)) ? "PreviewRequired" : "Forbidden")));
+            policy.CanService(op, request.Action) ? "PreviewRequired" : "Forbidden")));
 
     public Task<Reply<Operation>> GetOperation(OperationQuery request) =>
         Run<Operation>(request?.RequestId, async (op, token) =>

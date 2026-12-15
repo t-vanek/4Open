@@ -76,13 +76,18 @@ public sealed class PacketReader
         return v;
     }
 
-    public string ReadString()
+    public string ReadString() => TryReadString(out var value) ? value : string.Empty;
+
+    // A valid zero-length field and a truncated field both look empty to legacy callers.
+    public bool TryReadString(out string value)
     {
+        value = string.Empty;
+        if (!CanRead(4)) return false;
         int len = ReadInt32();
-        if (len <= 0 || !CanRead(len)) return string.Empty;
-        string s = _encoding.GetString(_buf, _pos, len);
+        if (!CanRead(len)) return false;
+        value = _encoding.GetString(_buf, _pos, len);
         _pos += len;
-        return s;
+        return true;
     }
 
     /// <summary>Returns the unread remainder of the packet (used to forward trailing blobs verbatim).</summary>

@@ -27,7 +27,7 @@ public interface ISettingsSink
 
 public sealed class Commands(Sessions sessions, Accounts accounts, AccessPolicy policy, ISettingsSink projection,
     IDbContextFactory<ControlDb> factory, ControlMailbox mailbox, IServiceController processes, ILogger<Commands> log,
-    TimeProvider clock) : BackgroundService
+    TimeProvider clock, DockerControl? docker = null) : BackgroundService
 {
     private sealed record Pending(Operator Owner, string Connection, ServiceActionPlan Plan);
     private readonly Dictionary<Guid, Pending> _plans = [];
@@ -36,11 +36,11 @@ public sealed class Commands(Sessions sessions, Accounts accounts, AccessPolicy 
     private readonly Channel<bool> _wake = Channel.CreateBounded<bool>(1);
 
     private bool Authorized(Operator op, ServiceActionPlan plan) =>
-        policy.Can(op, AccessPolicy.Operations) && policy.Can(op, AccessPolicy.ForService(plan.Action)) &&
+        policy.Can(op, AccessPolicy.Operations) && policy.CanService(op, plan.Action) &&
         policy.AllowsServiceGroup(op, plan.ServiceId == 0 ? null : plan.Targets[0].GroupId);
 
     private ServiceActionPlan? Capture(ControlService worker, ServiceActionQuery request, out string error) =>
-        ServicePlans.Capture(worker, processes, projection.ServerEpoch, projection.Setting, request, clock.GetUtcNow(), out error);
+        ServicePlans.Capture(worker, processes, projection.ServerEpoch, projection.Setting, request, clock.GetUtcNow(), out error, docker);
 
     private bool Current(ControlService worker, ServiceActionPlan plan) =>
         ServicePlans.Matches(plan, Capture(worker, new(plan.PlanId, plan.ServiceId, plan.Action, plan.Enabled), out _));
@@ -58,13 +58,13 @@ public sealed class Commands(Sessions sessions, Accounts accounts, AccessPolicy 
     {
         var q = message.Request;
         Reply<ServiceActionPlan> Reject(string code) => new(q.RequestId, null, new(code));
-        if (AccessPolicy.ForService(q.Action) == null || (q.Action == "AutoStart") != (q.ServiceId == 0) ||
+        if (!AccessPolicy.IsServiceAction(q.Action) || (q.Action == "AutoStart") != (q.ServiceId == 0) ||
             (q.Action is "AutoStart" or "RestartPolicy") != q.Enabled.HasValue) return Reject("InvalidRequest");
         if (!await Enter(message.Sent, token)) return Reject("Busy");
         try
         {
             if (sessions.Authorize(message.Connection) is not { } op || !policy.Can(op, AccessPolicy.Operations) ||
-                !policy.Can(op, AccessPolicy.ForService(q.Action))) return Reject("Forbidden");
+                !policy.CanService(op, q.Action)) return Reject("Forbidden");
             foreach (var key in _plans.Where(p => p.Value.Plan.ExpiresUtc <= clock.GetUtcNow()).Select(p => p.Key).ToArray())
                 _plans.Remove(key);
             if (_plans.Count >= 512 || _plans.Values.Count(p => p.Owner.Id == op.Id) >= 16) return Reject("Busy");
@@ -263,7 +263,7 @@ public sealed class Commands(Sessions sessions, Accounts accounts, AccessPolicy 
                 if (!Authorized(op, plan)) return ("Forbidden", (Task<ServiceActionStep[]>?)null);
                 if (!Current(worker, plan)) return ("TargetChanged", null);
                 if (clock.GetUtcNow() >= record.ExecuteByUtc) return ("PlanExpired", null);
-                return ((string?)null, ServicePlans.Begin(worker, plan));
+                return ((string?)null, ServicePlans.Begin(worker, plan, docker, timeout.Token));
             }, timeout.Token);
             if (work.Item2 == null)
             {

@@ -22,6 +22,10 @@ internal static class Identity
         var config = builder.Configuration;
         var services = builder.Services;
         services.AddSingleton<Accounts>();
+        services.AddSingleton<OperatorMail>();
+        services.AddHostedService(sp => sp.GetRequiredService<OperatorMail>());
+        services.AddSingleton<LoginProtection>();
+        services.AddSingleton<OperatorSecurity>();
         services.AddAntiforgery(o => o.Cookie.SecurePolicy = CookieSecurePolicy.Always);
         services.AddAuthentication(OpenIddictValidationAspNetCoreDefaults.AuthenticationScheme);
         services.AddAuthorization();
@@ -43,7 +47,9 @@ internal static class Identity
                 o.SetRefreshTokenLifetime(TimeSpan.FromHours(8));
                 o.DisableSlidingRefreshTokenExpiration();
                 o.SetRefreshTokenReuseLeeway(null);
-                if (builder.Environment.IsDevelopment())
+                // Local Docker may opt into stable keys. A partial configuration must fail at startup.
+                if (builder.Environment.IsDevelopment() && config["Identity:SigningFile"] == null &&
+                    config["Identity:EncryptionFile"] == null)
                     o.AddEphemeralEncryptionKey().AddEphemeralSigningKey();
                 else
                 {
@@ -84,6 +90,18 @@ internal static class Identity
     public static void Map(WebApplication app)
     {
         app.MapMethods("/connect/authorize", ["GET", "POST"], Authorize).RequireRateLimiting("login");
+        app.MapGet("/account/picture/{id}", (HttpContext http, LoginProtection guard, string id) =>
+            guard.Picture(http, id)).RequireRateLimiting("login");
+        app.MapPost("/account/recovery", async (HttpContext http, RecoveryRequest request, OperatorSecurity security) =>
+        {
+            http.Response.Headers.CacheControl = "no-store";
+            if (http.Request.Headers["X-4OpenAdmin-Native"] != "2") return Results.BadRequest();
+            var floor = request.Action is "Send" or "Help"
+                ? Task.Delay(350, http.RequestAborted) : Task.CompletedTask;
+            var reply = await security.Recover(request, http.RequestAborted);
+            await floor;
+            return Results.Json(reply);
+        }).RequireRateLimiting("recovery");
         app.MapPost("/connect/token", async (HttpContext http, Accounts accounts, AccessPolicy policy, AuditLog audit) =>
         {
             var result = await http.AuthenticateAsync(Scheme);
@@ -100,7 +118,7 @@ internal static class Identity
         });
     }
 
-    private static async Task<IResult> Authorize(HttpContext http, IAntiforgery csrf, Accounts accounts)
+    private static async Task<IResult> Authorize(HttpContext http, IAntiforgery csrf, Accounts accounts, LoginProtection guard)
     {
         var request = http.GetOpenIddictServerRequest()!;
         if (request.ClientId != ClientId || request.CodeChallengeMethod != "S256" || !request.HasScope("control"))
@@ -124,6 +142,8 @@ internal static class Identity
                 .Where(pair => pair.Key is "client_id" or "response_type" or "redirect_uri" or "scope"
                     or "state" or "code_challenge" or "code_challenge_method" or "nonce")
                 .Select(pair => Field(pair.Key, pair.Value.ToString())));
+            var image = guard.Create(LoginProtection.Peer(http));
+            http.Response.Headers.ContentSecurityPolicy = "default-src 'none'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'";
             return Results.Content($"""
                 <!doctype html><html lang="cs"><meta charset="utf-8"><title>4OpenAdmin</title>
                 <h1>4OpenAdmin</h1><form action="/connect/authorize" method="post">
@@ -131,6 +151,9 @@ internal static class Identity
                 <label>Operátor <input required name="operator" maxlength="50" autocomplete="username"></label>
                 <label>Heslo <input required name="password" maxlength="256" type="password" autocomplete="current-password"></label>
                 <label>Kód aplikace MFA <input name="otp" inputmode="numeric" autocomplete="one-time-code" maxlength="6"></label>
+                {Field("picture", image)}
+                <details><summary>Bezpečnostní kontrola po opakovaných pokusech</summary>
+                <img src="/account/picture/{image}" alt="Kontrolní obrázek"><label>Číslice z obrázku <input name="answer" maxlength="6"></label></details>
                 <button>Přihlásit</button></form></html>
                 """, "text/html; charset=utf-8");
         }
@@ -141,17 +164,44 @@ internal static class Identity
         var password = form["password"].ToString();
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(http.RequestAborted);
         timeout.CancelAfter(TimeSpan.FromSeconds(8));
+        var continuation = form.ContainsKey("mfa_challenge") && http.Request.Headers["X-4OpenAdmin-Native"] == "2";
+        var bindingData = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new[]
+        {
+            request.ClientId, request.CodeChallenge, request.State, request.RedirectUri, request.Scope,
+            form["__RequestVerificationToken"].ToString()
+        });
+        var contextKey = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bindingData));
+        if (continuation)
+        {
+            var pendingLogin = accounts.PendingLogin(form["mfa_challenge"].ToString(), contextKey);
+            if (pendingLogin == null) return Results.Unauthorized();
+            login = pendingLogin;
+        }
+        if (login.Length is 0 or > 50) return Results.Unauthorized();
+        using var lease = await guard.Serialize(login, timeout.Token);
+        var decision = await guard.Check(login, timeout.Token);
+        var peer = LoginProtection.Peer(http);
+        IResult Wait(long seconds)
+        {
+            http.Response.Headers.RetryAfter = seconds.ToString();
+            return Results.StatusCode(429);
+        }
+        IResult Challenge()
+        {
+            if (http.Request.Headers["X-4OpenAdmin-Native"] != "2")
+                return Results.Text("Zopakujte přihlášení s kontrolním obrázkem.", statusCode: 428);
+            return guard.Create(peer) is { } id ? Results.Json(new { picture = id }, statusCode: 428) : Wait(30);
+        }
+        if (decision.Wait > 0) return Wait(decision.Wait);
+        if (!continuation && decision.Captcha && !guard.Solve(form["picture"].ToString(), peer, form["answer"].ToString()))
+            return Challenge();
+        if (decision.Captcha) await Task.Delay(500, timeout.Token);
         Account? account;
         try
         {
             if (http.Request.Headers["X-4OpenAdmin-Native"] == "2")
             {
-                var context = System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(new[]
-                {
-                    request.ClientId, request.CodeChallenge, request.State, request.RedirectUri, request.Scope,
-                    form["__RequestVerificationToken"].ToString()
-                });
-                var binding = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(context));
+                var binding = contextKey;
                 if (form.ContainsKey("mfa_challenge"))
                 {
                     account = await accounts.CompleteAuthentication(form["mfa_challenge"].ToString(), binding,
@@ -168,7 +218,13 @@ internal static class Identity
             else account = await accounts.Authenticate(login, password, timeout.Token, form["otp"].ToString());
         }
         catch (Exception) { return Results.StatusCode(503); }
-        if (account == null) return Results.Unauthorized();
+        await guard.Record(login, account?.Id, timeout.Token);
+        if (account == null)
+        {
+            var next = await guard.Check(login, timeout.Token);
+            if (next.Wait > 0) return Wait(next.Wait);
+            return next.Captcha ? Challenge() : Results.Unauthorized();
+        }
         var identity = new ClaimsIdentity(TokenValidationParameters.DefaultAuthenticationType, Claims.Name, Claims.Role);
         identity.SetClaim(Claims.Subject, account.Id.ToString());
         identity.SetClaim("control_role", account.Role.ToString());

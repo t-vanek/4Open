@@ -138,6 +138,7 @@ public sealed partial class Workspace
             string effect = step.Effect switch
             {
                 "Start" => "proces spuštěn", "Stop" => "proces zastaven", "Disconnect" => "původní spojení uzavřeno",
+                "Restart" => "kontejner restartován",
                 "EnableRestart" => "restart povolen", "DisableRestart" => "restart zakázán", _ => step.Effect
             };
             string outcome = !step.Success ? "neprovedeno" : effect + (step.Persisted switch
@@ -156,7 +157,7 @@ public sealed partial class Workspace
             lines.Add(report.StartedUtc == null ? $"Ve frontě do {report.ExecuteByUtc.ToLocalTime():HH:mm:ss}" : "Probíhá provedení");
             _tracker?.Track(id);
         }
-        else if (result.State is "Applied" or "Partial" && plan.Action is "Start" or "Reconnect")
+        else if (result.State is "Applied" or "Partial" && plan.Action is "Start" or "Restart" or "Reconnect")
         {
             var target = plan.Targets.Single(t => t.ServiceId == plan.ServiceId);
             var since = report.StartedUtc ?? report.AcceptedUtc;
@@ -204,7 +205,7 @@ public sealed partial class Workspace
                 var outcome = stopped ? $"Proces {subject} byl zastaven." : $"Zásah u služby {subject} vyžaduje kontrolu.";
                 var member = affected.Length == 1 ? plan.Targets.FirstOrDefault(x => x.ServiceId == affected[0])?.Name : null;
                 context = member != null
-                    ? $"{outcome} U služby {member} zkontrolujte a znovu uložte nastavení restartu."
+                    ? $"{outcome} U služby {member} zkontrolujte aktuální nastavení restartu."
                     : $"{outcome} V detailu zásahu zkontrolujte, kde je třeba znovu uložit restart.";
             }
             NotifyResult(NotificationKind.Operation, id, unverified && result.State == "Applied" ? "Unverified" : result.State,

@@ -30,6 +30,7 @@ public sealed class ControlDb(DbContextOptions<ControlDb> options) : DbContext(o
     {
         base.OnModelCreating(model);
         Upgrade.Configure(model);
+        OperatorTables.Configure(model);
         Upgrade.ConfigureReports(model);
         Upgrade.ConfigureActions(model);
         HistorySchema.Configure(model);

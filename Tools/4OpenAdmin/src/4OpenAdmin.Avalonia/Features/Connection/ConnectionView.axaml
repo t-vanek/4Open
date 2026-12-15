@@ -1,0 +1,59 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="using:FourOpen.Admin.Desktop" x:Class="FourOpen.Admin.Desktop.ConnectionView" x:DataType="d:ConnectionPanel">
+  <Grid RowDefinitions="Auto,Auto,*" Margin="16" RowSpacing="12">
+    <ContentControl Classes="frame" Padding="16,12">
+      <Grid RowDefinitions="Auto,Auto" RowSpacing="14">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+          <StackPanel Spacing="3">
+            <TextBlock Classes="heading" Foreground="{Binding Color}" Text="{Binding Status}"/>
+            <TextBlock Classes="caption" Text="{Binding Cause}" TextWrapping="Wrap"/>
+          </StackPanel>
+          <Button Grid.Column="1" Content="Exportovat JSON" Click="Export" IsEnabled="{Binding CanExport}"/>
+        </Grid>
+        <Grid Grid.Row="1" ColumnDefinitions="*,*,0.85*,1.2*,1.5*" ColumnSpacing="10">
+          <StackPanel Spacing="4"><TextBlock Classes="caption" Text="Odezva"/><TextBlock FontWeight="SemiBold" Text="{Binding Current}"/></StackPanel>
+          <StackPanel Grid.Column="1" Spacing="4"><TextBlock Classes="caption" Text="Průměr"/><TextBlock FontWeight="SemiBold" Text="{Binding Average}"/></StackPanel>
+          <StackPanel Grid.Column="2" Spacing="4"><TextBlock Classes="caption" Text="Výpadky"/><TextBlock FontWeight="SemiBold" Text="{Binding Count}"/></StackPanel>
+          <StackPanel Grid.Column="3" Spacing="4"><TextBlock Classes="caption" Text="Nedostupnost"/><TextBlock FontWeight="SemiBold" Text="{Binding Unavailable}"/></StackPanel>
+          <StackPanel Grid.Column="4" Spacing="4" ToolTip.Tip="{Binding Expires}">
+            <TextBlock Classes="caption" Text="Přístupový token"/><TextBlock FontWeight="SemiBold" TextWrapping="Wrap" Text="{Binding Token}"/>
+          </StackPanel>
+        </Grid>
+      </Grid>
+    </ContentControl>
+    <ContentControl Grid.Row="1" Classes="frame" Padding="16,12">
+      <StackPanel Spacing="9">
+        <Grid ColumnDefinitions="*,Auto">
+          <TextBlock Classes="heading" Text="Odezva za posledních 30 minut"/>
+          <TextBlock Grid.Column="1" Classes="caption" Text="{Binding Range}"/>
+        </Grid>
+        <d:MetricChart Height="86" Series="{Binding Series}"/>
+        <Grid ColumnDefinitions="*,*,*">
+          <TextBlock Classes="caption" Text="−30 min"/>
+          <TextBlock Grid.Column="1" Classes="caption" Text="−15 min" HorizontalAlignment="Center"/>
+          <TextBlock Grid.Column="2" Classes="caption" Text="Nyní" HorizontalAlignment="Right"/>
+        </Grid>
+      </StackPanel>
+    </ContentControl>
+    <ContentControl Grid.Row="2" Classes="frame" Padding="16,12">
+      <Grid RowDefinitions="Auto,*" RowSpacing="8">
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="20">
+          <TextBlock Classes="heading" Text="Historie spojení"/>
+          <TextBlock Grid.Column="1" Classes="caption" HorizontalAlignment="Right" Text="{Binding ExportResult}"/>
+        </Grid>
+        <ScrollViewer Grid.Row="1">
+          <ItemsControl ItemsSource="{Binding Rows}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="d:LinkRow">
+                <Border Classes="row" Padding="0,8"><Grid ColumnDefinitions="90,*">
+                  <TextBlock Classes="caption" Text="{Binding Time}"/>
+                  <TextBlock Grid.Column="1" Text="{Binding Description}" TextWrapping="Wrap"/>
+                </Grid></Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </Grid>
+    </ContentControl>
+  </Grid>
+</UserControl>

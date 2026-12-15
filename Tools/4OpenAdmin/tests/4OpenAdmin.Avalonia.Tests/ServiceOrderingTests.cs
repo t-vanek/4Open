@@ -116,6 +116,86 @@ public partial class WorkspaceTests
     }
 
     [AvaloniaFact]
+    public async Task WorldReviewSurvivesFreshPlayerOrderingButExpiresWhenMapRestartChanges()
+    {
+        var frame = HealthyFrame();
+        var session = new ManagementSession { Frame = frame };
+        var vm = new Workspace();
+        await vm.Attach(session);
+        var window = new MainWindow(vm) { Width = 1200, Height = 800 };
+        window.Show();
+        var view = vm.Services;
+        var world = view.Selected = view.Rows.Single(r => r.Id == 101);
+        await vm.PreviewServiceCommand.ExecuteAsync("Stop");
+        Assert.True(vm.Reviewing);
+        var rows = vm.ReviewRows;
+        view.SortCommand.Execute(ServiceColumn.Players);
+        var position = view.Rows.IndexOf(world);
+        var now = frame.ServerNow.AddSeconds(1);
+        session.Frame = frame with
+        {
+            CapturedAt = now, ServerNow = now,
+            Samples = frame.Samples.SetItem(101, frame.Samples[101] with { Users = 150, ReceivedAt = now })
+        };
+        await vm.Tick();
+        Render(window, "review-reordered");
+        Assert.True(view.Rows.IndexOf(world) > position);
+        Assert.Equal("150", world.Players);
+        Assert.Same(world, view.Selected);
+        Assert.True(vm.Reviewing);
+        Assert.Same(rows, vm.ReviewRows);
+        Assert.Contains("World 01", Assert.Single(rows, r => r.Stopping).Service);
+
+        session.Frame = session.Frame with
+        {
+            Services = frame.Services.SetItem(103, frame.Services[103] with { RestartEnabled = false })
+        };
+        await vm.Tick();
+        Assert.Same(world, view.Selected);
+        Assert.False(vm.Reviewing);
+        Assert.Empty(vm.ReviewRows);
+        Assert.Contains("nový náhled", vm.Message);
+        Render(window, "review-invalidated");
+        await vm.ConfirmServiceCommand.ExecuteAsync(null);
+        Assert.Equal(0, session.Submissions);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task KeyboardOpensDetailAndReturnsToTheSameServiceAfterReordering()
+    {
+        var vm = new Workspace();
+        await vm.Attach(new FakeSession { Frame = OrderedExample() });
+        var window = new MainWindow(vm) { Width = 860, Height = 650 };
+        window.Show();
+        var list = window.GetVisualDescendants().OfType<ListBox>().Single(x => x.Name == "ServiceList");
+        var close = window.GetVisualDescendants().OfType<Button>().Single(x => x.Name == "BackToList");
+        foreach (var (width, height) in new[] { (860, 650), (1200, 800) })
+        {
+            window.Width = width;
+            window.Height = height;
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            var world = vm.Services.Rows.Single(row => row.Id == 101);
+            Assert.True(list.ContainerFromItem(world)!.Focus());
+            Press(window, PhysicalKey.Enter);
+            Assert.Same(world, vm.Services.Selected);
+            Assert.True(close.IsFocused);
+            Render(window, $"keyboard-detail-{width}");
+            Press(window, PhysicalKey.Escape);
+            Assert.True(list.ContainerFromItem(world)!.IsFocused);
+            // Sorting can recycle the focused virtualized row after the panel closes.
+            vm.Services.SortCommand.Execute(ServiceColumn.Players);
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+            Assert.Null(list.SelectedItem);
+            Render(window, $"keyboard-list-{width}");
+            Assert.True(list.ContainerFromItem(world)!.IsFocused);
+        }
+        window.Close();
+    }
+
+    [AvaloniaFact]
     public async Task HeaderClickMovesTheSelectedServiceWithoutChangingTheTarget()
     {
         var vm = new Workspace();

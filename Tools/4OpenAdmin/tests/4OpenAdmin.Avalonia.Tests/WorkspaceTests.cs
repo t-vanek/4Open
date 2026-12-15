@@ -67,7 +67,8 @@ public partial class WorkspaceTests
         public Task<ClusterSnapshot> RefreshServicesAsync(CancellationToken token) => throw new NotSupportedException();
         public ValueTask DisposeAsync() { Online = false; return ValueTask.CompletedTask; }
         public Task<ItemSearchResult> FindItemsAsync(FindItemsQuery q, CancellationToken token) =>
-            Task.FromResult(new ItemSearchResult(q.GroupId, [new(101, "Found", [new(77, 1, "Café")])]));
+            Task.FromResult(new ItemSearchResult(q.GroupId, [new(101, "Found",
+                [q.ItemId == 12080 ? new(12080, 0, "") : new(77, 1, "Café")])]));
         public Task<AnnouncementPreview> PreviewAnnouncementAsync(PreviewAnnouncementQuery q, CancellationToken token) =>
             Task.FromResult(new AnnouncementPreview(Guid.NewGuid(), DateTimeOffset.UtcNow.AddMinutes(1), q.Text,
                 q.AllGroups ? [new(1, 102, "Relay"), new(2, 202, "Map")] : [new(1, 102, "Relay")]));
@@ -86,6 +87,7 @@ public partial class WorkspaceTests
         public Guid OperatorId { get; init; } = Guid.NewGuid();
         public Uri Server { get; init; } = new("https://control.example.org/");
         public bool SupportsServicePlans { get; set; } = true;
+        public IReadOnlyList<byte>? AllowedServiceGroups { get; set; }
         public ServiceActionPlan? Reviewed;
         public int Submissions;
         public int Reads;
@@ -106,12 +108,13 @@ public partial class WorkspaceTests
         public Task<ServiceActionPlan> PreviewServiceActionAsync(ServiceActionQuery q, CancellationToken token)
         {
             var frame = ReadMonitoring();
-            var group = q.ServiceId == 101 && q.Action == "Stop";
+            var group = q.ServiceId == 101 && q.Action == "Stop" && frame.Services[101].ControlMode == "Managed";
             var targets = frame.Services.Values.Where(s => q.ServiceId == 0 || q.ServiceId == s.Id || group && s.GroupId == 1)
                 .OrderBy(s => s.Id).Select(s => new ServiceActionTarget(s.Id, s.Name, s.GroupId, s.StatusCode,
-                    true, s.RestartEnabled == true, s.RestartPersisted == true, s.LinkState == "Connected", 3,
+                    s.ControlMode == "Managed", s.RestartEnabled == true, s.RestartPersisted == true, s.LinkState == "Connected", 3,
                     Guid.NewGuid(), Guid.NewGuid(),
-                    s.Id == 102 ? null : 125, frame.ServerNow)).ToArray();
+                    s.Id == 102 ? null : 125, frame.ServerNow)
+                    { Container = s.ControlMode == "Docker" ? s.HostLabel : null }).ToArray();
             Reviewed = new(Guid.NewGuid(), frame.Cursor.ServerEpoch, frame.ServerNow.AddSeconds(30), q.ServiceId,
                 q.Action, q.Enabled, frame.AutoStart, group, targets, 45);
             return Task.FromResult(Reviewed);
@@ -484,6 +487,12 @@ public partial class WorkspaceTests
         await vm.FindCommand.ExecuteAsync(null);
         Assert.Equal("Café", Assert.Single(vm.Matches).Name);
         Render(window, "items");
+        vm.ItemId = "12080";
+        await vm.FindCommand.ExecuteAsync(null);
+        var unnamed = Assert.Single(vm.Matches);
+        Assert.Equal("12080", unnamed.Id);
+        Assert.Equal("Bez názvu", unnamed.Name);
+        Render(window, "items-unnamed");
         vm.Page = 2;
         vm.AllGroups = true;
         vm.Text = "Restart serveru za 15 minut.";

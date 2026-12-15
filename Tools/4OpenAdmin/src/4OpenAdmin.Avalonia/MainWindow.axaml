@@ -14,6 +14,7 @@
     <StyleInclude Source="Theme/Controls.axaml"/>
     <Style Selector="Grid.bell"><Setter Property="Margin" Value="0,21,16,0"/></Style>
     <Style Selector="Window.short Grid.bell"><Setter Property="Margin" Value="0,12,16,0"/></Style>
+    <Style Selector="Window.short ListBox.navigation ListBoxItem"><Setter Property="Margin" Value="0,-1"/></Style>
     <Style Selector="Border.impact"><Setter Property="Background" Value="{DynamicResource Raised}"/></Style>
     <Style Selector="Border.impact.stop"><Setter Property="Background" Value="#392B33"/></Style>
     <Style Selector="TextBlock.stop"><Setter Property="Foreground" Value="{DynamicResource Danger}"/></Style>
@@ -58,13 +59,27 @@
                 <Path Classes="icon" Data="{StaticResource BookIcon}"/><TextBlock VerticalAlignment="Center" Text="Operace"/>
               </StackPanel>
             </ListBoxItem>
+            <ListBoxItem Name="LinkPage" AutomationProperties.Name="Diagnostika">
+              <StackPanel Orientation="Horizontal" Spacing="9">
+                <Path Classes="icon" Data="M2,12 H6 L9,4 L14,20 L17,12 H22"/><TextBlock VerticalAlignment="Center" Text="Diagnostika"/>
+              </StackPanel>
+            </ListBoxItem>
+            <ListBoxItem Name="SecurityPage" AutomationProperties.Name="Bezpečnost" IsVisible="{Binding Security.Supported}">
+              <StackPanel Orientation="Horizontal" Spacing="9">
+                <Path Classes="icon" Data="M12 2L4 5V11Q4 18 12 22Q20 18 20 11V5Z M8 12L11 15 16 9"/>
+                <TextBlock VerticalAlignment="Center" Text="Bezpečnost"/>
+              </StackPanel>
+            </ListBoxItem>
           </ListBox>
-          <StackPanel Grid.Row="2" Margin="18,0,18,22" Spacing="8">
+          <StackPanel Grid.Row="2" Margin="15,0,12,14" Spacing="4">
             <TextBlock Classes="kicker" Text="PROSTŘEDÍ" Foreground="{StaticResource Muted}"/>
             <TextBlock Text="{Binding EnvironmentLabel}" ToolTip.Tip="{Binding Endpoint}" TextTrimming="CharacterEllipsis" FontWeight="Bold" FontSize="15"/>
-            <TextBlock Text="{Binding Services.SourceLabel}" Foreground="{StaticResource Jade}" IsVisible="{Binding Live}" ToolTip.Tip="{Binding LastSeen}"/>
-            <TextBlock Text="{Binding Services.SourceLabel}" Foreground="{StaticResource Amber}" IsVisible="{Binding !Live}" TextWrapping="Wrap" ToolTip.Tip="{Binding LastSeen}"/>
-            <Border Height="1" Background="{StaticResource Stroke}" Margin="0,6"/>
+            <TextBlock Text="{Binding Connection.Status}" Foreground="{Binding Connection.Color}" FontSize="13" FontWeight="SemiBold" ToolTip.Tip="{Binding LastSeen}"/>
+            <TextBlock Text="{Binding Connection.Details}" Classes="caption" FontSize="12"/>
+            <TextBlock Text="{Binding Connection.Age}" Classes="caption" FontSize="12"/>
+            <Button Classes="link" Content="Připojit ihned" HorizontalContentAlignment="Left" Padding="0" MinHeight="23"
+                    IsVisible="{Binding Connection.RetryVisible}" IsEnabled="{Binding Connection.CanRetry}" Command="{Binding Connection.RetryCommand}"/>
+            <Border Height="1" Background="{StaticResource Stroke}" Margin="0,3"/>
             <TextBlock Classes="caption" Text="AutoStart"/>
             <TextBlock Text="{Binding AutoState}" FontWeight="SemiBold" IsVisible="{Binding !CanAuto}"/>
             <Button Classes="link" HorizontalContentAlignment="Left" Padding="0" Content="{Binding AutoState, StringFormat='{}{0}   ›'}"
@@ -181,6 +196,14 @@
         <Grid Name="HistoryView" IsVisible="{Binding #HistoryPage.IsSelected}">
           <d:OperationsView/>
         </Grid>
+        <Grid Name="SecurityView" IsVisible="{Binding #SecurityPage.IsSelected}" IsEnabled="{Binding Live}" RowDefinitions="Auto,*">
+          <ContentControl Classes="banner" Background="{StaticResource Archive}" Content="Bezpečnost" Tag="Přístup operátorů"/>
+          <d:SecurityView Grid.Row="1" DataContext="{Binding Security}"/>
+        </Grid>
+          <Grid Name="LinkView" IsVisible="{Binding #LinkPage.IsSelected}" RowDefinitions="Auto,*">
+            <ContentControl Classes="banner" Background="{StaticResource Archive}" Content="Diagnostika" Tag="Spojení s TControlem"/>
+            <d:ConnectionView Grid.Row="1" DataContext="{Binding Connection}"/>
+          </Grid>
         <ProgressBar VerticalAlignment="Top" IsVisible="{Binding Busy}" IsIndeterminate="True" Height="3"
                      Foreground="{StaticResource Gold}" IsHitTestVisible="False"/>
         <Grid Grid.Row="1" IsVisible="{Binding !#ServicesPage.IsSelected}">
@@ -247,7 +270,9 @@
             <TextBlock Text="{Binding ReviewExpiry}" Foreground="{StaticResource Amber}" VerticalAlignment="Center"/>
             <Button Name="CancelReview" Grid.Column="1" Content="Zrušit" Command="{Binding CancelServiceCommand}"/>
             <Button Grid.Column="2" Classes.primary="{Binding !Destructive}" Classes.danger="{Binding Destructive}"
-                    Content="{Binding ConfirmLabel}" IsEnabled="{Binding !Busy}" Command="{Binding ConfirmServiceCommand}"/>
+                    IsEnabled="{Binding !Busy}" Command="{Binding ConfirmServiceCommand}">
+              <TextBlock Text="{Binding ConfirmLabel}"/>
+            </Button>
           </Grid>
         </Grid>
       </Border>

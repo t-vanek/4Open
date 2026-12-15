@@ -11,7 +11,7 @@ public sealed record WorldResult(uint WorldId, string Outcome, FoundItem[] Items
 public sealed partial class ControlService
 {
     // All topology reads and enqueue operations run on the control batch. Waiters never block it.
-    private sealed record Pending(PacketConnection Link, TaskCompletionSource<WorldResult> Result, uint WorldId);
+    private sealed record Pending(PacketConnection Link, TaskCompletionSource<WorldResult> Result, uint WorldId, ushort? ExactItemId);
     private readonly ConcurrentDictionary<uint, Pending> _searches = new();
     private uint _searchSequence;
 
@@ -55,7 +55,8 @@ public sealed partial class ControlService
     {
         // V2 has no manager listener. The World handler echoes this DWORD unchanged.
         uint key = checked(++_searchSequence);
-        var pending = new Pending(link, new(TaskCreationOptions.RunContinuationsAsynchronously), world);
+        var pending = new Pending(link, new(TaskCreationOptions.RunContinuationsAsynchronously), world,
+            name.Length == 0 && item != 0 ? item : null);
         if (!_searches.TryAdd(key, pending)) throw new InvalidOperationException("Duplicate World query.");
         try
         {
@@ -86,21 +87,21 @@ public sealed partial class ControlService
         WorldResult Parse()
         {
             if (count > 2048) return new(query.WorldId, "TooManyItems", []);
-            var items = new FoundItem[count];
+            var items = new List<FoundItem>(count);
             for (int i = 0; i < count; i++)
             {
                 if (reader.Remaining < 7) return new(query.WorldId, "Malformed", []);
                 ushort item = reader.ReadUInt16();
                 byte state = reader.ReadByte();
-                int before = reader.Remaining;
-                string name = reader.ReadString();
-                if (name.Length == 0 || before - reader.Remaining != 4 + name.Length || name.Any(char.IsControl))
+                if (!reader.TryReadString(out var name) || name.Any(char.IsControl))
                     return new(query.WorldId, "Malformed", []);
-                items[i] = new(item, state, name);
+                // World uses "name LIKE @name OR id = @id". An ID-only request also matches every unnamed row.
+                if (query.ExactItemId is not { } exact || item == exact)
+                    items.Add(new(item, state, name));
             }
             if (reader.Remaining != 0) return new(query.WorldId, "Malformed", []);
             // Legacy World returns the same zero-row ACK when its database is unavailable.
-            return new(query.WorldId, count == 0 ? "EmptyUnverified" : "Found", items);
+            return new(query.WorldId, items.Count == 0 ? "EmptyUnverified" : "Found", items.ToArray());
         }
         query.Result.TrySetResult(Parse());
         return true;

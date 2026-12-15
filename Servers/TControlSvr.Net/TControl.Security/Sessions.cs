@@ -27,7 +27,14 @@ public sealed class Sessions(TimeProvider clock, AccessPolicy policy)
         {
             if (_entries.Values.Any(e => e.Connection == connection)) return Reject("AlreadyLoggedIn");
             _entries.TryGetValue(op.Id, out var old);
-            if (old is { Connection: null } && old.Until <= clock.GetUtcNow()) old = null;
+            // The hub checked the incoming stamp against SQL. A disconnected reservation
+            // from before a reset must neither block a fresh login nor accept its old proof.
+            if (old is { Connection: null } && (old.Until <= clock.GetUtcNow() ||
+                Accounts.Validate(old.Principal, checkExpiration: false) != op))
+            {
+                _entries.Remove(op.Id);
+                old = null;
+            }
             if (old != null)
             {
                 if (old.Connection != null || request.PreviousSessionId != old.Session ||
@@ -40,8 +47,13 @@ public sealed class Sessions(TimeProvider clock, AccessPolicy policy)
                 SHA256.HashData(proof), connection, user!, DateTimeOffset.MaxValue);
             _entries[op.Id] = entry;
             return new(request.RequestId, new(entry.Session, entry.Generation, policy.Permissions(op), proof, state) { OperatorId = op.Id, SupportsServicePlans = true,
-                SupportsServiceHistory = true, SupportsAuditSearch = true }, null);
+                SupportsServiceHistory = true, SupportsAuditSearch = true, SupportsSecurity = true, AllowedServiceGroups = policy.ServiceGroups(op) }, null);
         }
+    }
+
+    public HashSet<Guid> Online()
+    {
+        lock (_gate) return _entries.Where(e => e.Value.Connection != null).Select(e => e.Key).ToHashSet();
     }
 
     public Operator? Authorize(string connection)
@@ -71,7 +83,9 @@ public sealed class Sessions(TimeProvider clock, AccessPolicy policy)
         {
             ended = [];
             foreach (var (id, entry) in _entries.ToArray())
-                if (entry.Until <= clock.GetUtcNow() || entry.Connection != null && (Accounts.Validate(entry.Principal) is not { } op || !enabled.Contains(op) || !policy.Can(op, AccessPolicy.Read)))
+                if (entry.Until <= clock.GetUtcNow() ||
+                    Accounts.Validate(entry.Principal, checkExpiration: entry.Connection != null) is not { } op ||
+                    !enabled.Contains(op) || !policy.Can(op, AccessPolicy.Read))
                 {
                     if (entry.Connection != null) ended.Add((entry.Connection, entry.Session));
                     _entries.Remove(id);

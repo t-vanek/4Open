@@ -19,7 +19,8 @@ public:
 		DWORD dwCharID,
 		DWORD dwKEY,
 		DWORD dwIPAddr,
-		WORD wPort);
+		WORD wPort,
+		const CString& recoveryProof);
 
 	void SendCS_ATTACK_REQ(
 		DWORD dwTargetID,

@@ -79,6 +79,8 @@ public sealed partial class Workspace
 
     partial void OnPageChanged(int value)
     {
+        if (value == 5) Security.RefreshCommand.Execute(null);
+        else Security.ClearPrivate();
         if (value != 3) AnnouncementFocus = null;
         if (value == 3 && !_openingResult && !(Busy && ShowingServices)) LoadTab();
     }

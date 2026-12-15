@@ -48,11 +48,27 @@ public sealed class GlobalDatabase
     /// TLogout did this on session end; the .NET port previously only cleared TCURRENTUSER on shutdown,
     /// so every reconnect hit the duplicate check. Char-stat persistence is left to the map server, so we
     /// delete the lock row directly rather than calling TLogout (which would also rewrite level/exp).</summary>
-    public async Task ReleaseCurrentUserAsync(uint userId, CancellationToken ct = default)
+    public async Task LeaveMapAsync(uint userId, uint charId, uint key, byte server, bool linkLost, CancellationToken ct = default)
     {
         await using var c = await OpenAsync(ct);
-        await using var cmd = new SqlCommand("DELETE FROM TCURRENTUSER WHERE dwUserID = @id", c);
+        // A delayed disconnect must never release the lock of a subsequent login.
+        await using var cmd = new SqlCommand("""
+            IF OBJECT_ID('dbo.TMapLeave','P') IS NOT NULL
+                EXEC dbo.TMapLeave @id,@char,@key,@server,@lost
+            ELSE DELETE FROM TCURRENTUSER WHERE dwUserID=@id AND dwKEY=@key
+            """, c);
         cmd.Parameters.Add(new SqlParameter("@id", SqlDbType.Int) { Value = unchecked((int)userId) });
+        cmd.Parameters.Add("@char", SqlDbType.Int).Value = unchecked((int)charId);
+        cmd.Parameters.Add("@key", SqlDbType.Int).Value = unchecked((int)key);
+        cmd.Parameters.Add("@server", SqlDbType.TinyInt).Value = server;
+        cmd.Parameters.Add("@lost", SqlDbType.Bit).Value = linkLost;
         await cmd.ExecuteNonQueryAsync(ct);
+    }
+
+    public async Task ExpireMapLoginsAsync()
+    {
+        await using var c = await OpenAsync(default);
+        await using var cmd = new SqlCommand("IF OBJECT_ID('dbo.TMapExpire','P') IS NOT NULL EXEC dbo.TMapExpire", c);
+        await cmd.ExecuteNonQueryAsync();
     }
 }

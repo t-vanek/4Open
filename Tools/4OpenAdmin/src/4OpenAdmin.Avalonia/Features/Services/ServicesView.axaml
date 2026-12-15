@@ -60,6 +60,7 @@
       </Setter>
     </Style>
     <Style Selector="ListBoxItem:pointerover"><Setter Property="Background" Value="{DynamicResource Raised}"/></Style>
+    <Style Selector="ListBoxItem:focus"><Setter Property="Background" Value="#283C55"/></Style>
     <Style Selector="ListBoxItem:selected"><Setter Property="Background" Value="#29394B"/></Style>
     <Style Selector="ListBoxItem:selected TextBlock.name"><Setter Property="Foreground" Value="{DynamicResource Gold}"/></Style>
     <Style Selector="Grid.historical"><Setter Property="Opacity" Value="0.7"/></Style>
@@ -550,6 +551,8 @@
                     <TextBlock Classes="caption" Text="Doporučení nemění AutoStart ani běh služeb." TextWrapping="Wrap" FontSize="12"/>
                   </StackPanel>
                 </Border>
+                <TextBlock Classes="caption" Text="{Binding WorldConnections}" TextWrapping="Wrap" LineHeight="19"
+                           IsVisible="{Binding WorldConnections, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
                 <TextBlock Classes="kicker" Foreground="{DynamicResource Muted}" Text="SOUVISEJÍCÍ SLUŽBY"/>
                 <TextBlock Classes="caption" Text="TControl nehlásí žádné související služby." TextWrapping="Wrap" IsVisible="{Binding !Conditions.Length}"/>
                 <ItemsControl ItemsSource="{Binding Conditions}">
@@ -621,6 +624,12 @@
             <TextBlock Classes="caption" Text="{Binding ActionNotice}" TextWrapping="Wrap" IsVisible="{Binding ActionNotice, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
             <Button Classes="primary" Name="RepairRestart" HorizontalAlignment="Stretch" Content="Opravit uložení restartu…" Command="{Binding PreviewServiceCommand}" CommandParameter="RepairRestart" IsVisible="{Binding RepairRestart}"/>
             <Button Classes="primary" HorizontalAlignment="Stretch" Content="Spustit…" Command="{Binding PreviewServiceCommand}" CommandParameter="Start" IsVisible="{Binding CanStart}"/>
+            <Grid ColumnDefinitions="*,*" ColumnSpacing="8" IsVisible="{Binding DockerStop}">
+              <Button Name="RestartContainer" Content="Restartovat…" HorizontalAlignment="Stretch" IsVisible="{Binding DockerRestart}"
+                      Command="{Binding PreviewServiceCommand}" CommandParameter="Restart"/>
+              <Button Name="StopContainer" Classes="danger" Grid.Column="1" Content="Zastavit…" HorizontalAlignment="Stretch"
+                      Command="{Binding PreviewServiceCommand}" CommandParameter="Stop"/>
+            </Grid>
             <Button Classes.primary="{Binding SuggestReconnect}" HorizontalAlignment="Stretch" Content="Obnovit spojení…" Command="{Binding PreviewServiceCommand}" CommandParameter="Reconnect" IsVisible="{Binding CanReconnect}"/>
             <StackPanel Spacing="8" IsVisible="{Binding MoreActions}">
               <ToggleButton Name="More" Content="Další akce  ⌄" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" MinHeight="38" IsChecked="{Binding ExpandedActions}"/>

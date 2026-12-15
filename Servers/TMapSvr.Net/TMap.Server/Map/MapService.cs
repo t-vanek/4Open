@@ -650,8 +650,14 @@ public sealed partial class MapService
 
     public ValueTask OnWorldConnectedAsync()
     {
+        if (_worldReady) return ValueTask.CompletedTask;
         _worldReady = true;
         SendMW_CONNECT_ACK();
+        foreach (var s in _state.AllInGame().Where(s => s.IsMain && s.EntryValidated && !s.TeleportPending))
+        {
+            s.RestoringWorld = true;
+            SendMW_ADDCHAR_ACK(s);
+        }
         _log.LogInformation("Announced to world: server {Server}, channels [{Channels}].",
             _opt.ServerId, string.Join(",", _opt.Channels));
         return ValueTask.CompletedTask;

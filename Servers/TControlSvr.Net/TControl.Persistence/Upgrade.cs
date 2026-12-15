@@ -63,6 +63,7 @@ public static class Upgrade
             : await db.Database.SqlQueryRaw<int>("SELECT COUNT(*) AS [Value] FROM sqlite_master WHERE type='table' AND name='ServiceActionReports'").SingleAsync();
         if (actions == 0) await InstallActions(db, sqlServer);
         await HistorySchema.Install(db, sqlServer);
+        await OperatorTables.Install(db, sqlServer);
     }
 
     private static async Task InstallActions(ControlDb db, bool sqlServer)

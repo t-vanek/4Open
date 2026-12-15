@@ -25,7 +25,8 @@ public sealed partial class ServiceRowViewModel
     // Keep filters stable on stale frames without presenting the last known state as live.
     internal ServiceCondition LastLiveCondition { get; private set; } = ServiceCondition.Unknown;
     internal string LastLiveLabel { get; private set; } = "Neověřeno";
-    internal bool LastLiveIssue { get; private set; }
+    internal string LastLiveStatus { get; private set; } = "Neověřeno";
+    internal ServiceIssue? LastLiveIssue { get; private set; }
     public bool Operational => Condition == ServiceCondition.Running;
     public bool Outage => Condition == ServiceCondition.Outage;
     public bool Transition => Condition is ServiceCondition.Starting or ServiceCondition.Stopping or ServiceCondition.Recovering;
@@ -84,7 +85,8 @@ public sealed partial class ServiceRowViewModel
         StateExplanation = Issue?.Title ?? StateExplanation;
         LastLiveCondition = Condition;
         LastLiveLabel = StateLabel;
-        LastLiveIssue = HasIssue;
+        LastLiveStatus = Status;
+        LastLiveIssue = Issue;
         var last = Timeline.FirstOrDefault();
         if (last?.Title == StateLabel && last.Detail == StateExplanation) return;
         Timeline = [new(frame.CapturedAt.ToLocalTime().ToString("d. M. HH:mm:ss"), StateLabel, StateExplanation, Condition),

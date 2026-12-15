@@ -72,6 +72,15 @@ internal sealed class GamePeer(ControlMailbox mailbox, ServiceInstance service, 
         return socket.GetStream().WriteAsync(ack.ToArray(), token);
     }
 
+    internal ValueTask ReplyWithUnnamedItems(uint key, CancellationToken token)
+    {
+        var ack = new PacketWriter(Msg.CT_ITEMFIND_ACK).WriteUInt16(3).WriteUInt32(key)
+            .WriteUInt16(12080).WriteByte(0).WriteString("")
+            .WriteUInt16(1).WriteByte(3).WriteString("Named")
+            .WriteUInt16(12081).WriteByte(0).WriteString("");
+        return socket.GetStream().WriteAsync(ack.ToArray(), token);
+    }
+
     public async ValueTask DisposeAsync()
     {
         connection.Close();

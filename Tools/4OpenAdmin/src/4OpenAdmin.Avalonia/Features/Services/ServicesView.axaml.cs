@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 
@@ -35,6 +36,28 @@ public sealed partial class ServicesView : UserControl
             GroupText.IsVisible = e.NewSize.Width >= 748;
         };
         BackToList.Click += (_, _) => ReturnToList();
+        ServiceList.ContainerClearing += (_, e) =>
+        {
+            if (e.Container is not { IsFocused: true, DataContext: ServiceRowViewModel row }) return;
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (ServiceList.IsEffectivelyVisible && TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() == null)
+                    ServiceList.ContainerFromItem(row)?.Focus();
+            }, DispatcherPriority.Loaded);
+        };
+        ServiceList.AddHandler(KeyDownEvent, (_, e) =>
+        {
+            if (e.Key != Key.Enter || e.KeyModifiers != KeyModifiers.None ||
+                e.Source is not ListBoxItem { DataContext: ServiceRowViewModel row }) return;
+            if (DataContext is not Workspace vm) return;
+            vm.Services.InspectRowCommand.Execute(row.Id);
+            e.Handled = true;
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (ServiceList.SelectedItem == row && BackToList.IsEffectivelyVisible)
+                    BackToList.Focus(NavigationMethod.Tab);
+            }, DispatcherPriority.Loaded);
+        }, RoutingStrategies.Tunnel);
     }
 
     private void ToggleGrouping(object? sender, RoutedEventArgs args)
@@ -45,10 +68,12 @@ public sealed partial class ServicesView : UserControl
 
     private void ReturnToList()
     {
-        var index = ServiceList.SelectedIndex;
+        var row = ServiceList.SelectedItem;
         Dispatcher.UIThread.Post(() =>
         {
-            if (index >= 0 && index < ServiceList.ItemCount)
+            // A telemetry update can reorder the rows before the list is visible again.
+            var index = row == null ? -1 : ServiceList.Items.IndexOf(row);
+            if (index >= 0)
             {
                 ServiceList.ScrollIntoView(index);
                 ServiceList.UpdateLayout();

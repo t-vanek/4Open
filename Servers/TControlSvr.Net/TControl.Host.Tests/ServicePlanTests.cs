@@ -5,6 +5,7 @@ using TControl.Protocol;
 using TControl.Server;
 using TControl.Server.Control;
 using TControl.Server.Ops;
+using System.Net.Http.Json;
 
 namespace TControl.Host.Tests;
 
@@ -50,6 +51,59 @@ public class ServicePlanTests
     private ServiceActionPlan? Plan(uint id = 1, string action = "Stop", bool? enabled = null, int seconds = 0) =>
         ServicePlans.Capture(_worker, _driver, _epoch, new(true, 5), new(Guid.NewGuid(), id, action, enabled),
             DateTimeOffset.UtcNow.AddSeconds(seconds), out _);
+
+    [Fact]
+    public async Task DockerWorldAffectsOnlyItsContainerAndReplacementInvalidatesThePlan()
+    {
+        var handler = new ContainerHandler();
+        using var docker = new DockerControl(TimeProvider.System, new HttpClient(handler) { BaseAddress = new("http://localhost/") });
+        var world = new ServiceInstance
+        {
+            Id = 1, Group = new() { GroupId = 1 }, Name = "TWORLD_GSP", ServerId = 1,
+            Machine = new() { Name = "worldsvr" }, SvrType = new() { Type = Proto.SVRGRP_WORLDSVR }
+        };
+        _worker.State.Services[1] = world;
+        await _worker.OnTickAsync();
+        ServiceActionPlan? Capture(string action) => ServicePlans.Capture(_worker, _driver, _epoch,
+            new(true, 5), new(Guid.NewGuid(), world.Id, action), DateTimeOffset.UtcNow, out _, docker);
+        Assert.Null(Capture("Stop"));
+        await docker.Poll("worldsvr", default);
+        Assert.Null(Capture("Start"));
+        Assert.Null(Capture("RestartPolicy"));
+        Assert.NotNull(Capture("Restart"));
+        Assert.Null(Plan(2, "Restart"));
+        var plan = Capture("Stop")!;
+        Assert.False(plan.WholeGroup);
+        Assert.Equal("worldsvr", Assert.Single(plan.Targets).Container);
+        handler.Identity = Guid.NewGuid();
+        await docker.Poll("worldsvr", default);
+        Assert.False(ServicePlans.Matches(plan, Capture("Stop")));
+        var current = Capture("Stop")!;
+        var step = Assert.Single(await ServicePlans.Begin(_worker, current, docker));
+        Assert.True(step.Success);
+        Assert.True(_worker.State.Services[2].ManagerControl);
+        Assert.Equal(0, _driver.Stops);
+        Assert.NotNull(Capture("Start"));
+        Assert.Null(Capture("Stop"));
+        Assert.Null(Capture("Restart"));
+    }
+
+    private sealed class ContainerHandler : HttpMessageHandler
+    {
+        public Guid Identity = Guid.NewGuid();
+        private bool _running = true;
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+        {
+            if (request.Method == HttpMethod.Post)
+            {
+                Assert.Equal($"/worldsvr/Stop/{Identity:D}", request.RequestUri!.AbsolutePath);
+                Identity = Guid.NewGuid();
+                _running = false;
+                return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.NoContent));
+            }
+            return Task.FromResult(new HttpResponseMessage { Content = JsonContent.Create(new { Identity, Running = _running }) });
+        }
+    }
 
     [Fact]
     public async Task WorldSuppressionAndPersistenceRepairAreSeparateEffects()
@@ -111,9 +165,27 @@ public class ServicePlanTests
             ["ServiceGroups:Roles:1"] = "1,2", [$"ServiceGroups:Operators:{op.Id:D}"] = "2,3"
         }).Build());
         Assert.False(policy.AllowsServiceGroup(op, null));
+        Assert.Equal(new byte[] { 2 }, policy.ServiceGroups(op));
         Assert.False(policy.AllowsServiceGroup(op, 1));
         Assert.True(policy.AllowsServiceGroup(op, 2));
         Assert.False(policy.AllowsServiceGroup(op, 3));
         Assert.True(policy.InGroup(op, 3));
+    }
+
+    [Theory]
+    [InlineData("", null)]
+    [InlineData(null, "invalid,256")]
+    [InlineData("1", "2")]
+    public void EmptyServiceScopeNeverGrantsGlobalOrGroupAccess(string? role, string? personal)
+    {
+        var op = new Operator(Guid.NewGuid(), 1, Guid.NewGuid());
+        var policy = new AccessPolicy(new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ServiceGroups:Roles:1"] = role, [$"ServiceGroups:Operators:{op.Id:D}"] = personal
+        }).Build());
+        Assert.Empty(policy.ServiceGroups(op)!);
+        Assert.False(policy.AllowsServiceGroup(op, null));
+        Assert.False(policy.AllowsServiceGroup(op, 1));
+        Assert.False(policy.AllowsServiceGroup(op, 2));
     }
 }

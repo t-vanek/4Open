@@ -126,7 +126,7 @@ public sealed partial class ServicesViewModel : ObservableObject
         Summary = Message = Attention = SourceLabel = "";
     }
 
-    internal void Update(MonitoringFrame frame, IReadOnlyList<string>? permissions = null)
+    internal void Update(MonitoringFrame frame, IReadOnlyList<string>? permissions = null, IServiceManagement? management = null)
     {
         uint? reselect = null;
         if (Inspecting && (_frame?.Cursor.ServerEpoch != frame.Cursor.ServerEpoch ||
@@ -149,7 +149,7 @@ public sealed partial class ServicesViewModel : ObservableObject
         Message = frame.Source switch
         {
             MonitoringSource.Live => $"TControl   ·   Snímek {age}",
-            MonitoringSource.Offline => $"Spojení s TControlem přerušeno. Zkontrolujte síť nebo VPN. Poslední snímek {age}",
+            MonitoringSource.Offline => $"Spojení s TControlem přerušeno. Připojuji se znovu na pozadí. Poslední snímek {age}",
             MonitoringSource.Delayed when frame.LastCycle is { } cycle &&
                 frame.ServerNow - cycle >= TimeSpan.FromSeconds(5) => "TControl   ·   Monitorovací cyklus je opožděný",
             MonitoringSource.Delayed => $"TControl   ·   Opožděná data   ·   Snímek {age}",
@@ -164,7 +164,7 @@ public sealed partial class ServicesViewModel : ObservableObject
             if (!_byId.TryGetValue(service.Id, out var row))
                 _byId.Add(service.Id, row = new(service.Id));
             row.Topology = Topology;
-            row.Update(frame, service, permissions);
+            row.Update(frame, service, management?.AllowsServiceGroup(service.GroupId) == false ? [] : permissions);
         }
         _all = _byId.Values.OrderBy(r => frame.Services[r.Id].GroupId).ThenBy(r => r.Id).ToArray();
         var groups = _all.Select(r => r.Group).Distinct().Prepend(AllGroups).ToArray();
@@ -210,14 +210,15 @@ public sealed partial class ServicesViewModel : ObservableObject
         bool Contains(string text) => text.Contains(query, StringComparison.OrdinalIgnoreCase);
         bool Matches(ServiceRowViewModel r) =>
             (Group is null or AllGroups || r.Group == Group) && (Type is null or AllTypes || r.Type == Type) &&
-            (State is null or AllStates || (State is "Odpojeno" or "Bez odezvy" ? r.Status == State : r.LastLiveLabel == State)) &&
+            (State is null or AllStates || (State is "Odpojeno" or "Bez odezvy" ? r.LastLiveStatus == State : r.LastLiveLabel == State)) &&
             (query.Length == 0 || Contains(r.Name) || Contains(r.Group) || Contains(r.Type) || Contains(r.Machine) ||
-                Contains(r.StateLabel) || Contains(r.Id.ToString()) || Contains(r.Issue?.Summary ?? "") || Contains(r.Process) || Contains(r.Link) || Contains(r.Status));
+                Contains(r.LastLiveLabel) || Contains(r.Id.ToString()) || Contains(r.LastLiveIssue?.Summary ?? "") ||
+                Contains(r.Process) || Contains(r.Link) || Contains(r.LastLiveStatus));
         HasFilters = OnlyRunning || OnlyOutages || OnlyProblems || OnlyUnverified || query.Length != 0 || Group is not (null or AllGroups) ||
             Type is not (null or AllTypes) || State is not (null or AllStates);
         var matches = _all.Where(Matches).ToArray();
         AllLabel = $"Všechny  {matches.Length}";
-        bool AttentionNeeded(ServiceRowViewModel r) => r.LastLiveIssue;
+        bool AttentionNeeded(ServiceRowViewModel r) => r.LastLiveIssue != null;
         ProblemLabel = $"Ke kontrole  {matches.Count(AttentionNeeded)}";
         UnverifiedLabel = $"Neověřené  {matches.Count(r => r.Unverified)}";
         var visible = Arrange(OnlyRunning ? matches.Where(r => r.LastLiveCondition == ServiceCondition.Running).ToArray() :

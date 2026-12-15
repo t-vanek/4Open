@@ -39,7 +39,7 @@ public sealed class HistoryReader(IDbContextFactory<ControlDb> factory, IDataPro
     public async Task<Reply<ServiceHistoryPage>> List(Guid actor, ServiceHistoryQuery q, CancellationToken token)
     {
         if (!Valid(q.FromUtc, q.UntilUtc, q.Limit) ||
-            q.Action != null && AccessPolicy.ForService(q.Action) == null ||
+            q.Action != null && !AccessPolicy.IsServiceAction(q.Action) ||
             q.States is { Length: 0 or > 6 } || q.States?.Any(s => s is not
                 ("Accepted" or "Applied" or "Rejected" or "Partial" or "Failed" or "Unknown")) == true)
             return new(q.RequestId, null, new("InvalidRequest"));

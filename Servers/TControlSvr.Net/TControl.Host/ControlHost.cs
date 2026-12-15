@@ -86,6 +86,11 @@ public static class ControlHost
         services.AddSingleton<ControlMailbox>();
         services.AddHostedService<FourOpen.Hosting.ManagedProcessLifetime>();
         services.AddHostedService<ControlWorker>();
+        if (config.GetValue<bool>("Control:DockerControl"))
+        {
+            services.AddSingleton<DockerControl>();
+            services.AddHostedService(sp => sp.GetRequiredService<DockerControl>());
+        }
         services.AddSingleton(TimeProvider.System);
         services.AddSingleton<AccessPolicy>();
         services.AddSingleton<AuditLog>();
@@ -121,6 +126,8 @@ public static class ControlHost
         services.AddRateLimiter(o =>
         {
             o.RejectionStatusCode = 429;
+            o.AddPolicy("recovery", http => RateLimitPartition.GetFixedWindowLimiter(LoginProtection.Peer(http),
+                _ => new FixedWindowRateLimiterOptions { PermitLimit = 12, Window = TimeSpan.FromMinutes(1) }));
             o.AddPolicy("login", http => RateLimitPartition.GetFixedWindowLimiter(http.Connection.RemoteIpAddress?.ToString() ?? "local",
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = 60, Window = TimeSpan.FromMinutes(1) }));
         });

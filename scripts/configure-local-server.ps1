@@ -4,7 +4,8 @@
 #Requires -Version 7.4
 param(
     [string]$BackupDirectory = "",
-    [string]$ClientAddress = "127.0.0.1"
+    [string]$ClientAddress = "127.0.0.1",
+    [switch]$Admin
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -12,6 +13,14 @@ $repo = Split-Path $PSScriptRoot -Parent
 $runtime = Join-Path $repo '.runtime'
 $envFile = Join-Path $repo '.env'
 $utf8 = [Text.UTF8Encoding]::new($false)
+if ($Admin) {
+    if ($PSBoundParameters.ContainsKey('ClientAddress') -and $ClientAddress -ne '127.0.0.2') {
+        throw 'The local admin Compose file binds the game to 127.0.0.2.'
+    }
+    $ClientAddress = '127.0.0.2'
+    dotnet dev-certs https --check --trust
+    if ($LASTEXITCODE) { throw 'A trusted localhost development certificate is required for 4OpenAdmin.' }
+}
 $address = $null
 if (-not [Net.IPAddress]::TryParse($ClientAddress, [ref]$address) -or
     $address.AddressFamily -ne [Net.Sockets.AddressFamily]::InterNetwork) {
@@ -155,4 +164,13 @@ GO
 } finally { $world.Dispose(); $map.Dispose(); $control.Dispose(); $mail.Dispose() }
 if (-not $IsWindows) { & chmod -R go-rwx $runtime }
 Write-Host 'Local configuration ready in .runtime; secrets remain in ignored files.'
-Write-Host "Client endpoint: ${ClientAddress}:4816. Mailpit: http://127.0.0.1:8025"
+if ($Admin) {
+    $directory = New-Item -ItemType Directory -Force -Path (Join-Path $runtime 'certs/admin')
+    & "$PSScriptRoot/initialize-admin-keys.ps1" -Password $settings.PEER_CERT_PASSWORD
+    dotnet dev-certs https -ep (Join-Path $directory.FullName 'localhost.pfx') -p $settings.PEER_CERT_PASSWORD
+    if ($LASTEXITCODE) { throw 'Cannot export the HTTPS development certificate.' }
+    Write-Host '4OpenAdmin: https://localhost:7443. Game: 127.0.0.2:4816. Mailpit: http://127.0.0.1:18025'
+    Write-Host 'docker compose -p 4open -f docker-compose.yml -f docker-compose.admin.yml up -d --build'
+} else {
+    Write-Host "Client endpoint: ${ClientAddress}:4816. Mailpit: http://127.0.0.1:8025"
+}

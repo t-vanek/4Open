@@ -63,6 +63,8 @@ public partial class WorkspaceTests
         Assert.Equal(101u, related.Id);
         Assert.True(related.Warning);
         Assert.Contains("Registraci Mapy nelze ověřit", related.Explanation);
+        Assert.Contains("Registrovaná spojení: 0", view.WorldConnections);
+        Assert.DoesNotContain("World 02", view.WorldConnections);
         Assert.Contains("Služba odpovídá", related.Explanation);
         Assert.Null(view.PriorityService);
         Assert.Contains("World 01", view.Selected.Dependencies);
@@ -83,6 +85,7 @@ public partial class WorkspaceTests
         session.Online = false;
         await vm.Tick();
         Assert.Empty(view.Conditions);
+        Assert.Empty(view.WorldConnections);
         Assert.Equal("Neověřeno", view.Selected.Suggestion);
         session.Online = true;
         session.Frame = f with { HasObservation = false, Advice = ImmutableDictionary<uint, ServiceAdvice>.Empty };
@@ -91,6 +94,43 @@ public partial class WorkspaceTests
         Assert.Empty(view.Conditions);
         Assert.Equal(0, session.Submissions);
         window.Close();
+    }
+
+    [Fact]
+    public void WorldCountCannotProveMapRegistrationOrSurviveAReplacedLink()
+    {
+        var f = DiagnosticFrame();
+        var view = new ServicesViewModel();
+        var sample = f.Samples[101] with { Sessions = 7 };
+        f = f with { Samples = f.Samples.SetItem(101, sample) };
+        view.Update(f);
+        view.Selected = view.Rows.Single(x => x.Id == 103);
+        view.DetailTab = "policy";
+        Assert.Contains("Registrovaná spojení: 7", view.WorldConnections);
+        Assert.Contains("nelze ověřit", Assert.Single(view.Conditions).Explanation);
+
+        var next = f.ServerNow.AddSeconds(1);
+        var world = f.Services[101] with { LinkGeneration = 4, ConnectedAtUtc = next };
+        var restarted = f with { Services = f.Services.SetItem(101, world), ServerNow = next, CapturedAt = next };
+        view.Update(restarted);
+        Assert.DoesNotContain("spojení: 7", view.WorldConnections);
+        var current = restarted with
+        {
+            Samples = f.Samples.SetItem(101, sample with { LinkGeneration = 4, ReceivedAt = next, Sessions = 1 })
+        };
+        view.Update(current);
+        Assert.Contains("Registrovaná spojení: 1", view.WorldConnections);
+        view.Update(current with { Services = current.Services.SetItem(103,
+            f.Services[103] with { LinkGeneration = 5, ConnectedAtUtc = next.AddMilliseconds(10) }) });
+        Assert.Contains("Čekáme", view.WorldConnections);
+        view.Update(current with { ServerNow = next.AddSeconds(61) });
+        Assert.Contains("Čekáme", view.WorldConnections);
+        view.Update(current with { HasObservation = false, Advice = ImmutableDictionary<uint, ServiceAdvice>.Empty });
+        Assert.Empty(view.Conditions);
+        Assert.Contains("nepotvrzuje", view.WorldConnections);
+        view.Update(current with { Services = current.Services.Remove(101) });
+        Assert.Contains("chybí World", view.WorldConnections);
+        Assert.DoesNotContain("World 02", view.WorldConnections);
     }
 
     [AvaloniaFact]

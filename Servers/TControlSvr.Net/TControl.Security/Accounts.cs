@@ -94,7 +94,19 @@ public sealed class Accounts(IDbContextFactory<ControlDb> factory, IDataProtecti
         return result.Account;
     }
 
-    private sealed record Pending(Guid Id, Guid Stamp, int Role, string Binding, DateTimeOffset Expires);
+    private sealed record Pending(Guid Id, Guid Stamp, int Role, string Binding, DateTimeOffset Expires, string Login);
+    public string? PendingLogin(string challenge, string binding)
+    {
+        lock (_pending) return _pending.TryGetValue(challenge, out var item) && item.Binding == binding
+            && item.Expires > clock.GetUtcNow() ? item.Login : null;
+    }
+
+    public async Task<bool> MatchesPassword(Account account, string password, CancellationToken token)
+    {
+        await using var db = await factory.CreateDbContextAsync(token);
+        var verified = await VerifyPassword(db, account.Login, password, token);
+        return verified != null && verified.Id == account.Id && verified.Stamp == account.Stamp;
+    }
     private readonly Dictionary<string, Pending> _pending = new(StringComparer.Ordinal);
 
     // A continuation is issued only after password verification. Never store the password,
@@ -117,7 +129,7 @@ public sealed class Accounts(IDbContextFactory<ControlDb> factory, IDataProtecti
                     foreach (var key in _pending.Where(p => p.Value.Expires <= now).Select(p => p.Key).ToArray())
                         _pending.Remove(key);
                     if (_pending.Count >= 512) throw new InvalidOperationException("MFA capacity reached.");
-                    _pending.Add(challenge, new(account.Id, account.Stamp, account.Role, binding, now.AddSeconds(90)));
+                    _pending.Add(challenge, new(account.Id, account.Stamp, account.Role, binding, now.AddSeconds(90), account.Login));
                 }
                 return (null, challenge);
             }

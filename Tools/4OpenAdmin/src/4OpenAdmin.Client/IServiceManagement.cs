@@ -5,6 +5,9 @@ namespace FourOpen.Admin.Client;
 public interface IServiceManagement
 {
     bool SupportsServicePlans { get; }
+    IReadOnlyList<byte>? AllowedServiceGroups => null;
+    bool AllowsServiceGroup(byte? group) =>
+        AllowedServiceGroups is not { } allowed || group.HasValue && allowed.Contains(group.Value);
     Guid OperatorId { get; }
     Uri Server { get; }
     Task<ServiceActionPlan> PreviewServiceActionAsync(ServiceActionQuery query, CancellationToken token = default);

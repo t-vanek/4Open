@@ -15,11 +15,14 @@ public sealed record ServiceIssue(string Title, string Next, int Priority, bool 
         if (frame.Source != MonitoringSource.Live) return null;
         bool Allowed(string permission) => permissions == null || permissions.Contains("operations.read.own") && permissions.Contains(permission);
         if (service.RestartPersisted == false || advice?.Reason == PolicyReason.RestartNotSaved)
-            return new("Nastavení restartu se neuložilo", Allowed("services.restart-policy.write")
+        {
+            bool canRepair = Allowed("services.restart-policy.write") &&
+                service is { ControlMode: "Managed", RestartEnabled: not null, RestartPersisted: false };
+            return new("Nastavení restartu se neuložilo", canRepair
                 ? "Před restartem TControlu zvolte „Opravit uložení restartu“."
                 : "Požádejte správce, aby znovu uložil nastavení restartu.", 1,
-                ActionLabel: Allowed("services.restart-policy.write") && service is { ControlMode: "Managed", RestartEnabled: not null, RestartPersisted: false }
-                    ? "Přejít k opravě" : null);
+                ActionLabel: canRepair ? "Přejít k opravě" : null);
+        }
         if (advice?.Reason == PolicyReason.InProgress) return null;
         if (health.Process == ServiceStatus.Stopped && service.LinkState == "Connected")
             return new("Zastavený proces má aktivní spojení", "Před spuštěním ověřte, který proces je připojený.", 1);
@@ -30,7 +33,7 @@ public sealed record ServiceIssue(string Title, string Next, int Priority, bool 
                     ? "Proces běží. Zkontrolujte síť a protokol služby."
                     : "Ověřte běh služby na serveru a dostupnost sítě.", 2);
             if (health.Response == ServiceResponse.Timeout)
-                return new("Přes minutu bez odpovědi", Allowed("services.reconnect")
+                return new("Přes minutu bez odpovědi", Allowed("services.reconnect") && service.LinkGeneration > 0
                     ? "Zkontrolujte vytížení serveru a zkuste obnovit spojení."
                     : "Zkontrolujte vytížení serveru a požádejte správce o obnovení spojení.", 2);
         }
@@ -55,6 +58,10 @@ public sealed record ServiceIssue(string Title, string Next, int Priority, bool 
         }
         if (health.Process == ServiceStatus.Stopped)
         {
+            if (service.ControlMode == "Docker")
+                return new("Kontejner je zastavený", Allowed("services.start")
+                    ? "Ověřte plán odstávky. Službu lze spustit v detailu."
+                    : "Ověřte plán odstávky u správce služby.", 4);
             if (advice?.Recommendation is Recommendation.Wait or Recommendation.WouldStart) return null;
             if (advice?.Reason == PolicyReason.WorldRestartDisabled)
                 return new("World má zakázaný restart", "Před spuštěním ověřte plán odstávky celé skupiny.", 4, true);

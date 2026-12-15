@@ -177,7 +177,11 @@ public sealed class MapWorker : BackgroundService
                         if (item.Client!.State is Map.ClientSession cs) await service.DispatchClientAsync(cs, item.Packet!);
                         break;
                     case BatchKind.ClientDisconnected:
-                        if (item.Client!.State is Map.ClientSession ds) await service.OnClientDisconnectAsync(ds);
+                        // Keep the normal save and cleanup, but let the lost World link
+                        // suspend the login rather than race it with an explicit logout.
+                        if (token.IsCancellationRequested && service.WorldReady) service.OnWorldDisconnect();
+                        if (item.Client!.State is Map.ClientSession ds)
+                            await service.OnClientDisconnectAsync(ds);
                         break;
                     case BatchKind.WorldConnected: await service.OnWorldConnectedAsync(); break;
                     case BatchKind.WorldPacket: await service.DispatchWorldAsync(item.Packet!); break;

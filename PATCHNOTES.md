@@ -242,9 +242,31 @@ Na třetí trase trvalo načtení mapy **78 ms**. Celý první interval po telep
 
 ## 4OpenAdmin · připravované změny
 
+### 4OpenAdmin 0.2.1 · Přihlašovací formulář
+
+Přepínač světlého a tmavého vzhledu je uprostřed nad formulářem. Úvodní pokyn nyní zní „Zadejte své uživatelské jméno a heslo.“
+
 ### 4OpenAdmin 0.2.0 · Přihlášení a obnova přístupu
 
 Přihlášení a obnova účtu mají společné rozložení se světlým i tmavým vzhledem, původním logem 4Open a ukazatelem dostupnosti serveru. Při obnově hesla vidíte, ve kterém kroku jste. Pokud nemáte přístup k ověřovací aplikaci, můžete přejít z výzvy k zadání kódu přímo na obnovu přístupu.
+
+### 4OpenAdmin 0.1.20 a TControl preview.10 · Zabezpečení operátorů
+
+Přihlašovací okno nově nabízí obnovu hesla a přístupu ke druhému faktoru. V modulu Bezpečnost můžete ověřit e-mail, nastavit TOTP a získat deset záložních kódů. Správci mohou sledovat relace, odvolat přístup, vyřizovat žádosti o pomoc a měnit pravidla dočasných blokací. [Nastavení a obnova](Tools/4OpenAdmin/docs/README.md#přístup-operátorů-od-0120).
+
+Po restartu Worldu Mapa znovu zaregistruje připojené postavy. Po restartu Mapy se aktualizovaný TClient pokusí hráče automaticky vrátit do hry pomocí jednorázového tokenu. Pokud se počty hráčů ve Worldu a na Mapách déle rozcházejí, 4OpenAdmin na rozdíl upozorní.
+
+V detailu služeb World a Mapa v místním Dockeru můžete spustit, zastavit nebo restartovat vybraný kontejner. Před potvrzením uvidíte cíl a dopad na hráče. Výsledek najdete v Operacích. Když nelze ověřit stav kontejneru, aplikace zásahy zablokuje.
+
+Na kartě Diagnostika najdete graf odezvy za poslední půlhodinu, historii výpadků, stav obnovy tokenu a export do JSON. Klient kontroluje spojení po návratu z nečinnosti a po změně sítě. Čekání na další pokus lze přeskočit tlačítkem Připojit ihned.
+
+Po výpadku spojení s TControlem se 4OpenAdmin automaticky připojuje na pozadí. Dokud nedostane čerstvá data, zobrazuje poslední známý stav a blokuje zásahy. Odeslané příkazy neopakuje. Pokud přihlášení ztratí platnost, je třeba se přihlásit znovu.
+
+Vyhledávání podle ID funguje i v katalogu s bezejmennými předměty. Pokud takovou položku vyhledáte přímo, desktop zobrazí „Bez názvu“. Na kartě Závislosti přibyl počet registrovaných spojení Worldu s časem měření. Ověření konkrétní Mapy stále vyžaduje protokol Worldu.
+
+Při výpadku monitoringu zůstává v seznamu poslední výběr i při hledání podle textu hlášky. Po obnovení spojení se filtr přepočítá z nových dat. S aktualizovaným TControlem desktop nabízí zásahy jen v povolených skupinách. Ostatní skupiny lze dál sledovat.
+
+V seznamu služeb otevře Enter detail a přesune fokus na tlačítko zavření. Escape vrátí fokus na stejnou službu i po změně řazení. [Místní Docker pro 4OpenAdmin](Tools/4OpenAdmin/docs/README.md#místní-docker-pro-4openadmin-ve-windows) spustí TControl.Host s HTTPS a zobrazí jen nakonfigurovaný World a Mapu.
 
 <a name="4openadmin-0110"></a>
 

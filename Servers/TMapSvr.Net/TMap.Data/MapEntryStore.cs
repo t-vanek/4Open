@@ -23,7 +23,7 @@ public sealed partial class GameDatabase : IMapEntryStore
         await using var global = new SqlConnection(_globalCs);
         await global.OpenAsync();
         await using var login = new SqlCommand(
-            "SELECT 1 FROM TCURRENTUSER WHERE dwUserID = @user AND dwKEY = @key", global);
+            "SELECT 1 FROM TCURRENTUSER WHERE dwUserID = @user AND dwKEY = @key AND bLocked = 0", global);
         login.Parameters.Add(new SqlParameter("@user", SqlDbType.Int) { Value = unchecked((int)entry.UserId) });
         login.Parameters.Add(new SqlParameter("@key", SqlDbType.Int) { Value = unchecked((int)entry.Key) });
         if (await login.ExecuteScalarAsync() is null) return false;

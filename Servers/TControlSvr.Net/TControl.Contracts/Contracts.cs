@@ -48,7 +48,10 @@ public sealed record OpenedSession(Guid SessionId, long Generation,
     public Guid OperatorId { get; init; }
     public bool SupportsServiceHistory { get; init; }
     public bool SupportsAuditSearch { get; init; }
+    public bool SupportsSecurity { get; init; }
     public bool SupportsServicePlans { get; init; }
+    // Null for unrestricted sessions and older hosts. Any list excludes global writes.
+    public byte[]? AllowedServiceGroups { get; init; }
 }
 public sealed record Query(Guid RequestId);
 public sealed record AuditQuery(Guid RequestId, int Limit);
@@ -130,7 +133,10 @@ public sealed record ServiceActionQuery(Guid RequestId, uint ServiceId, string A
 public sealed record ConfirmServiceAction(Guid RequestId, Guid OperationId, Guid PlanId);
 public sealed record ServiceActionTarget(uint ServiceId, string Name, byte GroupId, uint StatusCode,
     bool Managed, bool RestartEnabled, bool RestartPersisted, bool Connected, long LinkGeneration,
-    Guid Lifecycle, Guid? ProcessIdentity, uint? Users, DateTimeOffset? MeasuredAtUtc);
+    Guid Lifecycle, Guid? ProcessIdentity, uint? Users, DateTimeOffset? MeasuredAtUtc)
+{
+    public string? Container { get; init; }
+}
 public sealed record ServiceActionPlan(Guid PlanId, Guid ServerEpoch, DateTimeOffset ExpiresUtc,
     uint ServiceId, string Action, bool? Enabled, AutoStartSetting AutoStart, bool WholeGroup,
     ServiceActionTarget[] Targets, int StopTimeoutSeconds);

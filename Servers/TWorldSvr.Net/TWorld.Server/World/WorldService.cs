@@ -145,7 +145,7 @@ public sealed partial class WorldService
         {
             _state.Servers.Remove(session.WId);
             foreach (var ch in _state.Characters.Values.Where(c => c.MainId == session.ServerId).ToList())
-                CloseChar(ch);
+                CloseChar(ch, linkLost: true);
             _log.LogInformation("Map server {Sid} unregistered.", session.ServerId);
         }
     }
@@ -1012,7 +1012,7 @@ public sealed partial class WorldService
 
     // ===== helpers =====
 
-    private void CloseChar(Character ch)
+    private void CloseChar(Character ch, bool linkLost = false)
     {
         if (_state.Bow is not null) BowDeleteFromQueue(ch.CharId, ch.Key);
         if (_state.Br is not null)
@@ -1039,12 +1039,12 @@ public sealed partial class WorldService
 
         // Release the account's login lock so a return-to-character-select reconnect isn't rejected as a
         // duplicate login (TLogin's TCURRENTUSER check). The C++ TLogout did this; the .NET port omitted it.
-        if (_globalDb is not null) _ = ReleaseLoginLockAsync(ch.UserId);
+        if (_globalDb is not null) _ = ReleaseLoginLockAsync(ch.UserId, ch.CharId, ch.Key, ch.MainId, linkLost);
     }
 
-    private async Task ReleaseLoginLockAsync(uint userId)
+    private async Task ReleaseLoginLockAsync(uint userId, uint charId, uint key, byte server, bool linkLost)
     {
-        try { await _globalDb!.ReleaseCurrentUserAsync(userId); }
+        try { await _globalDb!.LeaveMapAsync(userId, charId, key, server, linkLost); }
         catch (Exception ex) { _log.LogWarning(ex, "Release login lock (TCURRENTUSER) failed for user {User}.", userId); }
     }
 

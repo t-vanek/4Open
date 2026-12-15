@@ -104,15 +104,13 @@
         <Button Classes="link back" Content="←   Zpět" Command="{Binding RecoveryCommand}" CommandParameter="Back"
                 IsVisible="{Binding Recovering}" IsEnabled="{Binding !SigningIn}" TabIndex="10"/>
         <Button Classes="link back" Content="←   Zpět" Command="{Binding CancelLoginCommand}" IsVisible="{Binding MfaStep}" TabIndex="10"/>
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="12">
-          <Grid IsVisible="{Binding Verified}">
-            <Button Name="Switch" Content="Změnit prostředí" Classes="link" IsVisible="{Binding MultipleEnvironments}"
-                    IsEnabled="{Binding !SigningIn}" Command="{Binding ChangeEnvironmentCommand}" TabIndex="11"/>
-          </Grid>
-          <Button Name="ThemeSwitch" Classes="flat" ToolTip.Tip="Přepnout světlý a tmavý vzhled" AutomationProperties.Name="Přepnout vzhled" TabIndex="12">
-            <Path Classes="icon" StrokeThickness="1.3" Data="M8 12A4 4 0 1 1 16 12A4 4 0 1 1 8 12 M12 2V4M12 20V22M2 12H4M20 12H22 M5 5L6 6M18 18L19 19M5 19L6 18M18 6L19 5"/>
-          </Button>
-        </StackPanel>
+        <Grid HorizontalAlignment="Right" IsVisible="{Binding Verified}">
+          <Button Name="Switch" Content="Změnit prostředí" Classes="link" IsVisible="{Binding MultipleEnvironments}"
+                  IsEnabled="{Binding !SigningIn}" Command="{Binding ChangeEnvironmentCommand}" TabIndex="11"/>
+        </Grid>
+        <Button Name="ThemeSwitch" Classes="flat" HorizontalAlignment="Center" VerticalAlignment="Center" ToolTip.Tip="Přepnout světlý a tmavý vzhled" AutomationProperties.Name="Přepnout vzhled" TabIndex="12">
+          <Path Classes="icon" StrokeThickness="1.3" Data="M8 12A4 4 0 1 1 16 12A4 4 0 1 1 8 12 M12 2V4M12 20V22M2 12H4M20 12H22 M5 5L6 6M18 18L19 19M5 19L6 18M18 6L19 5"/>
+        </Button>
       </Grid>
       <ScrollViewer Grid.Row="1" Name="FormScroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
         <Grid Name="Step" VerticalAlignment="Center">
@@ -129,7 +127,7 @@
             <Grid IsVisible="{Binding !Recovering}">
               <StackPanel Name="Credentials" IsVisible="{Binding !MfaStep}" IsEnabled="{Binding !SigningIn}" Classes.dense="{Binding HasPicture}">
                 <TextBlock Classes="title" Text="Přihlášení"/>
-                <TextBlock Classes="description" Text="Použijte svůj účet operátora." IsVisible="{Binding !HasPicture}"/>
+                <TextBlock Classes="description" Text="Zadejte své uživatelské jméno a heslo." IsVisible="{Binding !HasPicture}"/>
                 <StackPanel Classes="fields">
                   <StackPanel>
                     <TextBlock Classes="label" Text="Uživatelské jméno"/>

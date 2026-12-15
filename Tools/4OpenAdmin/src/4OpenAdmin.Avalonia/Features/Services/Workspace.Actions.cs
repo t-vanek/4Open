@@ -15,6 +15,7 @@ public sealed partial class Workspace
     [ObservableProperty] private bool moreActions, suggestReconnect, expandedActions;
     [ObservableProperty] private bool canReadGame, canReadServices, showActions, reviewing;
     [ObservableProperty] private bool canStart, canStop, canReconnect, canRestart, canAuto;
+    [ObservableProperty] private bool dockerStop, dockerRestart;
     [ObservableProperty] private string startHint = "", stopHint = "", reconnectHint = "", restartHint = "", autoHint = "";
     [ObservableProperty] private string autoLabel = "", restartLabel = "", reviewTitle = "", reviewWarning = "",
         reviewSummary = "", reviewExpiry = "", confirmLabel = "";
@@ -36,17 +37,28 @@ public sealed partial class Workspace
     private void UpdateServiceActions(MonitoringFrame frame)
     {
         if (_session is not { } session) return;
-        bool supported = session is IServiceManagement { SupportsServicePlans: true };
+        var management = session as IServiceManagement;
+        bool supported = management?.SupportsServicePlans == true;
         CanReadServices = supported && session.Permissions.Contains("operations.read.own");
         if (!CanReadServices || !session.Permissions.Contains("services.read") ||
             _hideSubmission != 0 && Environment.TickCount64 >= _hideSubmission) ClearSubmission();
         var selected = frame.Services.GetValueOrDefault(Services.Selected?.Id ?? 0);
         ShowActions = selected != null;
-        string Reason(string permission) => !supported ? "Pro ovládání je potřeba TControl preview.7 nebo novější." :
-            frame.Source != MonitoringSource.Live ? "Čekáme na aktuální data TControlu." :
-            !CanReadServices || !session.Permissions.Contains(permission) ? "Chybí oprávnění." : "";
+        bool outsideGroup = selected != null && management?.AllowsServiceGroup(selected.GroupId) == false;
+        string Reason(string permission)
+        {
+            if (management?.SupportsServicePlans != true) return "Pro ovládání je potřeba TControl preview.7 nebo novější.";
+            if (frame.Source != MonitoringSource.Live) return "Čekáme na aktuální data TControlu.";
+            if (!CanReadServices || !session.Permissions.Contains("services.read") || !session.Permissions.Contains(permission))
+                return "Chybí oprávnění.";
+            if (permission == "services.autostart.write")
+                return management.AllowsServiceGroup(null) ? "" : "AutoStart vyžaduje oprávnění pro celé prostředí.";
+            return outsideGroup ? "Tuto skupinu můžete pouze sledovat." : "";
+        }
+        bool container = selected?.ControlMode == "Docker";
+        bool dockerOnly = frame.Services.Count > 0 && frame.Services.Values.All(s => s.ControlMode == "Docker");
         string Managed(string permission) => Reason(permission) is { Length: > 0 } why ? why :
-            selected?.ControlMode != "Managed" ? "TControl tento proces nespravuje." : "";
+            !container && selected?.ControlMode != "Managed" ? "TControl tento proces nespravuje." : "";
         StartHint = Managed("services.start") is { Length: > 0 } a ? a :
             selected is { StatusCode: 1, LinkState: "Disconnected" } ? "" : "Spustit lze jen zastavený proces.";
         StopHint = Managed("services.stop") is { Length: > 0 } b ? b :
@@ -55,20 +67,24 @@ public sealed partial class Workspace
             selected is { LinkState: "Connected", LinkGeneration: > 0 } ? "" : "Chybí ověřené spojení.";
         RestartHint = Managed("services.restart-policy.write") is { Length: > 0 } d ? d :
             selected?.RestartEnabled == null ? "Nastavení restartu není známé." : "";
-        AutoHint = Reason("services.autostart.write");
+        AutoHint = dockerOnly ? "Spouštění kontejnerů řídí Docker." : Reason("services.autostart.write");
         CanStart = StartHint == "";
         CanStop = StopHint == "";
+        DockerStop = container && CanStop;
+        DockerRestart = DockerStop && Reason("services.start") == "";
         CanReconnect = ReconnectHint == "";
         CanRestart = RestartHint == "";
         CanAuto = AutoHint == "";
-        AutoState = frame.AutoStart.Enabled ? "Zapnutý" : "Vypnutý";
+        AutoState = dockerOnly ? "Řídí Docker" : frame.AutoStart.Enabled ? "Zapnutý" : "Vypnutý";
         RepairRestart = CanRestart && selected?.RestartPersisted == false;
         ShowRestartOption = CanRestart && !RepairRestart;
-        MoreActions = ShowRestartOption || CanStop;
+        MoreActions = ShowRestartOption || CanStop && !container;
         SuggestReconnect = CanReconnect && Services.Selected?.Health.Response == ServiceResponse.Timeout;
         ActionNotice = frame.Source != MonitoringSource.Live ? "Zásahy vyžadují aktuální snímek." :
-            CanStart || CanReconnect || MoreActions ? "" :
-            !supported || !CanReadServices || !session.Permissions.Any(x => x is "services.start" or "services.stop" or
+            container && selected!.StatusCode == uint.MaxValue ? "Stav kontejneru nelze ověřit. Zkontrolujte pomocnou službu Dockeru." :
+            container && (DockerStop || CanStart) ? $"Docker   ·   {selected!.HostLabel}" :
+            CanStart || CanReconnect || RepairRestart || MoreActions ? "" :
+            outsideGroup || !supported || !CanReadServices || !session.Permissions.Any(x => x is "services.start" or "services.stop" or
                 "services.reconnect" or "services.restart-policy.write") ? "Pouze čtení" : "V tomto stavu není k dispozici žádný zásah.";
         AutoLabel = frame.AutoStart.Enabled ? "Vypnout AutoStart" : "Zapnout AutoStart";
         RestartLabel = selected?.RestartPersisted == false ? "Opravit uložení restartu" : selected?.RestartEnabled switch
@@ -92,19 +108,23 @@ public sealed partial class Workspace
             plan.AutoStart != frame.AutoStart || plan.ServiceId != 0 && plan.ServiceId != Services.Selected?.Id) return false;
         string? permission = plan.Action switch
         {
-            "Stop" => "services.stop", "Start" => "services.start", "Reconnect" => "services.reconnect",
+            "Stop" or "Restart" => "services.stop", "Start" => "services.start", "Reconnect" => "services.reconnect",
             "RestartPolicy" => "services.restart-policy.write", "AutoStart" => "services.autostart.write", _ => null
         };
-        if (permission == null || _session?.Permissions.Contains(permission) != true ||
-            _session.Permissions.Contains("operations.read.own") != true ||
+        if (_session is not IServiceManagement { SupportsServicePlans: true } management ||
+            plan.Action == "Restart" && !DockerRestart ||
+            permission == null || !_session.Permissions.Contains(permission) ||
+            !_session.Permissions.Contains("services.read") || !_session.Permissions.Contains("operations.read.own") ||
             plan.ServiceId != 0 && !plan.Targets.Any(t => t.ServiceId == plan.ServiceId) ||
             plan.Targets.DistinctBy(t => t.ServiceId).Count() != plan.Targets.Length) return false;
-        if (plan.ServiceId == 0 && plan.Targets.Length != frame.Services.Count) return false;
+        if (plan.ServiceId == 0 && (!management.AllowsServiceGroup(null) || plan.Targets.Length != frame.Services.Count)) return false;
+        if (plan.Targets.Any(t => !management.AllowsServiceGroup(t.GroupId))) return false;
         if (plan.WholeGroup && frame.Services.Values.Count(s =>
                 s.GroupId == plan.Targets[0].GroupId && s.ControlMode == "Managed") != plan.Targets.Length) return false;
         return plan.Targets.All(t => frame.Services.TryGetValue(t.ServiceId, out var s) && t.GroupId == s.GroupId &&
             t.Name == s.Name && t.StatusCode == s.StatusCode && t.LinkGeneration == s.LinkGeneration &&
             t.Connected == (s.LinkState == "Connected") && t.Managed == (s.ControlMode == "Managed") &&
+            (s.ControlMode == "Docker" ? t.Container != null && t.Container == s.HostLabel : t.Container == null) &&
             (!t.Managed || t.RestartEnabled == s.RestartEnabled && t.RestartPersisted == s.RestartPersisted));
     }
 
@@ -137,7 +157,7 @@ public sealed partial class Workspace
         };
         bool allowed = action switch
         {
-            "Start" => CanStart, "Stop" => CanStop, "Reconnect" => CanReconnect,
+            "Start" => CanStart, "Stop" => CanStop, "Restart" => DockerRestart, "Reconnect" => CanReconnect,
             "AutoStart" => CanAuto, "RestartPolicy" => CanRestart, _ => false
         };
         if (!allowed) return;
@@ -170,16 +190,19 @@ public sealed partial class Workspace
         string group = target == null ? "" : latest.Groups.GetValueOrDefault(target.GroupId, target.GroupId.ToString());
         ReviewTitle = target == null ? $"{ConfirmLabel} prostředí?" : action switch
         {
-            "Stop" or "Start" => $"{ConfirmLabel} {target.Name} ve skupině {group}?",
+            "Stop" or "Start" or "Restart" => $"{ConfirmLabel} {target.Name} ve skupině {group}?",
             "Reconnect" => $"Obnovit spojení se službou {target.Name} ve skupině {group}?",
             _ => $"{ConfirmLabel} služby {target.Name} ve skupině {group}?"
         };
-        if (target != null && target.Name.Length <= 24 && action is "Start" or "Stop")
+        if (target != null && target.Name.Length <= 24 && action is "Start" or "Stop" or "Restart")
             ConfirmLabel += $" {target.Name}";
-        Destructive = action == "Stop";
+        Destructive = action is "Stop" or "Restart";
         int disabled = plan.Targets.Count(t => t.Managed && t.RestartEnabled);
         ReviewSummary = action switch
         {
+            "Stop" when target?.Container != null => $"Docker zastaví kontejner {target.Container}. Ostatní kontejnery nedostanou příkaz k zastavení.",
+            "Start" when target?.Container != null => $"Docker spustí stávající kontejner {target.Container}.",
+            "Restart" => $"Docker zastaví a znovu spustí kontejner {target!.Container}.",
             "Stop" => $"Zastaví se 1 proces   ·   Automatický restart se vypne u {disabled} " +
                 (disabled == 1 ? "služby" : "služeb"),
             "Start" => "Spustí se 1 proces s povoleným automatickým restartem.",
@@ -190,6 +213,10 @@ public sealed partial class Workspace
         };
         ReviewWarning = action switch
         {
+            "Stop" or "Restart" when target?.Container == "worldsvr" =>
+                "Přeruší se spojení s Worldem. Výpadek může ovlivnit Mapu a odpojit hráče celé skupiny.",
+            "Stop" or "Restart" when target?.Container == "mapsvr" =>
+                "Hráči připojení k této Mapě mohou být odpojeni. Po spuštění zkontrolujte spojení s Worldem.",
             "Stop" when plan.WholeGroup => "Po údržbě zkontrolujte restart ostatních služeb ve skupině. Počty hráčů se mohou překrývat.",
             "Stop" => "Po zastavení se služba automaticky nespustí.",
             "Start" or "Reconnect" => "Nové spojení ověříme až po první odpovědi služby.",
@@ -211,28 +238,28 @@ public sealed partial class Workspace
         bool selected = t.ServiceId == plan.ServiceId;
         string process = (plan.Action, selected) switch
         {
-            ("Stop", true) => "Zastaví se", ("Start", true) => "Spustí se",
+            ("Stop", true) => "Zastaví se", ("Start", true) => "Spustí se", ("Restart", true) => "Restartuje se",
             ("AutoStart", _) when plan.Enabled == true && Eligible(t) => "Může se spustit",
-            _ when !t.Managed => "Pouze sledování",
+            _ when !t.Managed && t.Container == null => "Pouze sledování",
             _ => t.StatusCode switch { 4 => "Poběží dál", 1 => "Zastaven", _ => "Beze změny" }
         };
         bool? desired = plan.Action switch
         {
             "Start" => true, "Stop" => false, "RestartPolicy" => plan.Enabled, _ => null
         };
-        string restart = !t.Managed ? "—" : desired != null && t.RestartEnabled != desired ?
+        string restart = t.Container != null ? "Řídí Docker" : !t.Managed ? "—" : desired != null && t.RestartEnabled != desired ?
             (desired.Value ? "Zapne se" : "Vypne se") :
             (t.RestartEnabled ? "Povolen" : "Zakázán") + (t.RestartPersisted ? "" : " · neuložen");
         return new($"{t.Name}  ·  #{t.ServiceId}", process, restart,
             t.Users?.ToString() ?? "—", t.MeasuredAtUtc?.ToLocalTime().ToString("HH:mm:ss") ?? "",
-            selected && plan.Action == "Stop");
+            selected && plan.Action is "Stop" or "Restart");
     }
 
     private static bool Eligible(ServiceActionTarget t) => t.Managed && t.RestartEnabled && t.StatusCode == 1;
 
     private static string ActionName(ServiceActionPlan plan) => plan.Action switch
     {
-        "Start" => "Spustit", "Stop" => "Zastavit", "Reconnect" => "Obnovit spojení",
+        "Start" => "Spustit", "Stop" => "Zastavit", "Restart" => "Restartovat", "Reconnect" => "Obnovit spojení",
         "RestartPolicy" when plan.Targets.Any(t => t.ServiceId == plan.ServiceId && t.RestartEnabled == plan.Enabled)
             => "Opravit uložení restartu",
         "RestartPolicy" => plan.Enabled == true ? "Povolit restart" : "Zakázat restart",

@@ -53,4 +53,38 @@ public partial class WorkspaceTests
         w.Close();
         Assert.False(vm.Waiting);
     }
+
+    private sealed class SecuritySession : FakeSession, IOperatorSecurity
+    {
+        public bool SupportsSecurity => true;
+        public Guid Id { get; }=Guid.NewGuid();
+        public Task<SecurityPage> SecurityAsync(SecurityQuery request,CancellationToken token=default) =>
+            Task.FromResult(new SecurityPage(Id,true,[
+                new(Id,"OPERATOR.DEMO",1,true,true,true,true,1797113700,0,0,10,false),
+                new(Guid.NewGuid(),"SUPPORT",4,true,false,false,false,1797113300,0,2,0,true)
+            ],[],new(),request.Action=="Setup" ? "example" : null));
+    }
+    [AvaloniaFact]
+    public async Task SecurityPanelSeparatesPersonalAndAdminActions()
+    {
+        var vm=new Workspace();
+        var w=new MainWindow(vm){Width=860,Height=650};
+        w.Show();
+        await vm.Attach(new SecuritySession());
+        vm.Page=5;
+        await vm.Security.RefreshCommand.ExecutionTask!;
+        Assert.True(vm.Security.Admin);
+        Assert.DoesNotContain(vm.Security.Actions,x=>x.Id=="Block");
+        Render(w,"security-compact");
+        vm.Security.Selected=vm.Security.Users.Last();
+        Assert.Contains(vm.Security.Actions,x=>x.Id=="Assist");
+        vm.Security.Password="sample";
+        vm.Page=0;
+        Assert.Empty(vm.Security.Password);
+        vm.Page=5;
+        w.Width=1260; w.Height=820;
+        Render(w,"security-wide");
+        await vm.Close();
+        w.Close();
+    }
 }

@@ -108,7 +108,7 @@ public sealed class ServicePolicyEvaluator(IOptions<PolicyOptions> options)
         {
             uint id = service.Id;
             if (evaluated.TryGetValue(id, out var known)) return known;
-            bool managed = service.ControlMode == "Managed";
+            bool managed = service.ControlMode is "Managed" or "Docker";
             bool stopped = managed && service.StatusCode == Proto.SvcStopped;
             var checks = new List<DependencyCheck>();
             var process = processes.GetValueOrDefault(id);
@@ -134,7 +134,7 @@ public sealed class ServicePolicyEvaluator(IOptions<PolicyOptions> options)
                 }
                 checks.Add(new(rule.TargetId, rule.Kind, state));
             }
-            if (managed && service.TypeId != Proto.SVRGRP_WORLDSVR)
+            if (service.ControlMode == "Managed" && service.TypeId != Proto.SVRGRP_WORLDSVR)
                 foreach (var world in worlds[service.GroupId])
                     checks.Add(new(world.Id, DependencyKind.WorldRestart, !fresh ? CheckState.Unknown :
                         world.RestartEnabled switch { true => CheckState.Satisfied, false => CheckState.Unmet, _ => CheckState.Unknown }));
@@ -162,6 +162,7 @@ public sealed class ServicePolicyEvaluator(IOptions<PolicyOptions> options)
                 return Result(stopped ? Recommendation.Wait : Recommendation.Unknown, PolicyReason.DependencyUnknown);
             if (stopped)
             {
+                if (service.ControlMode == "Docker") return Result(Recommendation.Observe, PolicyReason.None);
                 if (!frame.AutoStart.Enabled) return Result(Recommendation.Observe, PolicyReason.AutoStartOff);
                 if (service.RestartEnabled != true) return Result(Recommendation.Observe, PolicyReason.RestartOff);
                 if (process.CoolingDown) return Result(Recommendation.Wait, PolicyReason.Cooldown);
@@ -188,7 +189,7 @@ public sealed class ServicePolicyEvaluator(IOptions<PolicyOptions> options)
     private CheckState Check(DependencyKind kind, Service target, PolicyReason response)
     {
         if (kind == DependencyKind.RequiresRegistration) return CheckState.Unknown;
-        bool managed = target.ControlMode == "Managed";
+        bool managed = target.ControlMode is "Managed" or "Docker";
         bool running = managed && target.StatusCode == Proto.SvcRunning;
         bool off = managed && target.StatusCode == Proto.SvcStopped && target.LinkState == "Disconnected";
         if (kind == DependencyKind.ConflictsWith)

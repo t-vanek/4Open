@@ -142,8 +142,15 @@ public sealed partial class WorldService
 
     /// <summary>Called once per second on the batch task. Fires the rollover when the calendar month
     /// passes the loaded rank month (mirrors the C++ OnTimer guard).</summary>
+    private long _nextMapExpiry;
     public async Task OnTimerAsync()
     {
+        if (_globalDb != null && Environment.TickCount64 >= _nextMapExpiry)
+        {
+            _nextMapExpiry = Environment.TickCount64 + 30000;
+            try { await _globalDb.ExpireMapLoginsAsync(); }
+            catch (Exception ex) { _log.LogWarning(ex, "Failed to expire suspended map logins."); }
+        }
         byte curMonth = (byte)DateTime.UtcNow.Month;
         if (_state.RankMonth != 0 && curMonth != _state.RankMonth && !_state.FameRankSave)
             await MonthRankSaveAsync();

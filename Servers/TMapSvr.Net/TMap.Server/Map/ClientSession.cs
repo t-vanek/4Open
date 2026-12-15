@@ -43,6 +43,9 @@ public sealed class ClientSession
     /// <summary>True once this map is the char's "main" server for the CHECKMAIN handshake.</summary>
     public bool IsMain { get; set; }
     public bool EntryValidated { get; set; }
+    internal bool RestoringWorld { get; set; }
+    internal bool SupportsRecovery { get; set; }
+    internal byte[]? RecoveryDigest { get; set; }
     internal bool WelcomeMailChecked { get; set; }
     internal bool QuestPostRecoveryFailed { get; set; }
     /// <summary>A world-coordinated teleport is waiting for STARTTELEPORT / CONRESULT / client CONREADY.

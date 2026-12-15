@@ -60,7 +60,7 @@ public static class ServiceHealthEvaluator
     // Evaluate the snapshot as of its capture when offline. Callers must mark the entire view as historical.
     public static ServiceHealth Evaluate(MonitoringFrame frame, Service service)
     {
-        var process = service.ControlMode == "Managed" && Enum.IsDefined((ServiceStatus)service.StatusCode)
+        var process = service.ControlMode is "Managed" or "Docker" && Enum.IsDefined((ServiceStatus)service.StatusCode)
             ? (ServiceStatus)service.StatusCode : ServiceStatus.Unmanaged;
         var now = frame.Source == MonitoringSource.Live ? frame.ServerNow : frame.CapturedAt;
         frame.Samples.TryGetValue(service.Id, out var sample);

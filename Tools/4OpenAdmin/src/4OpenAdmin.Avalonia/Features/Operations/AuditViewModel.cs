@@ -15,6 +15,7 @@ public sealed record AuditRow(DateTimeOffset Time, Guid? Operator, string Action
             return fields[0] switch
             {
                 "Stop" => "Zastavit službu" + service, "Start" => "Spustit službu" + service,
+                "Restart" => "Restartovat službu" + service,
                 "RestartPolicy" => "Automatický restart" + service, "Reconnect" => "Obnovit spojení" + service,
                 "AutoStart" => "Změna AutoStartu", "ExecuteServiceAction" => "Potvrzení zásahu",
                 "PreviewServiceAction" => "Náhled zásahu", "PreviewAnnouncement" => "Náhled oznámení",

@@ -39,6 +39,8 @@ public sealed partial class Workspace : ObservableObject
     private AnnouncementPreview? _plan;
     private long _generation;
     public ServicesViewModel Services { get; } = new();
+    public SecurityPanel Security { get; } = new();
+    public ConnectionPanel Connection { get; private set; } = new();
     private bool _refreshPending;
     internal event Action? SignedOut;
 
@@ -98,6 +100,7 @@ public sealed partial class Workspace : ObservableObject
     internal async Task Attach(IDesktopAdminSession session)
     {
         _session = session;
+        Security.Attach(session as IOperatorSecurity);
         Services.GroupByEnvironment();
         Services.PropertyChanged += SelectionChanged;
         SignedIn = true;
@@ -119,7 +122,10 @@ public sealed partial class Workspace : ObservableObject
             return;
         }
         var frame = session.ReadMonitoring();
-        Services.Update(frame, session.Permissions);
+        Connection.Update(frame, session as IConnectionDiagnostics, Page == 4);
+        var management = session as IServiceManagement;
+        var monitoring = session.Permissions.Contains("services.read");
+        Services.Update(frame, monitoring && management?.SupportsServicePlans == true ? session.Permissions : [], management);
         var choices = frame.Groups.Where(g => g.Key > 0).OrderBy(g => g.Key)
             .Select(g => new TargetGroup(g.Key, g.Value)).ToArray();
         if (!TargetGroups.SequenceEqual(choices))
@@ -133,7 +139,6 @@ public sealed partial class Workspace : ObservableObject
         }
         UpdateServiceActions(frame);
         BindHistory(session);
-        bool monitoring = session.Permissions.Contains("services.read");
         Notifications.Center.Update(frame, monitoring, monitoring && CanReadServices, CanReadGame);
         if (!monitoring) Notifications.ShowingConnection = false;
         if (!monitoring && Services.Inspecting) Services.CloseDetailCommand.Execute(null);
@@ -217,7 +222,8 @@ public sealed partial class Workspace : ObservableObject
         if (s != _session || generation != s.Generation || !CanSearch || target != ItemGroup) return;
         ResultHint = "Ve zvolené skupině nebyly nalezeny žádné předměty.";
         Matches = result.Worlds.SelectMany(w => w.Items.Length > 0
-            ? w.Items.Select(i => new ItemRow(ServiceName(w.ServiceId), i.ItemId.ToString(), i.Name, $"Kód {i.InitialState}"))
+            ? w.Items.Select(i => new ItemRow(ServiceName(w.ServiceId), i.ItemId.ToString(),
+                string.IsNullOrWhiteSpace(i.Name) ? "Bez názvu" : i.Name, $"Kód {i.InitialState}"))
             : new[] { new ItemRow(ServiceName(w.ServiceId), "—", w.Outcome switch
                 {
                     "EmptyUnverified" => "Prázdný výsledek bez ověření databáze",
@@ -313,6 +319,9 @@ public sealed partial class Workspace : ObservableObject
     {
         if (_session is not { } session) return;
         _session = null;
+        Security.Attach(null);
+        Connection = new();
+        OnPropertyChanged(nameof(Connection));
         Notifications.Reset();
         AnnouncementFocus = null;
         Services.PropertyChanged -= SelectionChanged;

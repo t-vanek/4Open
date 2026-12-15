@@ -242,9 +242,31 @@ The **original 524 ms stall** occurred in version 4.7.1. It did not recur on ret
 
 ## 4OpenAdmin · upcoming changes
 
+### 4OpenAdmin 0.2.1 · Sign-in form
+
+The theme switch is centered above the form. The sign-in prompt now asks for a username and password.
+
 ### 4OpenAdmin 0.2.0 · Sign-in and account recovery
 
 Sign-in and recovery now share a responsive layout with light and dark themes, the original 4Open logo and a server availability indicator. A progress indicator shows each step of a password reset. If you lose access to your authenticator, you can start recovery directly from the verification screen.
+
+### 4OpenAdmin 0.1.20 and TControl preview.10 · Operator security
+
+The sign-in window now supports password resets and second-factor recovery. Use Security to verify an email address, set up TOTP and save ten backup codes. Administrators can review sessions, revoke access, approve recovery requests and adjust temporary lockout rules.
+
+After a World restart, Map registers connected characters again. After a Map restart, the updated TClient uses a single-use token to try to return players to the game automatically. 4OpenAdmin warns when the player count on World consistently differs from the total across Maps.
+
+In the local Docker setup, open the World or Map service details to start, stop or restart its container. Review the target and impact on players before confirming. The Operations page shows the result. Controls are disabled when the container state cannot be verified.
+
+The Diagnostics tab shows a 30-minute latency chart, outage history and token renewal status, with a JSON export. The client checks the connection after inactivity and network changes. Use “Připojit ihned” to skip the wait before the next retry.
+
+4OpenAdmin now reconnects to TControl automatically in the background. Until fresh data arrives, it shows the last known state and disables actions. It never resends commands. If your credentials expire, sign in again.
+
+Item lookup by ID now works in catalogs containing unnamed items. Looking up an unnamed item directly displays “Bez názvu”. The Dependencies tab shows the number of registered connections reported by World and the measurement time. Check the World log to verify a specific Map registration.
+
+During a monitoring outage, the list keeps the last selection even when searching by alert text. Filters run again on fresh data after reconnection. With the updated TControl host, the desktop offers actions only in permitted groups. Other groups remain visible for monitoring.
+
+Press Enter on a service to open its details and focus the close button. Escape returns focus to the same service even if the list order changes. The [local Docker setup for 4OpenAdmin](Tools/4OpenAdmin/docs/README.md#místní-docker-pro-4openadmin-ve-windows) runs TControl.Host over HTTPS and shows only the configured World and Map instances.
 
 <a name="4openadmin-0110"></a>
 

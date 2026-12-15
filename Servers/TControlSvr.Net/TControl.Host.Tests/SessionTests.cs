@@ -25,6 +25,33 @@ public sealed class SessionTests
     }
 
     [Fact]
+    public void ChangedStampInvalidatesDisconnectedReservationAndProof()
+    {
+        var sessions = new Sessions(new Clock(), new AccessPolicy(new ConfigurationBuilder().Build()));
+        var before = Principal();
+        var after = Principal();
+        after.SetClaim("sub", before.GetClaim("sub"));
+        var state = new Snapshot(new(Guid.NewGuid(),0), new(false,0), [],[],[],[],new(Guid.NewGuid(),0,[],[]));
+        var request = new OpenSessionRequest(Guid.NewGuid(),2,null,null);
+        var original = sessions.Open("old",before,request,state).Result!;
+        sessions.Disconnect("old",false);
+        var resume = request with { PreviousSessionId = original.SessionId, ResumeProof = original.ResumeProof };
+        Assert.Equal("SessionExpired",sessions.Open("resume",after,resume,state).Error?.Code);
+        var fresh = sessions.Open("fresh",after,request,state).Result!;
+        Assert.NotEqual(original.SessionId,fresh.SessionId);
+        Assert.Equal("AlreadyLoggedIn",sessions.Open("duplicate",after,request,state).Error?.Code);
+        sessions.Disconnect("fresh",false);
+        Assert.NotNull(sessions.Open("new",PrincipalWithSameId(),request,state).Result);
+
+        ClaimsPrincipal PrincipalWithSameId()
+        {
+            var next = Principal();
+            next.SetClaim("sub",before.GetClaim("sub"));
+            return next;
+        }
+    }
+
+    [Fact]
     public void ResumeRequiresSamePrincipalRotatesProofAndFencesLateDisconnect()
     {
         var clock = new Clock();

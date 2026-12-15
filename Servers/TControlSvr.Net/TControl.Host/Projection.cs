@@ -8,7 +8,7 @@ namespace TControl.Host;
 
 public sealed class Projection(ControlMailbox mailbox, IOptions<ControlServerOptions> options, Sessions sessions,
     IDbContextFactory<ControlDb> factory, IHubContext<ControlHub, IAdminEventsV2> hub, ILogger<Projection> log,
-    ServicePolicyEvaluator policies)
+    ServicePolicyEvaluator policies, DockerControl? docker = null)
     : BackgroundService, ISettingsSink
 {
     private readonly Guid _epoch = Guid.NewGuid();
@@ -109,17 +109,18 @@ public sealed class Projection(ControlMailbox mailbox, IOptions<ControlServerOpt
     {
         static DateTimeOffset? Time(long time) => time == 0 ? null : DateTimeOffset.FromUnixTimeSeconds(time);
         var state = service.State;
-        var services = state.Services.Values.Select(s => new Service(s.Id, s.Group.GroupId, s.SvrType.Type,
-            s.ServerId, s.Machine.MachineId, s.Name, s.Status, s.Conn == null ? "Disconnected" : "Connected")
+        var services = state.Services.Values.Select(s => Project(s, docker?.Read(s))).ToArray();
+        Service Project(ServiceInstance s, DockerControl.Observation? container) => new(s.Id, s.Group.GroupId, s.SvrType.Type,
+            s.ServerId, s.Machine.MachineId, s.Name, container?.Status ?? s.Status, s.Conn == null ? "Disconnected" : "Connected")
         {
             RestartEnabled = s.Process == null ? null : s.ManagerControl,
             RestartPersisted = s.Process == null ? null : s.RestartPersisted,
-            ControlMode = s.Process == null ? "MonitorOnly" : "Managed",
+            ControlMode = container != null ? "Docker" : s.Process == null ? "MonitorOnly" : "Managed",
             LinkGeneration = s.LinkGeneration,
             ConnectedAtUtc = s.ConnectedAtUtc,
             HostLabel = s.Machine.Name,
             LocalMetrics = s.Process != null && s.Machine.MachineId == options.Value.LocalMachineId
-        }).ToArray();
+        };
         var samples = state.Services.Values.Where(s => s.ReceivedAt.HasValue).Select(s => new ServiceSample(
             s.Id, s.ReceivedAt!.Value, s.Sessions, s.Users, s.ActiveUser, s.MaxUser, Time(s.PickTime),
             s.PingMs, s.StopCount, Time(s.LatestStop)) { LinkGeneration = s.SampleGeneration }).ToArray();

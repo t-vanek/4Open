@@ -1,20 +1,26 @@
-# 4OpenAdmin · Vizuální styl 0.1.10
+# 4OpenAdmin · Vizuální styl 0.1.20
 
-Desktopová aplikace používá Avalonia 11.3.23 a .NET 10. Spuštění sestaveného balíčku v grafickém prostředí zajišťuje příkaz `dotnet 4OpenAdmin.Avalonia.dll`. Po ověření [profilu prostředí](../../DISCOVERY.md) se zobrazí jméno prostředí a pole pro jméno a heslo. TControl.Host 2.0.0-preview.9 podle nastavení účtu vyžádá kód MFA v dalším kroku. Pokud je stejný účet aktivní v konzoli, nejprve se z ní odhlaste.
+Desktopová aplikace používá Avalonia 11.3.23 a .NET 10. Spuštění sestaveného balíčku v grafickém prostředí zajišťuje příkaz `dotnet 4OpenAdmin.Avalonia.dll`. Po ověření [profilu prostředí](../../DISCOVERY.md) se zobrazí jméno prostředí a pole pro jméno a heslo. TControl.Host 2.0.0-preview.10 podle nastavení účtu vyžádá kód MFA v dalším kroku. Pokud je stejný účet aktivní v konzoli, nejprve se z ní odhlaste.
 
 ## Rozložení
 
-Na přihlášení je původní ilustrace 4Open z `.github/assets/4Open-README.png`. Soubor v `Assets/4Open.png` je její nezměněná kopie. Navigace zobrazuje výřez se zlatým logem. Pod ním jsou čtyři moduly a ve spodní části prostředí, stav spojení a AutoStart. Oprávnění vyhodnocuje TControl. Nedostupné moduly zůstávají rozpoznatelné v navigaci.
+Na přihlášení je původní ilustrace 4Open z `.github/assets/4Open-README.png`. Soubor v `Assets/4Open.png` je její nezměněná kopie. Navigace zobrazuje výřez se zlatým logem. Pod ním jsou moduly dostupné pro danou verzi serveru a ve spodní části prostředí, stav spojení a AutoStart. Oprávnění vyhodnocuje TControl. Nedostupné moduly zůstávají rozpoznatelné v navigaci.
 
 Přihlašovací okno má velikost 960 × 620, minimálně 460 × 540. Levá část používá původní logo vyříznuté maskou z `Assets/4Open.png` a hrad z `Assets/Modules.png`. Při šířce pod 740 nebo výšce pod 586 se logo a stav serveru přesunou do horního pruhu. Stav ukazuje dostupnost serveru, verze je v nápovědě loga. Vpravo mají pole a hlavní i vedlejší tlačítka společnou šířku do 382. Stav, chybová zpráva a zrušení mají vyhrazený prostor pod formulářem. Tab začíná jménem a heslem. Podržení oka zobrazí heslo, ztráta aktivity je skryje. Ve Windows se přechody řídí systémovou volbou animací. Při kontrole vzhledu ověřte oba motivy, MFA, obnovu, CAPTCHA, blokaci a modul Bezpečnost pomocí [testů přihlášení](../../tests/4OpenAdmin.Avalonia.Tests/LoginDesignTests.cs) a [testů zabezpečení](../../tests/4OpenAdmin.Avalonia.Tests/SecurityTests.cs).
 
 Výchozí velikost hlavního okna je 1200 × 800, minimální 860 × 650 v logických jednotkách. Navigace má šířku 160, 178 nebo 198. Záhlaví má výšku 104, v nízkém okně 82. Vnější odsazení začíná na 16. Pod šířkou 980 bodů pracovního prostoru se seznam služeb a detail střídají. Delší obsah má vlastní svislý posuvník.
+
+## Diagnostika spojení
+
+Ve vývojové verzi 0.1.12-dev přibyl pátý modul Diagnostika. Boční panel ukazuje stav slovem i barvou, odezvu, délku spojení a stáří dat. Při výpadku zde zůstává na stejném místě délka výpadku, číslo pokusu, odpočet a tlačítko Připojit ihned. V diagnostice lze zobrazit historii, průběh odezvy a stav obnovy tokenu. [Test rozložení](../../tests/4OpenAdmin.Avalonia.Tests/ConnectionPanelTests.cs) vykresluje oba stavy v obou velikostech okna.
 
 ## Přehled služeb
 
 Čtyři tlačítka se souhrnnými počty slouží jako filtry. Pod nimi je místo pro nejdůležitější problém a další krok. Každý řádek má značku typu, název, hostitele nebo krátké vysvětlení problému a jeden slovně vyjádřený provozní stav. Pod šířkou seznamu 842 bodů se skryje sloupec skupiny a čas odpovědi. Hráči a odezva zůstávají vidět.
 
 Detail má při zobrazení vedle seznamu šířku 420 až 470 bodů. Karty Přehled, Výkon, Závislosti a Historie oddělují zásahy od diagnostiky. V topologii ukazuje šipka směr vlivu. Zlatooranžová zvýrazňuje vazbu k ověření, stav vysvětluje text na kartě.
+
+U služby v režimu Docker zobrazte v detailu název cíle a dostupné akce podle stavu a oprávnění. Zastavení má červené tlačítko vedle restartu. Obnovení spojení patří na samostatný řádek. V náhledu zachovejte podtržítka v názvu služby a ukažte dopad na hráče. [Testy](../../tests/4OpenAdmin.Avalonia.Tests/DockerActionTests.cs) vykreslují běh, náhled restartu a zastavenou službu v oknech 860 × 650 a 1200 × 800.
 
 ## Ilustrace a ikony
 
@@ -90,7 +96,15 @@ V okně 860 × 650 má správce i při aktivním filtru vidět název služby, s
 
 [ServiceAlertTests](../../tests/4OpenAdmin.Avalonia.Tests/ServiceAlertTests.cs) vytvářejí také `action-result.png` pro částečný výsledek zásahu. Ověřte, že z hlášky lze otevřít správnou službu a že přečtení výsledku neskryje trvající závadu.
 
+Při porovnání `attention-offline.png` a `attention-recovered.png` zkontrolujte stejný dotaz a filtr K řešení. Během výpadku má být řádek označen jako neověřený. Na `group-read-only.png` zůstává dostupný detail služby a hláška odkazuje na správce. Na `group-repair-only.png` má být přímo v detailu jediné tlačítko opravy.
+
+### Klávesnice v seznamu služeb
+
+Řádek s fokusem má světlejší pozadí. Enter otevře stejný detail jako šipka řádku a přesune fokus na volbu Zavřít detail. Escape vrátí fokus na původní službu. Po seřazení seznamu musí zůstat zvýrazněná stejná služba. Porovnejte snímky `keyboard-list-860` a `keyboard-detail-1200`.
+
 ### Topologie a detail
+
+Na kartě Závislosti oddělte souhrnný počet spojení Worldu od stavu vazby na konkrétní Mapu. U měření zobrazte název Worldu a čas. Při změně spojení zobrazte čekání na měření, při skutečně naměřené nule zobrazte 0.
 
 U vybrané služby musí být rozpoznatelný směr vazeb, skupina a dopad zásahu. Šipky vedle názvu mění službu. Šipky vedle počtu stran přepínají zobrazené vazby. Otevření uzlu samo o sobě neprovádí zásah.
 

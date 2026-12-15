@@ -270,6 +270,14 @@ void CTClientWnd::OnConnect( CTachyonSession *pSession, int nErrorCode)
 	{
 		if( pSESSION->m_bSVR == SVR_MAP )
 		{
+			if (m_mapRecovery.retrying && m_mapRecovery.session == pSESSION)
+			{
+				pSESSION->End();
+				pSESSION->m_bSVR = SVR_NONE;
+				m_mapRecovery.session = nullptr;
+				m_mapRecovery.nextAttempt = GetTClientTickCount() + 2500;
+				return;
+			}
 			OnGM_EXIT_GAME();
 			return ;
 		}
@@ -311,7 +319,8 @@ void CTClientWnd::OnConnect( CTachyonSession *pSession, int nErrorCode)
 				m_vTCHARINFO[m_bSlotID]->m_dwID,
 				m_dwKEY,
 				pSESSION->m_target.sin_addr.s_addr,
-				htons(pSESSION->m_target.sin_port));
+				htons(pSESSION->m_target.sin_port),
+				m_mapRecovery.retrying && m_mapRecovery.session == pSESSION ? m_mapRecovery.proof : CString());
 		}
 
 		break;
@@ -403,6 +412,9 @@ void CTClientWnd::OnClose( CTachyonSession *pSession, int nErrorCode)
 
 	if (bLogout)
 	{
+		const bool recover = bSVR == SVR_MAP && !bRelogin && !m_bIntendLogout &&
+			m_mapRecovery.session == pSESSION && !m_mapRecovery.retrying &&
+			!m_mapRecovery.proof.IsEmpty() && !theApp.m_bNeedWorldUnify;
 		if (m_MainGame.m_dwBGM != ID_BGM_INTRO || !CTachyonRes::m_MEDIA.IsPlay(MEDIA_TMUSIC, m_MainGame.m_dwBGM, 0))
 		{
 			CTachyonRes::m_MEDIA.Stop(
@@ -435,6 +447,18 @@ void CTClientWnd::OnClose( CTachyonSession *pSession, int nErrorCode)
 		CloseMessageBox(TRUE);
 		InitUI();
 
+		if (recover)
+		{
+			m_mapRecovery.session = nullptr;
+			m_mapRecovery.retrying = true;
+			m_mapRecovery.started = GetTClientTickCount();
+			m_mapRecovery.nextAttempt = m_mapRecovery.started + 4000;
+			m_TNet.EnableComponent(FALSE);
+			LoadingIMG();
+			m_strLOADMSG = CTChart::LoadString(TSTR_LOADMSG_WAITFORCON);
+			return;
+		}
+		m_mapRecovery = {};
 		if (!bRelogin)
 		{
 			m_strLoginResumeToken.Empty();
@@ -778,6 +802,40 @@ void CTClientWnd::OnERROR( int nERROR)
 		TMSGBOXOPEN_OVERLAP);
 }
 
+void CTClientWnd::PollMapRecovery(DWORD now)
+{
+	auto& retry = m_mapRecovery;
+	if (!retry.retrying) return;
+	// Never resume a different slot, route or login. End before the server's 90s deadline.
+	if (now - retry.started >= 75000 || m_bSlotID >= m_vTCHARINFO.size() ||
+		m_vTCHARINFO[m_bSlotID]->m_dwID != retry.character)
+	{
+		if (retry.session)
+		{
+			retry.session->End();
+			retry.session->m_bSVR = SVR_NONE;
+		}
+		retry = {};
+		m_strLOADMSG.Empty();
+		m_TNet.SetLevel(ID_FRAME_LOGIN_NEW);
+		m_TNet.EnableComponent(TRUE);
+		ReFresh();
+		OnERROR(TERR_CONNECT_FAILED);
+		return;
+	}
+	if (retry.session || int(now - retry.nextAttempt) < 0) return;
+	retry.nextAttempt = now + 2500;
+	auto session = GetIdleSession();
+	if (!session) return;
+	session->m_bSvrID = retry.server;
+	session->m_bSVR = SVR_MAP;
+	session->m_bLogicalValid = FALSE;
+	if (session->Start(inet_ntoa(retry.endpoint.sin_addr), ntohs(retry.endpoint.sin_port)))
+		retry.session = session;
+	else
+		session->m_bSVR = SVR_NONE;
+}
+
 void CTClientWnd::Render()
 {
 	static DWORD dwPrevTick = GetTClientTickCount();
@@ -799,6 +857,7 @@ void CTClientWnd::Render()
 		TComponent *pFRAME = GetMainFrame();
 		CPoint point;
 
+		PollMapRecovery(dwTick);
 		if(m_bAutoLogin)
 		{
 			m_dwLoginDelay += dwTick - dwPrevTick;

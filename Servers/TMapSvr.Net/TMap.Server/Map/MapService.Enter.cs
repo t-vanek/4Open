@@ -1,4 +1,6 @@
 using Microsoft.Extensions.Logging;
+using System.Security.Cryptography;
+using System.Text;
 using TMap.Data;
 using TMap.Protocol;
 
@@ -40,6 +42,21 @@ public sealed partial class MapService
 
     // ---- client's first packet ----
 
+    private const uint RecoveryMarker = 0x31524D54; // TMR1, optional trailer after the legacy fields
+
+    private async Task<bool> MapProof(ClientSession s, MapEntry entry, byte[] digest, bool consume)
+    {
+        if (_gameDb == null || s.Conn.RemoteEndPoint is not { } endpoint) return false;
+        try { return await _gameDb.MapProofAsync(entry, _opt.ServerId, endpoint.Address.ToString(), digest, consume); }
+        catch (Exception ex)
+        {
+            _log.LogWarning(ex, "Map recovery unavailable for character {Char}.", entry.CharId);
+            return false;
+        }
+    }
+
+    private static byte[] Digest(string proof) => SHA256.HashData(Encoding.ASCII.GetBytes(proof));
+
     private async Task OnCS_CONNECT_REQ(ClientSession s, PacketReader r)
     {
         ushort version = r.ReadUInt16();
@@ -75,6 +92,22 @@ public sealed partial class MapService
 
         var entry = new MapEntry(userId, charId, key, _opt.GroupId, channel,
             EntryIp(ip), port);
+        if (r.Remaining >= 4 && r.ReadUInt32() == RecoveryMarker)
+        {
+            s.SupportsRecovery = true;
+            if (r.Remaining != 0)
+            {
+                var proof = r.ReadString();
+                if (!_worldReady || proof.Length != 64 || !proof.All(char.IsAsciiHexDigit) ||
+                    r.Remaining != 0 || _state.FindByChar(charId) != null ||
+                    !await MapProof(s, entry, Digest(proof), consume: true))
+                {
+                    SendCS_CONNECT_ACK(s, ConnectResult.Internal, null);
+                    s.Conn.Close();
+                    return;
+                }
+            }
+        }
         if (!await ValidateEntryAsync(entry, enter: false))
         {
             SendCS_CONNECT_ACK(s, ConnectResult.Internal, null);
@@ -135,6 +168,9 @@ public sealed partial class MapService
         {
             var entry = new MapEntry(s.UserId, s.CharId, s.Key, _opt.GroupId, s.Channel,
                 EntryIp(s.ClientIp), s.ClientPort);
+            // A transport interruption may also have suspended the original login.
+            if (s.RestoringWorld && s.RecoveryDigest != null && !await ValidateEntryAsync(entry, enter: false))
+                await MapProof(s, entry, s.RecoveryDigest, consume: true);
             if (!await ValidateEntryAsync(entry, enter: true))
             {
                 SendCS_CONNECT_ACK(s, ConnectResult.Internal, null);
@@ -207,7 +243,7 @@ public sealed partial class MapService
         uint charId = r.ReadUInt32();
         uint key = r.ReadUInt32();
         var s = _state.FindByChar(charId);
-        if (s?.Char is not { } ch) return;
+        if (s?.Char is not { } ch || s.Key != key || s.RestoringWorld) return;
 
         // Guild / party / title context the world resolved for this char.
         ch.GuildId = r.ReadUInt32();
@@ -294,6 +330,13 @@ public sealed partial class MapService
         // The world tells the map the char's live state. We read the leading fields we model and overlay
         // them onto the loaded character (the deep block — recall-mons, soulmate, comment — is skipped;
         // the reader tolerates a partial read).
+        if (s.RestoringWorld)
+        {
+            // The live map owns position, HP, inventory and effects during the handshake.
+            // Applying the earlier World snapshot here could roll back recent movement.
+            SendEnterCharAck(charId, key);
+            return;
+        }
         ch.StartAct = r.ReadByte();
         ch.Name = r.ReadString();
         ch.MapId = r.ReadUInt16();
@@ -323,6 +366,11 @@ public sealed partial class MapService
         ch.ChatBanTime = r.ReadInt64();   // m_nChatBanTime (SSHandler.cpp:1491; MapService.Gm.cs)
         // remaining fields (soulmate, class, recall-mons, comment) are not read
 
+        SendEnterCharAck(charId, key);
+    }
+
+    private void SendEnterCharAck(uint charId, uint key)
+    {
         var w = new PacketWriter(Msg.MW_ENTERCHAR_ACK);
         w.WriteUInt32(charId);
         w.WriteUInt32(key);
@@ -356,6 +404,13 @@ public sealed partial class MapService
         var s = _state.FindByChar(charId);
         if (s is null || s.Key != key || !s.EntryValidated) return;
 
+        if (s.RestoringWorld)
+        {
+            s.RestoringWorld = false;
+            if (result != ConnectResult.Success) s.Conn.Close();
+            else _log.LogInformation("Restored live character {Char} on World.", charId);
+            return;
+        }
         SendCS_CONNECT_ACK(s, result, serverIds);
 
         if (result == ConnectResult.Success)
@@ -410,6 +465,12 @@ public sealed partial class MapService
 
         if (firstEntry)
         {
+            if (s.IsMain && s.RecoveryDigest is { } digest)
+            {
+                var entry = new MapEntry(s.UserId, s.CharId, s.Key, _opt.GroupId, s.Channel,
+                    EntryIp(s.ClientIp), s.ClientPort);
+                if (!await MapProof(s, entry, digest, consume: false)) s.RecoveryDigest = null;
+            }
             s.TeleportPending = false;
             if (s.IsMain && CheckMapGuild(s.Char))
             {
@@ -449,6 +510,13 @@ public sealed partial class MapService
         w.WriteByte((byte)(serverIds?.Count ?? 0));
         if (serverIds is not null)
             foreach (var id in serverIds) w.WriteByte(id);
+        if (result == ConnectResult.Success && s.SupportsRecovery && s.RecoveryDigest == null)
+        {
+            var proof = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+            s.RecoveryDigest = Digest(proof);
+            w.WriteUInt32(RecoveryMarker);
+            w.WriteString(proof);
+        }
         s.Send(w);
     }
 

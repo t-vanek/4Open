@@ -180,6 +180,7 @@ public sealed class ControlWorker : BackgroundService
         foreach (var g in await db.LoadGroupsAsync(ct)) state.Groups[g.GroupId] = g;
         foreach (var t in await db.LoadSvrTypesAsync(ct)) state.SvrTypes[t.Type] = t;
 
+        if (_opt.ConfiguredServersOnly) return;
         foreach (var row in await db.LoadServersAsync(ct))
         {
             if (!state.Groups.TryGetValue(row.GroupId, out var group)) continue;

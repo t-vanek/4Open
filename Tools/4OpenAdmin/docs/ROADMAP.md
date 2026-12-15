@@ -2,7 +2,17 @@
 
 [Stav vydané verze](README.md) · [Architektura](ARCHITECTURE.md) · [Rozhodnutí](DECISIONS.md)
 
-Poslední popsaná verze desktopu je [0.1.10](../../../PATCHNOTES.md#4openadmin-0110). Následující pořadí je doporučení. Rozsah 0.1.11 a termín vydání jsou otevřené.
+## Zabezpečení operátorů v 0.1.20
+
+Etapy 0.1.15 až 0.1.20 jsou spojené v jednom místním sestavení pro Windows. [Návod pro účet operátora](README.md#přístup-operátorů-od-0120) popisuje nastavení e-mailu a MFA. Původní návrhy pro starší verze níže zachycují tehdejší pořadí prací.
+
+15. prosince 2026 jsme v Dockeru `4open` nasadili TControl.Host preview.10 a doplnili tabulky správy. Před nasazením proběhla záloha FourOpenControl v režimu COPY_ONLY s kontrolou RESTORE VERIFYONLY. Herní služby zůstaly spuštěné.
+
+- **Živý TControl a SQL.** Klientská knihovna ověřila oddělení rolí 1 a 7, doručení do místního Mailpitu přes TLS, reset hesla, odmítnutí opakovaného kódu a potvrzení, ukončení staré relace, registraci a náhradu TOTP pomocí záložního kódu. Po restartu TControlu se správce automaticky připojil a druhý účet se přihlásil s novým TOTP.
+- **Regresní test.** Při opakovaném resetu původně zůstala rezervace odpojené relace. [Sessions](../../../Servers/TControlSvr.Net/TControl.Security/Sessions.cs) odstraňuje neplatnou rezervaci podle bezpečnostního razítka. [Test](../../../Servers/TControlSvr.Net/TControl.Host.Tests/SessionTests.cs) chrání i zákaz duplicitního přihlášení a platný návrat po běžném výpadku.
+- **Avalonia Headless.** Simulovaná data pokrývají přihlášení, obnovu, CAPTCHA, odpočet a modul Bezpečnost ve dvou velikostech. Živý test ověřil vydání a načtení kontrolního obrázku. Ruční přepis obrázku, produkční SMTP a kontrola přístupnosti čtečkou obrazovky zůstávají k ověření.
+
+V sestavení Release prošlo 200 klientských a 165 serverových testů včetně čtyř volitelných SQL kontrol.
 
 ## Návrh pro 0.1.11 · správa služeb ve Windows
 
@@ -18,9 +28,89 @@ Poslední popsaná verze desktopu je [0.1.10](../../../PATCHNOTES.md#4openadmin-
 
 Pro první čtyři scénáře využijte testovací relace v [testech Avalonie](../tests/4OpenAdmin.Avalonia.Tests/). Zkoušky skutečných procesů, ztráty spojení a rolí patří do izolovaného vývojového prostředí. Výsledky testů s náhradní relací a výsledky s běžícím hostitelem zapište odděleně.
 
+### Místní ověření 15. prosince 2026
+
+Výchozí revize `467539f`, Windows x64, SDK 11.0.101 a runtime .NET 10.0.16. V konfiguraci Release prošlo 175 testů 4OpenAdmin a 144 testů TControl včetně SQL. Na Windows původně selhaly oba průchody přihlášením přes testovací Kestrel. Testovací certifikát se nyní na Windows načítá s uživatelským úložištěm klíče. Kontrola certifikátu zůstala zachovaná.
+
+- **Simulovaná relace v Avalonia Headless.** V oknech 860 × 650 a 1200 × 800 otevřete řádek World klávesou Enter, stiskněte Escape a změňte řazení podle hráčů. Dříve fokus nepřešel do detailu a při recyklaci řádku mohl zmizet. [Regresní test](../tests/4OpenAdmin.Avalonia.Tests/ServiceOrderingTests.cs) kontroluje tlačítko zavření a návrat na stejnou službu i po přeskupení. V porovnání s referenčními snímky se liší vykreslení písma, cílová služba a další krok zůstávají čitelné.
+- **Běžící Docker a vykreslení v Avalonia Headless.** [Lokální sestava](README.md#místní-docker-pro-4openadmin-ve-windows) načetla 61 migrací. Opakování importu žádnou nepřidalo. Původní přehled zahrnoval dalších devět instancí ze zálohy. [SQL test](../../../Servers/TControlSvr.Net/TControl.Server.Tests/ConfiguredTopologyTests.cs) ověřuje omezení na konfigurované služby. Přihlášení pouze pro čtení, kontrola stavu přes SignalR, aktuální odpovědi Worldu i Mapy a otevření a zavření detailu klávesnicí prošly v obou velikostech. Při prvním dotazu po novém nasazení jednou vypršel limit vyhledání hostitele. Opakovaná spojení uspěla.
+- **Nativní Windows.** Přihlašovací okno sestavení win-x64 odpovídalo při 96 DPI (100 %) a ukončilo se s kódem 0. Pro hlavní okno zbývá ověřit skutečná měřítka monitoru 100 %, 125 % a 150 %. Živá zkouška nezastavovala herní služby.
+
+### Navazující ověření scénářů 2 až 5
+
+Ve stejné pracovní kopii po úpravách prošlo v Release 181 testů 4OpenAdmin a 147 testů TControl včetně SQL. Žádný test se nepřeskočil.
+
+- **Simulovaná relace, scénář 2.** V okně 1200 × 800 [test řazení](../tests/4OpenAdmin.Avalonia.Tests/ServiceOrderingTests.cs) při otevřeném náhledu zastavení World 01 změní počet hráčů. Řádek se přesune a náhled zůstane. Změna restartu Map 01 ve stejné skupině náhled zruší. Příkaz se neodešle.
+- **Simulovaná relace, scénář 3.** V okně 860 × 650 vyberte K řešení, vyhledejte „Spojení přerušeno“ a přerušte monitoring. Dříve zmizela i vybraná Map 01. [Testy výpadku](../tests/4OpenAdmin.Avalonia.Tests/ServiceAlertTests.cs) ověřují filtrování podle poslední živé hlášky a stavu, skrytí doporučení a zákaz zásahů. Po obnově vyhovuje filtru už jen Map 02. Samostatný test pokrývá překročení limitu odezvy mezi pořízením snímku a přerušením přenosu.
+- **Simulovaná relace, scénář 4.** V okně 1380 × 850 se po zastavení World 01 zobrazí neúspěšné uložení restartu Map 01. Při doručené i ztracené odpovědi proběhne jedno odeslání a jedno dohledání. Náhled opravy zachová vypnutý restart.
+- **Simulovaná relace, scénář 5.** Po omezení účtu na druhou skupinu nabízely přehled a historie opravu Map 01 v první skupině. Desktop nyní používá [rozsah relace](ARCHITECTURE.md#skupiny-povolené-pro-zásahy) i při potvrzení. [Historie](../tests/4OpenAdmin.Avalonia.Tests/RedesignTests.cs) dál zobrazuje původní výsledek. Pokud je oprava jediným povoleným zásahem, v detailu už není současně hláška o nedostupnosti zásahů.
+- **Běžící testovací hostitel, scénář 5.** [Přímé volání přes SignalR](../../../Servers/TControlSvr.Net/TControl.Host.Tests/EndToEndTests.cs) s testovacími protějšky Map prošlo nad SQLite i izolovanou databází SQL Serveru. Hostitel povolil náhled obnovení spojení ve skupině 1, odmítl skupinu 2, globální AutoStart a zásah z účtu pouze pro čtení. [Kompatibilita](../../../Servers/TControlSvr.Net/TControl.Host.Tests/SessionCompatibilityTests.cs) zahrnuje JSON a MessagePack.
+
+### Nasazení a kontrola 0.1.11-dev ve Windows
+
+15. prosince 2026 jsme aktualizovali kontejner TControl.Host v projektu `4open`. Správu procesů World a Map zajišťuje Docker. Běžící herní kontejnery zůstaly při aktualizaci v provozu. Po opravě vyhledávání a doplnění diagnostiky prošlo v Release 182 testů 4OpenAdmin a 148 testů TControl včetně SQL, bez přeskočených testů.
+
+- **Živý Docker.** Přihlášení, čtení auditu, aktuální odpovědi TWORLD_GSP a TMAP_GSP, náhled obnovení spojení a náhled oznámení prošly. Žádný náhled jsme nepotvrdili. [Test správy procesu](../../../Servers/TControlSvr.Net/TControl.Host.Tests/ManagedWorldScenario.cs) spouští a zastavuje samostatný testovací proces.
+- **Katalog předmětů.** Dvě položky s prázdným názvem ve vývojové databázi způsobovaly při hledání podle čísla chybu `Malformed`. Po opravě v TControlu jsme v Dockeru ověřili jeden výsledek pro ID 1, položku „Bez názvu“ pro ID 12080 a `EmptyUnverified` pro chybějící ID 77. [Regresní test](../../../Servers/TControlSvr.Net/TControl.Host.Tests/GameCommandTests.cs) používá testovací odpověď Worldu.
+- **Nativní Windows.** Hlavní okno s živými daty v rozměrech 860 × 650 a 1200 × 800 na monitoru s pracovní plochou 3440 × 1392 při 100 % zobrazilo detail Mapy a počet spojení Worldu. Pro 125 % a 150 % jsme porovnali snímky vykreslené v odpovídajícím rozlišení. Skutečné přepnutí měřítka Windows na obě vyšší hodnoty zbývá ověřit.
+
+### Obnova spojení na pozadí v 0.1.11-dev
+
+- **Simulovaná relace.** [Test výpadku](../tests/4OpenAdmin.Avalonia.Tests/ServiceAlertTests.cs) v okně 860 × 650 ověřuje zachování přihlášení a filtru, upozornění na opakované připojování, blokování zásahů a návrat k čerstvým datům.
+- **Běžící testovací hostitel.** [Testy přenosu](../../../Servers/TControlSvr.Net/TControl.Host.Tests/EndToEndTests.cs) přeruší WebSocket a odmítnou jeden pokus nad SQLite nebo pět pokusů nad SQL Serverem. Druhá varianta překročí 30sekundovou rezervaci relace. Další kontroly pokrývají přechodnou chybu HTTP 503 při výměně tokenu a odhlášení během čekání.
+- **Živý Docker a Avalonia Headless.** Po přerušení WebSocketu testovacího účtu pouze pro čtení a dvou neúspěšných pokusech se klient sám připojil. V okně 860 × 650 zůstal dotaz `MAP` i otevřený detail TMAP_GSP. Návrat živých dat potvrdil také dotaz `Probe`. Herní služby a hostitel zůstaly v provozu.
+
+### Stabilita v 0.1.12-dev
+
+V Release 15. prosince 2026 prošlo 193 testů klienta a 148 testů TControl včetně SQL. Žádný se nepřeskočil. Při opakování kontroly oprávnění se ukázalo, že přechod na nový token a aktualizace topologie po odebrání testovací Mapy mohou předběhnout dotaz. Test nyní počká na dokončení výměny tokenu a na živé snímky všech dotčených účtů. Po této úpravě prošly i tři další samostatné průchody nad SQLite.
+
+Změny se týkají spojení desktopu s TControlem. [Řízení obnovy a přihlášení](ARCHITECTURE.md#obnova-spojení-na-pozadí) odděluje zpoždění dat od ztráty spojení. Nová karta Diagnostika zůstává dostupná i během výpadku.
+
+- **Simulace.** [Časové testy](../tests/4OpenAdmin.Client.Tests/ConnectionHealthTests.cs) posouvají hodiny o 24 hodin, ověřují hranice prodlev a omezenou velikost historie. [Avalonia Headless](../tests/4OpenAdmin.Avalonia.Tests/ConnectionPanelTests.cs) vykresluje oba stavy v oknech 860 × 650 a 1200 × 800.
+- **Běžící testovací hostitel.** Po změně prodlev potřebuje varianta nad SQL Serverem devět odmítnutých pokusů, aby překročila rezervaci relace. SQLite pokrývá také ruční přeskočení prodlevy. Testy vyvolávají signály změny sítě a probuzení přímo v klientovi.
+- **Izolovaný Docker.** Vývojový TControl na portu 17443 používal vlastní SQLite, stálé podpisové a šifrovací klíče a účty pouze pro čtení. Klient obnovil spojení po restartu hostitele, po pozastavení na 43 sekund i po 100 přerušeních WebSocketu. Po vynuceném úklidu paměti nebyl přes slabé reference dostupný žádný ze 100 předchozích socketů.
+- **Kontrola zamrznutí.** Při prodloužení limitu SignalR v testovacím klientu na tři minuty a pozastavení kontejneru na 52 sekund klient zaznamenal `NoResponse` a vrátil se k živým datům. Dále prošlo 8 640 dotazů `Probe` v rychlém sledu.
+- **Deset minut bez přenosu.** Testovací klient přerušil WebSocket a po deset minut odmítal navázání spojení i požadavky na token. Časovač platnosti na straně klienta byl zkrácen na 15 sekund. Po obnovení přenosu se stejný klient připojil s obnoveným tokenem, zaznamenal jediný výpadek a ověřil aktuální instanci hostitele. Výpadek se týkal pouze testovacího klienta.
+- **Živý Docker 4open.** Po přerušení testovacího spojení a dvou odmítnutých pokusech jsme ověřili ruční pokus, návrat k výběru TMAP_GSP a export bez hodnot obou tokenů. Hlavní kontejner se při ověření nerestartoval.
+- **Zbývá ověřit** fyzické uspání počítače, skutečný přechod mezi Wi-Fi a LAN a 24 hodin nepřetržitého provozu s měřením CPU a paměti.
+
+### Ovládání služeb v 0.1.13-dev
+
+15. prosince 2026 prošlo v Release všech 196 testů klienta a 163 testů TControlu. Proběhly i databázové testy SQL Serveru. Nic se nepřeskočilo.
+
+- **Simulovaná relace.** [Testy Avalonia](../tests/4OpenAdmin.Avalonia.Tests/DockerActionTests.cs) pokrývají zobrazení tlačítek, náhled, změnu stavu během potvrzování, omezená oprávnění a ztrátu spojení. [Testy pomocného procesu](../../../Servers/TControlSvr.Net/TControl.Host.Tests/DockerControlTests.cs) ověřují přípustné cíle a odmítnutí jiných služeb a projektů.
+- **Izolovaný Docker 4open-check.** Desktop přes běžící TControl restartoval, zastavil a spustil každý ze dvou testovacích kontejnerů s jednoduchým procesem. Všech šest operací mělo výsledek `Applied`. Při výpadku pomocného kontejneru se zásahy zablokovaly a po obnovení se opět zpřístupnily.
+- **Živý Docker 4open.** Po nasazení TControlu a pomocného kontejneru jsme v Avalonia Headless ověřili náhledy pro roli 4 a režim čtení pro roli 7. Při následné zkoušce bez hráčů jsme přes 4OpenAdmin postupně zastavili, spustili a restartovali skutečnou Mapu a poté World. Všech šest operací skončilo stavem `Applied`. Ostatních šest kontejnerů běželo bez přerušení.
+- **Automatické připojení.** Od potvrzení spuštění a restartu k čerstvým odpovědím obou služeb s jedním spojením ve Worldu uplynulo u Mapy 4,95 s a 6,96 s, u Worldu 9,42 s a 6,99 s. World po každém návratu zaznamenal registraci Mapy 1 na kanálu 1. Při nedostupném názvu Worldu Mapa sama zopakovala pokus po třech sekundách. Protokol TControlu potvrdil všechna čtyři obnovení spojení.
+
+### Restart s přihlášenou postavou v projektu 4open
+
+Původní stav před opravou v 0.1.14-dev
+
+15. prosince 2026 jsme spustili nativní TClient s jednorázovým přihlášením místního testovacího účtu v odděleném sestavení. Chování po odpojení zůstalo původní. Před každým restartem přes 4OpenAdmin evidovaly obě služby jednu postavu na kanálu 1. V obou případech TControl potvrdil `Applied` a služby znovu odpovídaly. Obnovu postavy jsme sledovali dalších 70 sekund.
+
+- **World.** Mapa se automaticky zaregistrovala. Klient zůstal ve hře, postava se pohybovala a nová poloha se při odchodu uložila. World po celou dobu hlásil nula postav, zatímco Mapa hlásila jednu. Při novém přihlášení proběhla registrace postavy znovu. [Připojení Mapy](../../../Servers/TMapSvr.Net/TMap.Server/Map/MapService.cs) oznamuje službu a kanály. [Registrace postavy](../../../Servers/TMapSvr.Net/TMap.Server/Map/MapService.Enter.cs) probíhá při vstupu do hry.
+- **Mapa.** World uzavřel relaci postavy. TClient zobrazil chybu spojení na přihlašovací obrazovce. Po obnovení služeb obě hlásily nula připojených postav a v SQL nebylo aktivní přihlášení. Pro ověření návratu sledujte počet postav `Users` a záznam o vstupu konkrétní postavy. Počítadlo `ActiveUsers` Worldu zahrnovalo odpojený účet i po uzavření relace.
+
+### Obnovení herní relace v 0.1.14-dev
+
+15. prosince 2026 jsme v projektu `4open` nasadili migraci 062, World a Mapu. Přes 4OpenAdmin v Avalonia Headless jsme na živém TControlu postupně potvrdili tři restarty s jednou postavou na Lapirisu, kanál 1. Oddělené sestavení nativního TClientu automatizovalo pouze první přihlášení testovacího účtu. Po celou zkoušku běžel stejný proces. Časy jsou v UTC.
+
+| Služba | Potvrzení restartu | Registrace postavy | Obě služby hlásí jednoho hráče |
+| --- | --- | --- | --- |
+| World | 21:25:55,748 | 21:25:58 | 21:26:02,453 |
+| Mapa | 21:26:53,109 | 21:26:57 | 21:26:59,542 |
+| Mapa podruhé | 21:27:54,853 | 21:27:59 | 21:28:01,549 |
+
+Při restartu Worldu zůstala postava ve hře. Po obou restartech Mapy se hra sama vrátila z načítací obrazovky. Pohyb mezi restarty se projevil v SQL. Postava, kanál a čas přihlášení `21:24:52.400` zůstaly stejné i při kontrole v 21:29:19. Po odhlášení záznam pro návrat zmizel. Současný výpadek obou služeb ani více hráčů jsme v Dockeru neověřovali.
+
+Testy se simulovanými daty pokrývají [varování při rozdílu počtů](../tests/4OpenAdmin.Avalonia.Tests/PlayerCountTests.cs). Po obnově na živém hostiteli nevzniklo trvalé varování. [Samostatná zkouška v dočasné databázi](../../../scripts/test-map-recovery.ps1) ověřuje mimo jiné odmítnutí použitého a prošlého tokenu, jiné adresy a jiného serveru.
+
 ## Další vývoj závislostí
 
-Nejdřív ověřte, jak dnes World eviduje registraci Mapy, jak pozná její zánik a které informace lze spolehlivě spojit s aktuálním připojením. Teprve podle zjištění navrhněte rozšíření telemetrie.
+[Ověřený tok registrace](ARCHITECTURE.md#registrace-mapy-ve-worldu) umožňuje v detailu zobrazit počet spojení a čas měření. [Simulované scénáře](../tests/4OpenAdmin.Avalonia.Tests/ServiceDiagnosticsTests.cs) ověřují nulu, nové spojení Worldu i Mapy, stáří výsledku, oddělení skupin a staršího hostitele. V živé skupině Lapiris hlásil World jedno spojení.
+
+Další návrh je doplnit volitelné hlášení Worldu s úplným seznamem registrací, časem měření a identitou relace. Konkrétní registraci lze potvrdit až po spárování s aktuální instancí Mapy. Samotné ID služby se po restartu opakuje. Chybějící záznam má význam pouze v úplném a aktuálním seznamu. Stávající zpráva s počty se tím nesmí změnit.
 
 - Rozlišit potvrzenou registraci, výslovně zjištěnou chybějící registraci a chybějící důkaz. Ověřit pozdní odpověď, restart Worldu, nové připojení Mapy a hostitele bez nových dat.
 - Porovnat doporučení systému s pozorovaným provozem včetně cyklů, chybějících služeb, údržby a návratu po výpadku.

@@ -14,9 +14,9 @@ public sealed record OperationRow(Guid Id, string Title, string Subtitle, string
 
 public sealed partial class OperationsViewModel : PagedViewModel
 {
-    private static readonly string?[] Actions = [null, "Start", "Stop", "Reconnect", "RestartPolicy", "AutoStart"];
+    private static readonly string?[] Actions = [null, "Start", "Stop", "Reconnect", "RestartPolicy", "AutoStart", "Restart"];
     private static readonly string[] States = ["Accepted", "Applied", "Rejected", "Partial", "Failed", "Unknown"];
-    public string[] ActionLabels { get; } = ["Všechny akce", "Spustit", "Zastavit", "Obnovit spojení", "Změnit restart", "AutoStart"];
+    public string[] ActionLabels { get; } = ["Všechny akce", "Spustit", "Zastavit", "Obnovit spojení", "Změnit restart", "AutoStart", "Restartovat"];
     public string[] StateLabels { get; } = ["Všechny stavy", "Vyžaduje kontrolu", .. States.Select(HistoryRow.Describe)];
     [ObservableProperty] private string service = "", lookup = "";
     [ObservableProperty] private int actionIndex, stateIndex;
@@ -223,8 +223,10 @@ public sealed partial class OperationsViewModel : PagedViewModel
         }
         var state = service.StatusCode switch { 4 => "běží", 1 => "zastavena", _ => "stav procesu neověřen" };
         if (service.ControlMode == "Managed" && service.RestartEnabled.HasValue && service.RestartPersisted == false &&
+            Session is IServiceManagement { SupportsServicePlans: true } management && management.AllowsServiceGroup(service.GroupId) &&
+            Session.Permissions.Contains("services.read") &&
             Session.Permissions.Contains("services.restart-policy.write") && Session.Permissions.Contains("operations.read.own"))
-            RepairHint = "Nastavení není uložené. V detailu služby zvolte Další akce a Opravit uložení restartu.";
+            RepairHint = "Nastavení není uložené. V detailu služby zvolte Opravit uložení restartu.";
         var restart = service.RestartEnabled switch { true => "povolen", false => "zakázán", _ => "neznámý" };
         Current = $"{time}\n{service.Name}   ·   {state}   ·   restart {restart}" +
             (service.RestartPersisted switch { false => "   ·   neuloženo", true => "   ·   uloženo", _ => "   ·   uložení neověřeno" });

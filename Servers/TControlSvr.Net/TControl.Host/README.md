@@ -1,4 +1,22 @@
-# TControl.Host 2.0.0-preview.9
+# TControl.Host 2.0.0-preview.10
+
+## Ochrana operátorů v preview.10
+
+[Postup nastavení účtu](../../../Tools/4OpenAdmin/docs/README.md#přístup-operátorů-od-0120) popisuje přihlášení i obnovu. Před nasazením zálohujte databázi, certifikáty a svazek klíčů Data Protection. Hostitel v profilu `4open` používá původní adresář `/var/lib/4open/keys`. Instalace doplňuje dvě tabulky prostřednictvím `--init-db`. Starší hostitel neposkytuje příznak `SupportsSecurity`.
+
+| Nastavení | Účel |
+|---|---|
+| `OperatorMail__Host`, `OperatorMail__Port` | SMTP pro účty operátorů. Výchozí port je 587. |
+| `OperatorMail__ImplicitTls` | Hodnota `true` zapíná TLS přímo při připojení. Výchozí režim vyžaduje STARTTLS. |
+| `OperatorMail__From`, `OperatorMail__Alert` | Odesílatel a schránka pro oznámení správci. |
+| `OperatorMail__User`, `OperatorMail__Password` | Volitelné přihlašovací údaje k SMTP. Heslo dodávejte ze správy tajemství. |
+| `OperatorMail__DevCertificate` | Přesný certifikát místního Mailpitu. Nastavení se uplatní pouze ve vývojovém prostředí. |
+
+Místní profil zachycuje zprávy v Mailpitu. Přístup k jeho webu umožňuje číst resetovací kódy. Pro skutečný provoz nakonfigurujte zabezpečený SMTP server, schránku správce a ověřené adresy jednotlivých operátorů. Pošta čeká v omezené frontě v paměti. Při výpadku SMTP nebo restartu před doručením si vyžádejte nový kód nejdříve za minutu.
+
+Přihlášení má limit 60 požadavků z adresy za minutu. Samostatný limit obnovy je 12. Výchozí pravidla účtu sledují 15 minut. Po třetí chybě následuje jednorázová místní CAPTCHA, od páté chyby minuta čekání, od osmé pět minut a od desáté patnáct minut s oznámením. Další série mohou dobu prodloužit až na hodinu. Čas určuje server. Po úspěchu se počítadlo smaže. Změny pravidel provádí správce pod vlastním účtem v modulu Bezpečnost.
+
+Zásahy do jiných účtů vyžadují roli 1 s právem číst audit, důvod a opětovné ověření. Vlastní přístup nelze pozastavit. Správní blokaci může odstranit pouze pověřený správce. Změna hesla, druhého faktoru, odvolání relace a změna aktivace mění bezpečnostní razítko účtu. Původní přístupové i obnovovací tokeny tím ztratí platnost. Rezervace pro návrat se stejným razítkem zůstává omezena na 30 sekund.
 
 [Vývoj 4OpenAdmin](../../../Tools/4OpenAdmin/docs/README.md) · [Architektura v2](../../../Tools/4OpenAdmin/docs/ARCHITECTURE.md) · [Připojení desktopu](../../../Tools/4OpenAdmin/DISCOVERY.md)
 
@@ -175,6 +193,12 @@ Procedura přijímá jediný parametr `@Login nvarchar(50)`. Vyhledá aktivní �
 
 Pro běžnou službu oddělte přihlašovací údaje k databázi od účtu, který vytváří schéma a zřizuje operátory. Povolte spuštění TOPLoginV2, čtení Id, Role, Stamp a Enabled z Operators a potřebné operace nad tabulkami OpenIddict, Settings, Receipts, Outbox, Dispatches, GameReports, ServiceActionReports a ServiceHistoryIndex. Tabulka Factors potřebuje čtení a aktualizaci LastStep, Audit potřebuje čtení a vkládání záznamů. Běžný účet nepotřebuje oprávnění měnit schéma nebo zřizovat operátory. Omezte přístup k zálohám, hashům, certifikátům a konfiguraci. Do logů neukládejte těla požadavků, tokeny ani návratové URL s kódem.
 
+## Správa kontejnerů v místním Dockeru
+
+[Profil 4open](../../../docker-compose.admin.yml) zapíná `Control__DockerControl=true`. TControl komunikuje přes unixový socket `/run/4open/control.sock` ve svazku připojeném jen pro čtení. Přímý přístup k Docker Engine má pouze `control-helper`. Je to privilegovaný přístup k hostiteli. Svazek nesdílejte s dalšími službami. Pomocný proces běží bez sítě a s pevným projektem `4open`. Podporuje čtení stavu a příkazy `Start`, `Stop`, `Restart` jen pro `worldsvr` a `mapsvr`.
+
+Restart vyžaduje současně `services.stop` i `services.start` a přístup ke skupině. Oprávnění `services.restart-policy.write` se týká nastavení místních procesů. Zásah do kontejneru zachová politiku restartu Dockeru. Pro [šetrné zastavení](https://docs.docker.com/reference/cli/docker/container/stop/) posílá pomocný proces `t=-1`. I po vypršení limitu klienta může Docker čekat na ukončení procesu.
+
 ## Provozní konfigurace
 
 Pro jiné prostředí než Development nastavte následující hodnoty pomocí chráněné konfigurace. Klíče jsou uvedeny ve formátu proměnných prostředí.
@@ -193,7 +217,9 @@ Pro jiné prostředí než Development nastavte následující hodnoty pomocí c
 | `Control__Db__GlobalConnectionString` | Volitelná herní databáze TGlobal_gsp pro topologii, události a předverze |
 | `Control__ProcessStateDirectory` | Trvalá soukromá cesta pro evidenci procesů, na Linuxu režim 0700 |
 
-V Development lze použít SQLite přes `ConnectionStrings__LocalState` a dočasné klíče OpenIddict. SQL Server má při současném nastavení přednost. Další volby `Control` včetně PeerTls pro World a Map jsou v [dokumentaci serveru](../README.md). U relativních cest zkontrolujte pracovní adresář hostitele. Používejte pro spravované procesy samostatné nastavení tajných hodnot.
+V Development lze použít SQLite přes `ConnectionStrings__LocalState` a dočasné klíče OpenIddict. Pro zachování platných tokenů po restartu nastavte také v Development obě dvojice `Identity__SigningFile`, `Identity__SigningPassword` a `Identity__EncryptionFile`, `Identity__EncryptionPassword`. Při nastavení jen jedné cesty hostitel odmítne spustit službu. [Místní Docker](../../../Tools/4OpenAdmin/docs/README.md#místní-docker-pro-4openadmin-ve-windows) připravuje a uchovává certifikáty samostatně.
+
+SQL Server má při současném nastavení přednost. Další volby `Control` včetně PeerTls pro World a Map jsou v [dokumentaci serveru](../README.md). U relativních cest zkontrolujte pracovní adresář hostitele. Používejte pro spravované procesy samostatné nastavení tajných hodnot.
 
 ## Audit a diagnostika
 

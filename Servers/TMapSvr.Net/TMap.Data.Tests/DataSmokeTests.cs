@@ -201,7 +201,7 @@ WHERE x.bDelete = 0 AND y.bDelete = 0", c);
         }
     }
 
-    /// <summary>The teleport charts and the global-skill flag, against the live shape: 417 spawn points, 529
+    /// <summary>The teleport charts and the global-skill flag, against the live shape: 418 spawn points, 529
     /// portals, destinations only where the target portal exists (the C++ join), 5 global skills.</summary>
     [Fact]
     public async Task LoadTemplates_PopulatesTeleportChartsAndGlobalSkills_WhenConfigured()
@@ -209,7 +209,11 @@ WHERE x.bDelete = 0 AND y.bDelete = 0", c);
         if (!Configured()) return;
         var store = await new GameDatabase(GameCs!).LoadTemplatesAsync();
 
-        Assert.Equal(417, store.SpawnPositions.Count);
+        // Migration 058 adds Marka's hideout and redirects both Gor portals.
+        Assert.Equal(418, store.SpawnPositions.Count);
+        Assert.Equal((ushort)4507, store.Portals[4506].SpawnId);
+        Assert.Equal((ushort)4509, store.Portals[4507].SpawnId);
+        Assert.True(store.SpawnPositions.ContainsKey(4509));
         Assert.Equal(529, store.Portals.Count);
         Assert.NotEmpty(store.Portals[1001].Destinations);
         Assert.All(store.Portals.Values.SelectMany(p => p.Destinations.Keys), d => Assert.True(store.Portals.ContainsKey(d)));

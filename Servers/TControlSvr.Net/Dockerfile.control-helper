@@ -1,0 +1,10 @@
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+COPY TControl.Docker/ TControl.Docker/
+COPY TControl.Operations/ContainerWire.cs TControl.Operations/
+RUN dotnet publish TControl.Docker/TControl.Docker.csproj -c Release -o /app
+FROM mcr.microsoft.com/dotnet/aspnet:10.0
+WORKDIR /app
+COPY --from=build /app .
+ENV ASPNETCORE_HTTP_PORTS="" DOTNET_EnableDiagnostics=0
+ENTRYPOINT ["dotnet", "TControl.Docker.dll"]

@@ -58,9 +58,89 @@ public partial class WorkspaceTests
     }
 
     [AvaloniaFact]
-    public async Task PartialStopStaysInOverviewAndOpensItsOwnResultWithoutResending()
+    public async Task MonitoringOutageKeepsFilteredIncidentAndReevaluatesItOnRecovery()
     {
-        var session = new ManagementSession { Frame = HealthyFrame() };
+        var frame = HealthyFrame();
+        var session = new ManagementSession { Frame = Disconnect(frame, 103) };
+        var vm = new Workspace { EnvironmentName = "4Open • Test" };
+        await vm.Attach(session);
+        var window = new MainWindow(vm) { Width = 860, Height = 650 };
+        window.Show();
+        var view = vm.Services;
+        view.ScopeCommand.Execute("attention");
+        view.Query = "Spojení přerušeno";
+        var map = view.Selected = Assert.Single(view.Rows);
+        Assert.Equal(103u, map.Id);
+        await vm.PreviewServiceCommand.ExecuteAsync("Stop");
+        Assert.True(vm.Reviewing);
+
+        session.Online = false;
+        await vm.Tick();
+        Assert.False(vm.Reviewing);
+        Assert.False(vm.CanStart || vm.CanStop || vm.CanReconnect || vm.CanRestart || vm.CanAuto);
+        Assert.Contains("Spojení s TControlem přerušeno", view.Message);
+        Assert.Contains("Připojuji se znovu na pozadí", view.Message);
+        Assert.True(vm.SignedIn);
+        Assert.Null(view.PriorityService);
+        Assert.Null(map.Issue);
+        Assert.Equal("Neověřeno", map.StateLabel);
+        Assert.Same(map, Assert.Single(view.Rows));
+        Assert.Same(map, view.Selected);
+        view.CloseDetailCommand.Execute(null);
+        view.State = "Odpojeno";
+        Assert.Same(map, Assert.Single(view.Rows));
+        Render(window, "attention-offline");
+
+        session.Frame = Disconnect(frame, 202) with { Generation = frame.Generation + 1 };
+        session.Online = true;
+        await vm.Tick();
+        Assert.True(view.Live);
+        Assert.DoesNotContain("na pozadí", view.Message);
+        Assert.True(vm.SignedIn);
+        Assert.True(view.OnlyProblems);
+        Assert.Equal("Spojení přerušeno", view.Query);
+        Assert.Equal("Odpojeno", view.State);
+        Assert.Equal(202u, Assert.Single(view.Rows).Id);
+        Assert.Same(view.PriorityService, view.Rows[0]);
+        Assert.False(vm.Reviewing);
+        Assert.Equal(0, session.Submissions);
+        Render(window, "attention-recovered");
+        window.Close();
+    }
+
+    [Fact]
+    public void DelayedMonitoringKeepsTimeoutThatBeganAfterTheLastCapture()
+    {
+        var frame = HealthyFrame();
+        var view = new ServicesViewModel();
+        // The reply was still fresh at capture, then crossed the 60 s limit before the outage.
+        var timedOut = frame with
+        {
+            CapturedAt = frame.ServerNow,
+            ServerNow = frame.ServerNow.AddSeconds(2),
+            Samples = frame.Samples.SetItem(103, frame.Samples[103] with { ReceivedAt = frame.ServerNow.AddSeconds(-59) })
+        };
+        view.Update(timedOut);
+        view.ScopeCommand.Execute("attention");
+        view.Query = "Výpadek";
+        view.State = "Bez odezvy";
+        Assert.Equal(103u, Assert.Single(view.Rows).Id);
+        view.Update(timedOut with { Source = MonitoringSource.Delayed });
+        Assert.Equal(103u, Assert.Single(view.Rows).Id);
+        Assert.Null(view.PriorityService);
+        view.Update(timedOut with { Samples = frame.Samples });
+        Assert.Empty(view.Rows);
+    }
+
+    [AvaloniaFact]
+    public Task PartialStopStaysInOverviewAndOpensItsOwnResultWithoutResending() => CheckPartialStop(false);
+
+    [AvaloniaFact]
+    public Task LostStopReplyStillIdentifiesTheFailedMapWithoutResending() => CheckPartialStop(true);
+
+    private static async Task CheckPartialStop(bool loseReply)
+    {
+        var session = new ManagementSession { Frame = HealthyFrame(), LoseReply = loseReply };
         var vm = new Workspace { JournalRoot = Directory.CreateTempSubdirectory().FullName, EnvironmentName = "4Open • Test" };
         await vm.Attach(session);
         vm.Services.Selected = vm.Services.Rows.First();
@@ -68,6 +148,8 @@ public partial class WorkspaceTests
         await vm.ConfirmServiceCommand.ExecuteAsync(null);
         Assert.Equal(0, vm.Page);
         Assert.Contains("World 01", vm.SubmissionText);
+        if (loseReply) Assert.Contains("bez opakování", vm.SubmissionText);
+        Assert.Equal(1, session.Submissions);
         var before = session.Frame!;
         session.Frame = before with
         {
@@ -87,8 +169,16 @@ public partial class WorkspaceTests
         Assert.Equal(103u, vm.Services.PriorityService!.Id);
         var window = new MainWindow(vm) { Width = 1380, Height = 850 };
         window.Show();
-        Render(window, "action-result");
+        Render(window, loseReply ? "action-result-lost" : "action-result");
+        session.AllowedServiceGroups = [2];
+        await vm.Tick();
+        Assert.DoesNotContain("znovu uložte", vm.OperationWarning!.Context);
+        Assert.Equal("Otevřít službu", vm.Services.PriorityAction);
+        session.AllowedServiceGroups = [1];
+        await vm.Tick();
+        Assert.Equal("Přejít k opravě", vm.Services.PriorityAction);
         var reads = session.Reads;
+        Assert.Equal(1, reads);
         vm.OpenOperationWarningCommand.Execute(null);
         Assert.Equal(3, vm.Page);
         Assert.Equal(session.Saved!.Result.OperationId, vm.Operations.Detail!.Id);
@@ -97,6 +187,13 @@ public partial class WorkspaceTests
         Assert.True(vm.Services.ShowPriority);
         vm.Page = 0;
         Assert.Equal(103u, vm.Services.PriorityService!.Id);
+        vm.Services.OpenPriorityCommand.Execute(null);
+        await vm.PreviewServiceCommand.ExecuteAsync("RepairRestart");
+        Assert.True(vm.Reviewing);
+        Assert.Equal(103u, session.Reviewed!.ServiceId);
+        Assert.False(session.Reviewed.Enabled);
+        Render(window, loseReply ? "action-repair-lost" : "action-repair");
+        vm.CancelServiceCommand.Execute(null);
         session.Frame = session.Frame with
         {
             Services = session.Frame.Services.SetItem(103, session.Frame.Services[103] with { RestartPersisted = true })
@@ -116,7 +213,70 @@ public partial class WorkspaceTests
         var row = new ServiceRowViewModel(103);
         row.Update(f, service, ["services.read"]);
         Assert.Contains("Požádejte správce", row.Issue!.Next);
+        row.Update(f, service with { RestartEnabled = null }, ["services.read", "operations.read.own", "services.restart-policy.write"]);
+        Assert.Null(row.Issue!.ActionLabel);
+        Assert.DoesNotContain("Opravit uložení", row.Issue.Next);
         row.Update(f, service with { RestartPersisted = true, RestartEnabled = false, StatusCode = 1, LinkState = "Disconnected" });
         Assert.False(row.HasIssue);
+    }
+
+    [AvaloniaFact]
+    public async Task ServiceScopeControlsGuidancePreviewsAndConfirmationButKeepsMonitoring()
+    {
+        var f = HealthyFrame();
+        var session = new ManagementSession
+        {
+            Frame = f with { Services = f.Services.SetItem(103, f.Services[103] with { RestartPersisted = false }) },
+            AllowedServiceGroups = [2]
+        };
+        var vm = new Workspace { EnvironmentName = "4Open • Test" };
+        await vm.Attach(session);
+        var window = new MainWindow(vm) { Width = 1200, Height = 800 };
+        window.Show();
+        var view = vm.Services;
+        Assert.Equal(f.Services.Count, view.Rows.Count);
+        view.OpenPriorityCommand.Execute(null);
+        Assert.Equal(103u, view.Selected!.Id);
+        Assert.Contains("Požádejte správce", view.PriorityService!.Issue!.Next);
+        Assert.Equal("Otevřít službu", view.PriorityAction);
+        Assert.False(vm.CanAuto || vm.CanStart || vm.CanStop || vm.CanRestart || vm.CanReconnect);
+        Assert.Contains("Pouze čtení", vm.ActionNotice);
+        await vm.PreviewServiceCommand.ExecuteAsync("RepairRestart");
+        await vm.PreviewServiceCommand.ExecuteAsync("AutoStart");
+        Assert.Null(session.Reviewed);
+        Render(window, "group-read-only");
+        view.CloseDetailCommand.Execute(null);
+        view.Selected = view.Rows.Single(r => r.Id == 202);
+        Assert.True(vm.CanStop);
+        Assert.False(vm.CanAuto);
+        await vm.PreviewServiceCommand.ExecuteAsync("Stop");
+        Assert.True(vm.Reviewing);
+        session.AllowedServiceGroups = [];
+        await vm.ConfirmServiceCommand.ExecuteAsync(null);
+        Assert.False(vm.Reviewing);
+        Assert.Equal(0, session.Submissions);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task RestartRepairIsAnAvailableActionEvenWithOnlyTheRepairPermission()
+    {
+        var f = HealthyFrame();
+        var session = new ManagementSession
+        {
+            Frame = f with { Services = f.Services.SetItem(103, f.Services[103] with { RestartPersisted = false }) },
+            Permissions = ["services.read", "operations.read.own", "services.restart-policy.write"],
+            AllowedServiceGroups = [1]
+        };
+        var vm = new Workspace();
+        await vm.Attach(session);
+        vm.Services.OpenPriorityCommand.Execute(null);
+        Assert.True(vm.RepairRestart);
+        Assert.Empty(vm.ActionNotice);
+        Assert.Equal("Přejít k opravě", vm.Services.PriorityAction);
+        var window = new MainWindow(vm) { Width = 860, Height = 650 };
+        window.Show();
+        Render(window, "group-repair-only");
+        window.Close();
     }
 }

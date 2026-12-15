@@ -128,7 +128,7 @@ public sealed partial class LoginViewModel : ObservableObject
             _verified = server;
             Endpoint = server.Issuer.GetLeftPart(UriPartial.Authority);
             Verified = true;
-            LoginStatus = "Přihlaste se vlastním účtem operátora.";
+            LoginStatus = "Zadejte své uživatelské jméno a heslo.";
         }
         catch (OperationCanceledException) { Message = "Vyhledávání bylo zrušeno."; }
         catch (DiscoveryException ex)
@@ -234,7 +234,7 @@ public sealed partial class LoginViewModel : ObservableObject
             Success = false;
             _answer = null;
             WaitingForMfa = MfaStep = false;
-            LoginStatus = "Přihlaste se vlastním účtem operátora.";
+            LoginStatus = "Zadejte své uživatelské jméno a heslo.";
             SigningIn = false;
             _login = null;
             if (_recoverAfterMfa)

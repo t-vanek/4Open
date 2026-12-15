@@ -158,6 +158,7 @@ int CTClientWnd::OnGM_CLOSE_MSGBOX()
 
 int CTClientWnd::OnGM_BACKTO_LOGIN()
 {
+	m_mapRecovery = {};
 	m_TNet.m_bSelServerNum = (BYTE)T_INVALID;
 
 	m_mapPendingMapSession.clear();

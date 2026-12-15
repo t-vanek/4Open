@@ -25,7 +25,8 @@ void CTClientSession::SendCS_CONNECT_REQ( WORD wVersion,
 										  DWORD dwCharID,
 										  DWORD dwKEY,
 										  DWORD dwIPAddr,
-										  WORD wPort)
+										  WORD wPort,
+										  const CString& recoveryProof)
 {
 	CPacket vMSG;
 
@@ -51,7 +52,10 @@ void CTClientSession::SendCS_CONNECT_REQ( WORD wVersion,
 		<< dwKEY
 		<< dwIPAddr
 		<< wPort
-		<< llChecksum;
+		<< llChecksum
+		<< DWORD(0x31524D54); // TMR1: optional map recovery suffix
+	if (!recoveryProof.IsEmpty())
+		vMSG << recoveryProof;
 
 	Say(&vMSG);
 }

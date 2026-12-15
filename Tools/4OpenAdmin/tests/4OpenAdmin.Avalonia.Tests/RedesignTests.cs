@@ -88,6 +88,12 @@ public partial class WorkspaceTests
         session.Frame = saved with { Services = saved.Services.SetItem(103, saved.Services[103] with { RestartPersisted = false }) };
         await vm.Tick();
         Assert.Contains("Opravit", view.RepairHint);
+        session.AllowedServiceGroups = [2];
+        await vm.Tick();
+        Assert.Empty(view.RepairHint);
+        session.AllowedServiceGroups = [1];
+        await vm.Tick();
+        Assert.Contains("Opravit", view.RepairHint);
         session.Online = false;
         await vm.Tick();
         Assert.Empty(view.RepairHint);

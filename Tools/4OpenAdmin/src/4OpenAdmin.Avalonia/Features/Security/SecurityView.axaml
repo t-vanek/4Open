@@ -1,0 +1,83 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:d="using:FourOpen.Admin.Desktop" x:Class="FourOpen.Admin.Desktop.SecurityView" x:DataType="d:SecurityPanel">
+  <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10" Margin="16" IsEnabled="{Binding !Busy}">
+    <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+      <ComboBox ItemsSource="{Binding Filters}" SelectedIndex="{Binding Filter}" HorizontalAlignment="Stretch" AutomationProperties.Name="Filtrovat operátory"/>
+      <Button Content="Události / účty" Grid.Column="1" Command="{Binding ToggleEventsCommand}"/>
+      <Button Content="Obnovit" Grid.Column="2" Command="{Binding RefreshCommand}"/>
+    </Grid>
+    <Grid Grid.Row="1" ColumnDefinitions="210,*" ColumnSpacing="12" IsVisible="{Binding !ShowEvents}">
+      <ListBox ItemsSource="{Binding Users}" SelectedItem="{Binding Selected,Mode=TwoWay}" AutomationProperties.Name="Operátoři" Background="{StaticResource Rail}">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="d:SecurityUser">
+            <StackPanel Margin="4,7" Spacing="4" MaxWidth="166">
+              <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}"/>
+              <TextBlock Classes="caption" Text="{Binding Label}" TextWrapping="Wrap"/>
+            </StackPanel>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+      <TextBlock Grid.Column="1" HorizontalAlignment="Center" VerticalAlignment="Center" Text="Žádný účet ve výběru" IsVisible="{Binding !Selected}"/>
+      <Border Grid.Column="1" CornerRadius="10" Background="{StaticResource Surface}" Padding="15" IsVisible="{Binding !!Selected}">
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Spacing="10" Margin="0,0,10,0">
+            <TextBlock Classes="heading" Text="{Binding Selected.Name}" TextWrapping="Wrap"/>
+            <TextBlock Text="{Binding Selected.Details}" Classes="caption" TextWrapping="Wrap"/>
+            <Border Height="1" Background="{StaticResource PanelLine}"/>
+            <ComboBox ItemsSource="{Binding Actions}" SelectedItem="{Binding Action,Mode=TwoWay}" HorizontalAlignment="Stretch" AutomationProperties.Name="Akce"/>
+            <TextBlock Text="{Binding Action.Hint}" TextWrapping="Wrap"/>
+            <StackPanel IsVisible="{Binding Secret,Converter={x:Static StringConverters.IsNotNullOrEmpty}}" Spacing="6">
+              <TextBox Text="{Binding Secret, Mode=OneWay}" AcceptsReturn="True" IsReadOnly="True" FontFamily="Consolas" Height="155"
+                       IsUndoEnabled="False" AutomationProperties.Name="Jednorázové údaje"/>
+              <Button Content="Skrýt údaje" Command="{Binding HideSecretCommand}"/>
+            </StackPanel>
+            <StackPanel IsVisible="{Binding ShowPolicy}" Spacing="5">
+              <Grid ColumnDefinitions="*,100"><TextBlock VerticalAlignment="Center" Text="CAPTCHA po"/>
+                <NumericUpDown Grid.Column="1" Minimum="1" Maximum="5" Value="{Binding Captcha, Mode=TwoWay}" FormatString="0" AutomationProperties.Name="CAPTCHA po"/>
+              </Grid>
+              <Grid ColumnDefinitions="*,100"><TextBlock VerticalAlignment="Center" Text="Blokace po"/>
+                <NumericUpDown Grid.Column="1" Minimum="2" Maximum="10" Value="{Binding Threshold, Mode=TwoWay}" FormatString="0" AutomationProperties.Name="Blokace po"/>
+              </Grid>
+              <Grid ColumnDefinitions="*,100"><TextBlock VerticalAlignment="Center" Text="Sledované minuty"/>
+                <NumericUpDown Grid.Column="1" Minimum="5" Maximum="60" Value="{Binding Window, Mode=TwoWay}" FormatString="0" AutomationProperties.Name="Sledované minuty"/>
+              </Grid>
+              <Grid ColumnDefinitions="*,100"><TextBlock VerticalAlignment="Center" Text="První blokace"/>
+                <NumericUpDown Grid.Column="1" Minimum="1" Maximum="60" Value="{Binding First, Mode=TwoWay}" FormatString="0" AutomationProperties.Name="První blokace"/>
+              </Grid>
+              <Grid ColumnDefinitions="*,100"><TextBlock VerticalAlignment="Center" Text="Druhá blokace"/>
+                <NumericUpDown Grid.Column="1" Minimum="1" Maximum="60" Value="{Binding Second, Mode=TwoWay}" FormatString="0" AutomationProperties.Name="Druhá blokace"/>
+              </Grid>
+              <Grid ColumnDefinitions="*,100"><TextBlock VerticalAlignment="Center" Text="Třetí blokace"/>
+                <NumericUpDown Grid.Column="1" Minimum="1" Maximum="60" Value="{Binding Third, Mode=TwoWay}" FormatString="0" AutomationProperties.Name="Třetí blokace"/>
+              </Grid>
+              <Grid ColumnDefinitions="*,100"><TextBlock VerticalAlignment="Center" Text="Nejdelší blokace"/>
+                <NumericUpDown Grid.Column="1" Minimum="1" Maximum="60" Value="{Binding Maximum, Mode=TwoWay}" FormatString="0" AutomationProperties.Name="Nejdelší blokace"/>
+              </Grid>
+            </StackPanel>
+            <StackPanel IsVisible="{Binding ShowValue}">
+              <TextBlock Classes="field" Text="{Binding ValueLabel}"/>
+              <TextBox Text="{Binding Value}" IsUndoEnabled="False" MaxLength="254" AutomationProperties.Name="{Binding ValueLabel}"/>
+            </StackPanel>
+            <StackPanel IsVisible="{Binding ShowReason}">
+              <TextBlock Classes="field" Text="Důvod zásahu do auditu"/>
+              <TextBox Text="{Binding Reason}" MaxLength="160" Watermark="Bez hesel a kódů" AutomationProperties.Name="Důvod zásahu"/>
+            </StackPanel>
+            <StackPanel IsVisible="{Binding ShowAuth}">
+              <TextBlock Classes="field" Text="Vaše heslo pro potvrzení"/>
+              <TextBox Text="{Binding Password}" IsUndoEnabled="False" MaxLength="256" PasswordChar="●" AutomationProperties.Name="Vaše heslo"/>
+            </StackPanel>
+            <StackPanel IsVisible="{Binding ShowOtp}">
+              <TextBlock Classes="field" Text="Váš aktuální kód MFA"/>
+              <TextBox Text="{Binding Otp}" IsUndoEnabled="False" MaxLength="6" PasswordChar="●" AutomationProperties.Name="Váš kód MFA"/>
+            </StackPanel>
+            <Button Content="{Binding Action.Title}" Command="{Binding ApplyCommand}" Classes="primary" HorizontalAlignment="Center"/>
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
+    </Grid>
+    <ListBox Grid.Row="1" ItemsSource="{Binding Events}" IsVisible="{Binding ShowEvents}" AutomationProperties.Name="Bezpečnostní události">
+      <ListBox.ItemTemplate><DataTemplate x:DataType="x:String"><TextBlock Text="{Binding .}" TextWrapping="Wrap" Margin="4,6"/></DataTemplate></ListBox.ItemTemplate>
+    </ListBox>
+    <TextBlock Grid.Row="2" Foreground="{StaticResource Gold}" Text="{Binding Status}" TextWrapping="Wrap"/>
+  </Grid>
+</UserControl>

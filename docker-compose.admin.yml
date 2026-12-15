@@ -1,0 +1,77 @@
+# Local Windows development with 4OpenAdmin. Merge after docker-compose.yml.
+# Keep the original araz project, its ports and its SQL volume independent.
+name: 4open
+services:
+  mssql:
+    container_name: 4open-mssql
+    ports: !override ["127.0.0.1:21433:1433"]
+  mssql-importer:
+    container_name: 4open-mssql-importer
+  mailpit:
+    container_name: 4open-mailpit
+    ports: !override ["127.0.0.1:18025:8025"]
+  loginsvr:
+    container_name: 4open-loginsvr
+    ports: !override ["127.0.0.2:4816:4816"]
+  worldsvr:
+    container_name: 4open-worldsvr
+  mapsvr:
+    container_name: 4open-mapsvr
+    ports: !override ["127.0.0.2:5816:5816"]
+  patchsvr:
+    container_name: 4open-patchsvr
+    ports: !override ["127.0.0.2:3716:3716"]
+    environment:
+      Patch__LoginAddress: "127.0.0.2"
+  control-helper:
+    container_name: 4open-control-helper
+    build:
+      context: ./Servers/TControlSvr.Net
+      dockerfile: Dockerfile.control-helper
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp:size=16m,noexec,nosuid"]
+    environment:
+      CONTROL_PROJECT: 4open
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - control-bridge:/run/4open
+    restart: unless-stopped
+  controlsvr:
+    container_name: 4open-controlsvr
+    depends_on:
+      control-helper:
+        condition: service_started
+    build:
+      dockerfile: Dockerfile.admin
+    ports: !override ["127.0.0.1:7443:7443"]
+    environment:
+      DOTNET_ENVIRONMENT: Development
+      Control__ConfiguredServersOnly: "true"
+      Control__DockerControl: "true"
+      ASPNETCORE_URLS: https://+:7443
+      Kestrel__Certificates__Default__Path: /run/https/localhost.pfx
+      Kestrel__Certificates__Default__Password: ${PEER_CERT_PASSWORD:?Run local setup first}
+      Identity__Issuer: https://localhost:7443
+      OperatorMail__Host: mailpit
+      OperatorMail__Port: "1025"
+      OperatorMail__ImplicitTls: "true"
+      OperatorMail__DevCertificate: /run/mail-ca/cert.pem
+      OperatorMail__Alert: security@4open.invalid
+      Identity__KeyDirectory: /var/lib/4open/keys
+      Identity__SigningFile: /run/tokens/Signing.pfx
+      Identity__EncryptionFile: /run/tokens/Encryption.pfx
+      Identity__SigningPassword: ${PEER_CERT_PASSWORD:?Run local setup first}
+      Identity__EncryptionPassword: ${PEER_CERT_PASSWORD:?Run local setup first}
+      ConnectionStrings__ControlState: "Server=mssql,1433;Database=FourOpenControl;User ID=sa;Password=${SA_PASSWORD};Encrypt=True;TrustServerCertificate=True"
+    volumes:
+      - ./.runtime/config/control/appsettings.LocalDocker.json:/app/appsettings.Development.json:ro
+      - ./.runtime/certs/admin/localhost.pfx:/run/https/localhost.pfx:ro
+      - ./.runtime/certs/admin/tokens:/run/tokens:ro
+      - ./.runtime/certs/mailpit/cert.pem:/run/mail-ca/cert.pem:ro
+      - control-bridge:/run/4open:ro
+    entrypoint: ["/bin/sh", "-ec", "dotnet TControl.Host.dll --init-db && exec dotnet TControl.Host.dll"]
+volumes:
+  control-bridge:

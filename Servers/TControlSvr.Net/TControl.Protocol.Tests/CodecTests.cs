@@ -6,6 +6,22 @@ namespace TControl.Protocol.Tests;
 public class CodecTests
 {
     [Fact]
+    public void Empty_item_name_is_distinct_from_an_invalid_or_incomplete_string()
+    {
+        var empty = new PacketReader(new PacketWriter(Msg.CT_ITEMFIND_ACK).WriteString("").WriteUInt16(77).ToArray());
+        Assert.True(empty.TryReadString(out var value));
+        Assert.Empty(value);
+        Assert.Equal(77, empty.ReadUInt16());
+        Assert.False(empty.TryReadString(out _));
+        foreach (var size in new[] { -1, 2, int.MaxValue })
+        {
+            var shortField = new PacketReader(new PacketWriter(Msg.CT_ITEMFIND_ACK).WriteInt32(size).WriteByte(1).ToArray());
+            Assert.False(shortField.TryReadString(out _));
+            Assert.Equal(1, shortField.Remaining);
+        }
+    }
+
+    [Fact]
     public void Invalid_string_length_cannot_overflow_the_remaining_packet()
     {
         var reader = new PacketReader(new PacketWriter(Msg.CT_ITEMFIND_ACK).WriteInt32(int.MaxValue).ToArray());

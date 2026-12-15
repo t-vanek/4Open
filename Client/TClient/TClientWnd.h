@@ -50,6 +50,19 @@ public:
 	DWORD m_dwKickID;
 	DWORD m_dwKEY;
 	CString m_strLoginResumeToken;
+	// Kept only in memory. An established link and a pending retry are mutually exclusive.
+	struct MapRecovery
+	{
+		CString proof;
+		SOCKADDR_IN endpoint{};
+		CTClientSession* session = nullptr;
+		DWORD character = 0;
+		DWORD started = 0;
+		DWORD nextAttempt = 0;
+		BYTE server = 0;
+		bool retrying = false;
+	} m_mapRecovery;
+	void PollMapRecovery(DWORD now);
 
 	CTEvent m_vResetEvent;
 	BYTE m_bCreateCardCnt;

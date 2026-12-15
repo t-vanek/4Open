@@ -25,6 +25,8 @@ public partial class WorkspaceTests
         void Check(string name, string first, string second)
         {
             Render(w, name);
+            var theme = w.FindControl<Button>("ThemeSwitch")!;
+            Assert.Equal(w.FindControl<Grid>("Pane")!.Bounds.Width / 2, theme.Bounds.Center.X, 1);
             var primary = w.FindControl<Button>(first)!;
             var secondary = w.FindControl<Button>(second)!;
             Assert.True(primary.IsEffectivelyVisible && secondary.IsEffectivelyVisible);

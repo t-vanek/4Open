@@ -117,6 +117,9 @@ bool _SortMATCH( const LPTMATCH& a, const LPTMATCH& b )
 int CTClientGame::OnCS_CONNECT_ACK( CTachyonSession *pSession, CPacket *pPacket)
 {
 	BYTE bResult;
+	auto& recovery = m_pMainWnd->m_mapRecovery;
+	if (recovery.retrying && recovery.session == pSession)
+		recovery = {};
 
 	m_pSESSION = NULL;
 	CTMiniDump::SetSocket(INVALID_SOCKET);
@@ -166,6 +169,26 @@ int CTClientGame::OnCS_CONNECT_ACK( CTachyonSession *pSession, CPacket *pPacket)
 
 
 				SendCS_CONREADY_REQ(bSvrID);
+			}
+
+			// A legacy server ends its ACK at the list of server IDs.
+			if (pPacket->CanRead(sizeof(DWORD)))
+			{
+				DWORD marker;
+				(*pPacket) >> marker;
+				if (marker == 0x31524D54 && pPacket->CanRead(4 + 64))
+				{
+					CString proof;
+					(*pPacket) >> proof;
+					if (proof.GetLength() == 64 && m_pMainWnd->m_bSlotID < m_pMainWnd->m_vTCHARINFO.size())
+					{
+						recovery.proof = proof;
+						recovery.session = m_pSESSION;
+						recovery.endpoint = m_pSESSION->m_target;
+						recovery.server = m_pSESSION->m_bSvrID;
+						recovery.character = m_pMainWnd->m_vTCHARINFO[m_pMainWnd->m_bSlotID]->m_dwID;
+					}
+				}
 			}
 
 
@@ -255,6 +278,7 @@ int CTClientGame::OnCS_ADDCONNECT_ACK( CTachyonSession *pSession, CPacket *pPack
 
 int CTClientGame::OnCS_SHUTDOWN_ACK( CTachyonSession *pSession, CPacket *pPacket)
 {
+	m_pMainWnd->m_mapRecovery = {};
 	((CTClientSession *) pSession)->SendCS_DISCONNECT_REQ();
 	return TERR_NONE;
 }

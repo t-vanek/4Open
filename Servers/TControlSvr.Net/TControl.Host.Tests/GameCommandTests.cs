@@ -48,6 +48,18 @@ internal static class GameCommandTests
         await world.Reply(await world.Search(15, "Café", ct), 15, null, ct);
         Assert.Equal("Malformed", (await bad).Worlds.Single().Outcome);
 
+        async Task<WorldItems> Exact(ushort id)
+        {
+            var result = alice.FindItemsAsync(new(Guid.NewGuid(), 1, id, null), ct);
+            await world.ReplyWithUnnamedItems(await world.Search(id, "", ct), ct);
+            return Assert.Single((await result).Worlds);
+        }
+        Assert.Equal(new ItemMatch(1, 3, "Named"), Assert.Single((await Exact(1)).Items));
+        Assert.Equal(new ItemMatch(12080, 0, ""), Assert.Single((await Exact(12080)).Items));
+        var absent = await Exact(77);
+        Assert.Equal("EmptyUnverified", absent.Outcome);
+        Assert.Empty(absent.Items);
+
         const string text = "Café 'TEST' -- MiXeD";
         Task<AnnouncementPreview> Preview(AdminSessionV2 client, byte? group, bool all, string value = text) =>
             client.PreviewAnnouncementAsync(new(Guid.NewGuid(), group, all, value), ct);

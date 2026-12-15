@@ -30,6 +30,9 @@ public sealed class ControlServerOptions
     /// </summary>
     public List<ConfiguredServer> Servers { get; set; } = new();
 
+    /// <summary>Keep DB metadata but use only Servers for connections, e.g. a local subset of a restored cluster.</summary>
+    public bool ConfiguredServersOnly { get; set; }
+
     public ControlDbOptions Db { get; set; } = new();
 }
 

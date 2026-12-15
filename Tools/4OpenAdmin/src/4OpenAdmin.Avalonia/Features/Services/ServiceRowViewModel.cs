@@ -41,7 +41,8 @@ public sealed partial class ServiceRowViewModel(uint id) : ObservableObject
         IsMap = iconType == Proto.SVRGRP_MAPSVR;
         IsRelay = iconType == Proto.SVRGRP_RLYSVR;
         IsWorld = iconType == Proto.SVRGRP_WORLDSVR;
-        Restart = (service.RestartEnabled switch { true => "Povolen", false => "Zakázán", _ => "Neznámý" })
+        Restart = service.ControlMode == "Docker" ? "Řídí Docker" :
+            (service.RestartEnabled switch { true => "Povolen", false => "Zakázán", _ => "Neznámý" })
             + (service.RestartPersisted == false ? " · neuložen" : "");
         Machine = string.IsNullOrWhiteSpace(service.HostLabel)
             ? frame.Machines.GetValueOrDefault(service.MachineId, service.MachineId.ToString()) : service.HostLabel;
@@ -69,7 +70,8 @@ public sealed partial class ServiceRowViewModel(uint id) : ObservableObject
         Metrics.Observe(frame, service, health);
         bool live = frame.Source == MonitoringSource.Live;
         Good = live && !Problem && health.Response == ServiceResponse.Healthy;
-        Issue = ServiceIssue.Find(frame, service, health, Advice, permissions);
+        var counts = ComparePlayers(frame, service);
+        Issue = ServiceIssue.Find(frame, service, health, Advice, permissions) ?? counts;
         Present(frame, service);
         Warning = live && (HasIssue || Problem);
         frame.Samples.TryGetValue(Id, out var sample);

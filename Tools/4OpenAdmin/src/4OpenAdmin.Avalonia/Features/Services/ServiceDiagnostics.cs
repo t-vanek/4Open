@@ -53,8 +53,9 @@ public sealed partial class ServiceRowViewModel
             PolicyReason.Maintenance => "Konfigurace označuje službu pro simulaci údržby.",
             PolicyReason.WorldRestartDisabled => "Ruční spuštění vyžaduje povolený restart Worldu v této skupině.",
             PolicyReason.UnverifiedProcess => "Stav procesu nelze potvrdit.",
-            PolicyReason.DependencyUnknown when Advice.Checks.Any(x => x.Kind == DependencyKind.RequiresRegistration) =>
-                "TControl nevidí registraci Mapy ve Worldu. Propojení ověřte v protokolu Worldu.",
+            PolicyReason.DependencyUnknown when Advice.Checks.Any(x =>
+                x.Kind == DependencyKind.RequiresRegistration && x.State == CheckState.Unknown) =>
+                "Registraci této Mapy ověřte v protokolu Worldu.",
             PolicyReason.DependencyUnknown => "Chybí údaje pro ověření povinné podmínky.",
             PolicyReason.None when Advice.Recommendation == Recommendation.WouldStart => "Služba je připravená. Před ručním spuštěním ověřte stav AutoStartu.",
             PolicyReason.None => "Služba odpovídá a její povinné vazby jsou v pořádku.",
@@ -72,6 +73,7 @@ public sealed partial class ServicesViewModel
     [ObservableProperty] private bool topology;
     [ObservableProperty] private string policySummary = "", impact = "", offlineLabel = "", timeoutLabel = "";
     [ObservableProperty] private ConditionRow[] conditions = [];
+    [ObservableProperty] private string worldConnections = "";
     [ObservableProperty, NotifyPropertyChangedFor(nameof(OverviewTab)), NotifyPropertyChangedFor(nameof(PolicyTab)),
         NotifyPropertyChangedFor(nameof(PerformanceTab)), NotifyPropertyChangedFor(nameof(TimelineTab))]
     private string detailTab = "overview";
@@ -111,12 +113,13 @@ public sealed partial class ServicesViewModel
         if (_frame is not { } frame || Selected is not { } selected || !frame.Services.TryGetValue(selected.Id, out var service))
         {
             Conditions = [];
-            Impact = HostMetrics = Measurements = "";
+            WorldConnections = Impact = HostMetrics = Measurements = "";
             UsersSeries = SessionsSeries = PingSeries = null;
             return;
         }
         if (PolicyTab)
         {
+            WorldConnections = DescribeWorldConnections(frame, service);
             var related = new List<(uint Id, string Text, bool Warning)>();
             foreach (var check in selected.Advice?.Checks ?? [])
                 related.Add((check.TargetId, Describe(check), check.State is not (CheckState.Satisfied or CheckState.Informational)));
@@ -153,6 +156,32 @@ public sealed partial class ServicesViewModel
             ? (end - since).ToString(@"d\.hh\:mm\:ss") : "—";
         Measurements = $"Délka spojení   {connected}\nAktivní hráči   {(selected.Good ? sample?.ActiveUsers.ToString() : "—")}\n" +
             $"Čas maxima   {Time(sample?.PeakAt)}\nPoslední zastavení   {Time(sample?.LastStopAt)}";
+    }
+
+    // CT_SERVICEMONITOR reports WorldState.Servers.Count, without the registered IDs.
+    // This is context for an operator, never evidence for a RequiresRegistration check.
+    private static string DescribeWorldConnections(MonitoringFrame frame, Service selected)
+    {
+        if (selected.TypeId is not (Proto.SVRGRP_MAPSVR or Proto.SVRGRP_WORLDSVR) ||
+            frame.Source != MonitoringSource.Live) return "";
+        var worlds = frame.Services.Values.Where(s => s.TypeId == Proto.SVRGRP_WORLDSVR &&
+            s.GroupId == selected.GroupId && (selected.TypeId == Proto.SVRGRP_MAPSVR || s.Id == selected.Id))
+            .OrderBy(s => s.Id);
+        var lines = new List<string>();
+        foreach (var world in worlds)
+        {
+            if (ServiceHealthEvaluator.Evaluate(frame, world).Response != ServiceResponse.Healthy ||
+                !frame.Samples.TryGetValue(world.Id, out var sample) ||
+                selected.ConnectedAtUtc > sample.ReceivedAt)
+            {
+                lines.Add($"{world.Name}   ·   Čekáme na aktuální měření.");
+                continue;
+            }
+            lines.Add($"{world.Name}   ·   Registrovaná spojení: {sample.Sessions}   ·   {sample.ReceivedAt.ToLocalTime():HH:mm:ss}");
+        }
+        if (lines.Count == 0) return "V přehledu této skupiny chybí World. Registraci Mapy nelze ověřit.";
+        lines.Add("Samotný počet spojení nepotvrzuje registraci konkrétní Mapy.");
+        return string.Join("\n", lines);
     }
 
     private static string ImpactOnOther(DependencyKind kind) => kind switch

@@ -8,6 +8,7 @@
   <Project Path="TControl.Server.Tests/TControl.Server.Tests.csproj" />
   <Project Path="TControl.Contracts/TControl.Contracts.csproj" />
   <Project Path="TControl.Host/TControl.Host.csproj" />
+  <Project Path="TControl.Docker/TControl.Docker.csproj" />
   <Project Path="../../Tools/4OpenAdmin/src/4OpenAdmin.Client/4OpenAdmin.Client.csproj" />
   <Project Path="TControl.Host.Tests/TControl.Host.Tests.csproj" />
   <Project Path="TControl.Persistence/TControl.Persistence.csproj" />

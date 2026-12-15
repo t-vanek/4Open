@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using System.Collections.Immutable;
+using System.Net.NetworkInformation;
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
 using FourOpen.Control.Contracts.V2;
@@ -15,7 +16,7 @@ public sealed class ControlException(string code) : Exception(code)
 }
 
 /// <summary>One authenticated WebSocket. A command is never replayed by the reconnect loop.</summary>
-public sealed class AdminSessionV2 : IDesktopAdminSession, IServiceManagement, IServiceHistory, IAuditReader
+public sealed class AdminSessionV2 : IDesktopAdminSession, IServiceManagement, IServiceHistory, IAuditReader, IConnectionDiagnostics, IOperatorSecurity
 {
     private readonly HubConnection _hub;
     private readonly Lock _gate = new();
@@ -42,7 +43,33 @@ public sealed class AdminSessionV2 : IDesktopAdminSession, IServiceManagement, I
     private bool _live;
     private int _disposed;
     private Task? _renewal;
-    private TaskCompletionSource? _cycling;
+    private Task? _connectionLoop;
+    private TaskCompletionSource _lost = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private TaskCompletionSource _rotate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private TaskCompletionSource? _rotated;
+    private readonly ConnectionHealth _link = new(TimeProvider.System);
+    private readonly SemaphoreSlim _retryNow = new(0, 1), _probeNow = new(0, 1), _renewNow = new(0, 1);
+    private bool _forced, _subscribed;
+    public ConnectionReport ReadConnection() { lock (_gate) return _link.Report(); }
+    public void RetryNow() => Signal(LinkEvent.Manual);
+
+    private void NetworkChanged(object? sender, EventArgs args) =>
+        Signal(Server.IsLoopback || NetworkInterface.GetIsNetworkAvailable() ? LinkEvent.NetworkChanged : LinkEvent.NetworkDown);
+
+    internal void Signal(LinkEvent reason)
+    {
+        lock (_gate)
+        {
+            if (_disposed != 0 || Completion.IsCompleted) return;
+            if (reason is LinkEvent.NetworkDown or LinkEvent.NetworkChanged)
+                _link.Network(reason == LinkEvent.NetworkChanged);
+            else _link.Record(reason);
+            if (reason == LinkEvent.NetworkDown) return;
+            var signal = _live ? _probeNow : _retryNow;
+            if (signal.CurrentCount == 0) signal.Release();
+            if (_renewNow.CurrentCount == 0) _renewNow.Release();
+        }
+    }
     private long _revision, _success, _failed;
     private int _pending;
 
@@ -68,14 +95,26 @@ public sealed class AdminSessionV2 : IDesktopAdminSession, IServiceManagement, I
     {
         try
         {
-            var session = await ConnectAsync(server, () => Task.FromResult<string?>(grant.Access), configure, token);
-            session._renewal = session.Renew(client, server, () => grant, value => grant = value);
+            var issued = new IssuedGrant(grant, DateTimeOffset.UtcNow);
+            var session = await ConnectAsync(server, () =>
+            {
+                var latest = Volatile.Read(ref issued);
+                if (DateTimeOffset.UtcNow >= latest.Expires) throw new IOException("Waiting for token renewal.");
+                return Task.FromResult<string?>(latest.Grant.Access);
+            }, configure, token);
+            session._renewal = session.Renew(client, server, () => Volatile.Read(ref issued), value => Volatile.Write(ref issued, value));
             return session;
         }
         catch { client.Dispose(); throw; }
     }
 
-    private async Task Renew(HttpClient client, Uri server, Func<BrowserLogin.Grant> current, Action<BrowserLogin.Grant> update)
+    private sealed record IssuedGrant(BrowserLogin.Grant Grant, DateTimeOffset Issued)
+    {
+        public DateTimeOffset Expires => Issued + Grant.Lifetime;
+        public DateTimeOffset RefreshAt => Issued + Grant.Lifetime * 0.85;
+    }
+
+    private async Task Renew(HttpClient client, Uri server, Func<IssuedGrant> current, Action<IssuedGrant> update)
     {
         using (client)
         {
@@ -83,38 +122,167 @@ public sealed class AdminSessionV2 : IDesktopAdminSession, IServiceManagement, I
             {
                 while (!_stop.IsCancellationRequested)
                 {
-                    await Task.Delay(current().Lifetime * 0.85, _stop.Token);
-                    var next = await BrowserLogin.RefreshAsync(client, server, current(), _stop.Token);
-                    update(next);
-                    await CycleConnection(_stop.Token);
+                    lock (_gate) _link.Token(TokenStatus.Valid, current().Expires);
+                    while (current().RefreshAt - DateTimeOffset.UtcNow is { Ticks: > 0 } remaining)
+                        await _renewNow.WaitAsync(remaining, _stop.Token).ConfigureAwait(false);
+                    var started = DateTimeOffset.UtcNow;
+                    for (int attempt = 0; ; attempt++)
+                    {
+                        try
+                        {
+                            lock (_gate) _link.Token(TokenStatus.Refreshing);
+                            var grant = await BrowserLogin.RefreshAsync(client, server, current().Grant, _stop.Token);
+                            update(new(grant, DateTimeOffset.UtcNow));
+                            lock (_gate)
+                            {
+                                _link.Record(LinkEvent.Renewed);
+                                // An offline handshake may have just rejected the expired access token.
+                                if (!_live && _retryNow.CurrentCount == 0) _retryNow.Release();
+                            }
+                            break;
+                        }
+                        catch (Exception ex) when (Transient(ex) && !_stop.IsCancellationRequested)
+                        {
+                            lock (_gate)
+                            {
+                                _link.Token(TokenStatus.Waiting);
+                                _link.Record(LinkEvent.RenewalFailed);
+                            }
+                            await _renewNow.WaitAsync(ConnectionHealth.Delay(attempt, DateTimeOffset.UtcNow - started), _stop.Token);
+                        }
+                    }
+                    // Token renewal must continue even if the WebSocket is offline for a full token lifetime.
+                    _ = RequestRotation();
                 }
             }
             catch (OperationCanceledException) when (_stop.IsCancellationRequested) { }
-            catch { End(SessionEnd.TransportError); await _hub.StopAsync(); }
+            catch
+            {
+                lock (_gate) _link.Token(TokenStatus.Rejected);
+                End(SessionEnd.TransportError);
+                await _hub.StopAsync();
+            }
         }
     }
 
-    internal async Task CycleConnection(CancellationToken token)
+    internal Task CycleConnection(CancellationToken token) => RequestRotation().WaitAsync(token);
+
+    private Task RequestRotation()
     {
-        // The WebSocket principal is fixed at handshake. Release the old transport before opening another.
-        var closed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         lock (_gate)
         {
-            if (!_live || _disposed != 0) return;
-            _live = false;
-            _cycling = closed;
+            if (_rotated != null) return _rotated.Task;
+            if (!_live || _disposed != 0) return Task.CompletedTask;
+            _rotated = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            _rotate.TrySetResult();
+            return _rotated.Task;
         }
+    }
+
+    private static bool Transient(Exception error) => error switch
+    {
+        ControlException e => e.Code is "NotReady" or "DependencyUnavailable" or "Disconnected",
+        HttpRequestException e => e.StatusCode is null or System.Net.HttpStatusCode.RequestTimeout
+            or System.Net.HttpStatusCode.TooManyRequests or >= System.Net.HttpStatusCode.InternalServerError,
+        InvalidDataException => false,
+        IOException or System.Net.WebSockets.WebSocketException or TimeoutException or OperationCanceledException => true,
+        _ => false
+    };
+
+    // One owner for both planned token rotation and unexpected disconnects. Never queue hub commands here.
+    private async Task MaintainConnectionAsync(CancellationToken token)
+    {
         try
         {
-            var id = Guid.NewGuid();
-            while (Volatile.Read(ref _pending) > 0) await Task.Delay(20, token);
-            await Call<ClosedSession>("SuspendSession", id, new Query(id), token, true);
-            await _hub.StopAsync(token);
-            await closed.Task.WaitAsync(TimeSpan.FromSeconds(5), token);
+            while (true)
+            {
+                await Task.WhenAny(_lost.Task, _rotate.Task).WaitAsync(token).ConfigureAwait(false);
+                bool planned = _rotate.Task.IsCompleted;
+                if (planned && !_lost.Task.IsCompleted)
+                {
+                    bool forced;
+                    lock (_gate) { _live = false; forced = _forced; }
+                    if (!forced)
+                    {
+                        try
+                        {
+                            while (Volatile.Read(ref _pending) > 0) await Task.Delay(20, token);
+                            var id = Guid.NewGuid();
+                            await Call<ClosedSession>("SuspendSession", id, new Query(id), token, true);
+                        }
+                        catch (Exception ex) when (Transient(ex) || _hub.State != HubConnectionState.Connected) { }
+                    }
+                    await _hub.StopAsync(token);
+                }
+                // StopAsync can finish before the Closed handler runs. Drain it before replacing the signal.
+                await _lost.Task.WaitAsync(token);
+                await ReconnectAsync(planned, token);
+                if (planned)
+                {
+                    lock (_gate)
+                    {
+                        _rotate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                        _forced = false;
+                        _rotated?.TrySetResult();
+                        _rotated = null;
+                    }
+                }
+            }
         }
-        finally { lock (_gate) _cycling = null; }
-        await _hub.StartAsync(token);
-        await Open(token);
+        catch (Exception) when (token.IsCancellationRequested) { }
+        catch (Exception error)
+        {
+            End(error is InvalidDataException ? SessionEnd.ProtocolError : SessionEnd.TransportError);
+            await _hub.StopAsync();
+        }
+    }
+
+    private async Task ReconnectAsync(bool planned, CancellationToken token)
+    {
+        var since = DateTimeOffset.UtcNow;
+        for (int attempt = 0; ; attempt++)
+        {
+            if (!planned || attempt > 0)
+            {
+                var delay = ConnectionHealth.Delay(attempt, DateTimeOffset.UtcNow - since);
+                lock (_gate) _link.Waiting(delay);
+                await _retryNow.WaitAsync(delay, token);
+            }
+            token.ThrowIfCancellationRequested();
+            lock (_gate)
+            {
+                _lost = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                if (!planned || attempt > 0) _link.Trying();
+            }
+            bool started = false;
+            try
+            {
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+                timeout.CancelAfter(TimeSpan.FromSeconds(15));
+                await _hub.StartAsync(timeout.Token);
+                started = true;
+                await Open(token);
+                lock (_gate)
+                {
+                    if (_live)
+                    {
+                        _retryNow.Wait(0);
+                        _link.Opened();
+                    }
+                }
+                return;
+            }
+            catch (Exception ex) when (!token.IsCancellationRequested &&
+                (Transient(ex) || ex is ControlException { Code: "AlreadyLoggedIn" } && DateTimeOffset.UtcNow - since < TimeSpan.FromSeconds(30) ||
+                 started && _hub.State != HubConnectionState.Connected && ex is not ControlException))
+            {
+                lock (_gate) _link.Interrupted(LinkEvent.Interrupted);
+                if (!started) continue;
+                lock (_gate) _live = false;
+                await _hub.StopAsync(token);
+                await _lost.Task.WaitAsync(token);
+            }
+        }
     }
 
     public static Task<AdminSessionV2> ConnectAsync(Uri server, Func<Task<string?>> accessToken,
@@ -131,6 +299,14 @@ public sealed class AdminSessionV2 : IDesktopAdminSession, IServiceManagement, I
         {
             await session._hub.StartAsync(token);
             await session.Open(token);
+            lock (session._gate) session._link.Opened();
+            if (!OperatingSystem.IsBrowser())
+            {
+                NetworkChange.NetworkAddressChanged += session.NetworkChanged;
+                session._subscribed = true;
+                NetworkChange.NetworkAvailabilityChanged += session.NetworkChanged;
+            }
+            session._connectionLoop = session.MaintainConnectionAsync(session._stop.Token);
             session._watchdog = session.MonitorAsync(session._stop.Token);
             return session;
         }
@@ -147,21 +323,24 @@ public sealed class AdminSessionV2 : IDesktopAdminSession, IServiceManagement, I
             o.SkipNegotiation = true;
             o.AccessTokenProvider = accessToken;
             configure?.Invoke(o);
-        }).WithAutomaticReconnect(new[] { 500, 1500, 3000, 6000 }
-            .Select(ms => TimeSpan.FromMilliseconds(ms + Random.Shared.Next(250))).ToArray());
+        });
         if (messagePack) builder.AddMessagePackProtocol();
         _hub = builder.Build();
-        _hub.Reconnecting += _ => { lock (_gate) _live = false; return Task.CompletedTask; };
-        _hub.Reconnected += async _ =>
-        {
-            try { await Open(_stop.Token); }
-            catch { End(SessionEnd.TransportError); await _hub.StopAsync(); }
-        };
-        _hub.Closed += _ =>
+        _hub.Closed += error =>
         {
             lock (_gate)
-                if (_cycling?.TrySetResult() == true) return Task.CompletedTask;
-            End(SessionEnd.RemoteClosed);
+            {
+                _live = false;
+                if (_disposed == 0 && !Completion.IsCompleted && !_rotate.Task.IsCompleted)
+                    _link.Interrupted(error switch
+                    {
+                        TimeoutException => LinkEvent.NoResponse,
+                        System.Net.WebSockets.WebSocketException => LinkEvent.SocketClosed,
+                        IOException => LinkEvent.TransportFailure,
+                        _ => LinkEvent.Interrupted
+                    });
+                _lost.TrySetResult();
+            }
             return Task.CompletedTask;
         };
         _hub.On<AutoStartChange>("AutoStartChanged", e => Change(e.Cursor, s => s with { AutoStart = e.Setting }));
@@ -184,16 +363,32 @@ public sealed class AdminSessionV2 : IDesktopAdminSession, IServiceManagement, I
 
     private async Task Open(CancellationToken token)
     {
-        var id = Guid.NewGuid();
-        var opened = await Call<OpenedSession>("OpenSession", id,
-            new OpenSessionRequest(id, 2, _session?.SessionId, _session?.ResumeProof), token, true);
+        Task<OpenedSession> Handshake(OpenedSession? previous)
+        {
+            var id = Guid.NewGuid();
+            return Call<OpenedSession>("OpenSession", id,
+                new OpenSessionRequest(id, 2, previous?.SessionId, previous?.ResumeProof), token, true);
+        }
+        var previous = _session;
+        OpenedSession opened;
+        try { opened = await Handshake(previous); }
+        catch (ControlException ex) when (ex.Code == "SessionExpired" && previous != null && previous.OperatorId != Guid.Empty)
+        {
+            // Host restart or expired reservation. Only the authenticated operator can open a fresh session.
+            opened = await Handshake(null);
+        }
+        if (previous != null && previous.OperatorId != opened.OperatorId) throw new ControlException("Forbidden");
         lock (_gate)
         {
-            if (Completion.IsCompleted || _disposed != 0) throw new ControlException("Disconnected");
+            if (Completion.IsCompleted || _disposed != 0 || _lost.Task.IsCompleted) throw new ControlException("Disconnected");
+            // Server generations start at one again after expiration. Keep local previews and reads fenced.
+            if (previous != null && opened.Generation <= previous.Generation)
+                opened = opened with { Generation = previous.Generation + 1 };
             _session = opened;
             _refresh = null;
-            _gap = false;
+            _gap = true;
             Publish(opened.InitialState);
+            _monitor.Invalidate();
             _live = true;
         }
         await RefreshServicesAsync(token);
@@ -237,11 +432,20 @@ public sealed class AdminSessionV2 : IDesktopAdminSession, IServiceManagement, I
 
     private async Task MonitorAsync(CancellationToken token)
     {
-        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
+        var next = DateTimeOffset.MinValue;
         try
         {
-            do
+            while (!token.IsCancellationRequested)
             {
+                var before = DateTimeOffset.UtcNow;
+                bool immediate = await _probeNow.WaitAsync(TimeSpan.FromSeconds(1), token).ConfigureAwait(false);
+                var now = DateTimeOffset.UtcNow;
+                if (ConnectionHealth.Woke(before, now))
+                {
+                    Signal(LinkEvent.Wake);
+                    continue;
+                }
+                if (!immediate && now < next) continue;
                 bool refresh;
                 OpenedSession? session;
                 lock (_gate)
@@ -250,16 +454,21 @@ public sealed class AdminSessionV2 : IDesktopAdminSession, IServiceManagement, I
                     session = _session;
                     _monitor.Read(true);
                     refresh = _gap || _monitor.NeedsRefresh;
-                    if (!refresh && !_monitor.NeedsProbe) continue;
+                    if (!immediate && !refresh && !_monitor.NeedsProbe) continue;
                 }
+                bool responded = false;
                 try
                 {
                     var sent = TimeProvider.System.GetTimestamp();
                     var id = Guid.NewGuid();
-                    var health = await Call<Health>("Probe", id, new Query(id), token, true);
+                    using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+                    timeout.CancelAfter(TimeSpan.FromSeconds(5));
+                    var health = await Call<Health>("Probe", id, new Query(id), timeout.Token, true);
+                    responded = true;
                     lock (_gate)
                     {
                         if (!_live || session != _session) continue;
+                        _link.Responded(TimeProvider.System.GetElapsedTime(sent));
                         if (health.ServerEpoch != _state?.Cursor.ServerEpoch)
                         {
                             _monitor.Invalidate();
@@ -269,14 +478,31 @@ public sealed class AdminSessionV2 : IDesktopAdminSession, IServiceManagement, I
                     }
                     if (refresh) await RefreshServicesAsync(token);
                 }
-                catch (Exception) when (!token.IsCancellationRequested)
+                catch (ControlException ex) when (ex.Code == "Forbidden")
+                {
+                    if (session != _session) continue;
+                    End(SessionEnd.RemoteClosed);
+                    await _hub.StopAsync();
+                    return;
+                }
+                catch (Exception ex) when (!token.IsCancellationRequested)
                 {
                     lock (_gate)
-                        if (session == _session && _live) _monitor.Invalidate();
+                    {
+                        if (session != _session || !_live) continue;
+                        _monitor.Invalidate();
+                        // Slow monitoring alone must never tear down a responsive control connection.
+                        if (!responded && ex is not ControlException && _link.Missed())
+                        {
+                            _link.Interrupted(LinkEvent.NoResponse);
+                            _forced = true;
+                            _ = RequestRotation();
+                        }
+                    }
                     refresh = true;
                 }
-                if (refresh) await Task.Delay(TimeSpan.FromSeconds(3), token);
-            } while (await timer.WaitForNextTickAsync(token));
+                next = refresh ? DateTimeOffset.UtcNow.AddSeconds(3) : DateTimeOffset.MinValue;
+            }
         }
         catch (Exception) when (token.IsCancellationRequested) { }
     }
@@ -378,6 +604,7 @@ public sealed class AdminSessionV2 : IDesktopAdminSession, IServiceManagement, I
     }
 
     public bool SupportsServicePlans => _session?.SupportsServicePlans == true && OperatorId != Guid.Empty;
+    public IReadOnlyList<byte>? AllowedServiceGroups => _session?.AllowedServiceGroups;
     public Guid OperatorId => _session?.OperatorId ?? Guid.Empty;
     public Uri Server { get; }
 
@@ -414,6 +641,11 @@ public sealed class AdminSessionV2 : IDesktopAdminSession, IServiceManagement, I
     }
 
     public bool SupportsServiceHistory => _session?.SupportsServiceHistory == true;
+    public bool SupportsSecurity => _session?.SupportsSecurity == true;
+    public Task<SecurityPage> SecurityAsync(SecurityQuery request, CancellationToken token = default) =>
+        SupportsSecurity ? Call<SecurityPage>("OperatorSecurity",request.RequestId,request,token)
+            : throw new ControlException("UpgradeRequired");
+
     public bool SupportsAuditSearch => _session?.SupportsAuditSearch == true;
 
     public Task<ServiceHistoryPage> ListMyServiceActionsAsync(ServiceHistoryQuery query, CancellationToken token = default)
@@ -477,6 +709,7 @@ public sealed class AdminSessionV2 : IDesktopAdminSession, IServiceManagement, I
         {
             _live = false;
             if (!_closed.TrySetResult(reason)) return;
+            _rotated?.TrySetCanceled();
             _diagnostics.End(reason, new IOException());
             _events.Close();
         }
@@ -486,6 +719,11 @@ public sealed class AdminSessionV2 : IDesktopAdminSession, IServiceManagement, I
     public async ValueTask DisposeAsync()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0) return;
+        if (_subscribed)
+        {
+            NetworkChange.NetworkAddressChanged -= NetworkChanged;
+            NetworkChange.NetworkAvailabilityChanged -= NetworkChanged;
+        }
         if (_session != null && _hub.State == HubConnectionState.Connected)
         {
             using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
@@ -494,6 +732,7 @@ public sealed class AdminSessionV2 : IDesktopAdminSession, IServiceManagement, I
             catch { /* The disconnected session will expire after its grace period. */ }
         }
         End(SessionEnd.Disposed);
+        if (_connectionLoop != null) await _connectionLoop;
         if (_watchdog != null) await _watchdog;
         if (_renewal != null) await _renewal;
         await _hub.DisposeAsync();

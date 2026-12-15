@@ -61,7 +61,7 @@ internal sealed class MonitoringCoordinator(TimeProvider clock)
     }
 
     internal void Synchronized() => _requiresSync = false;
-    internal bool NeedsProbe => _serverAt == null || clock.GetElapsedTime(_clockAt) >= TimeSpan.FromSeconds(30);
+    internal bool NeedsProbe => _serverAt == null || clock.GetElapsedTime(_clockAt) >= TimeSpan.FromSeconds(10);
     internal bool NeedsRefresh => _requiresSync;
 
     internal MonitoringFrame Read(bool connected)

@@ -47,6 +47,23 @@ public sealed class EndToEndTests(ITestOutputHelper output)
         public override DateTimeOffset GetUtcNow() => Now;
     }
 
+    private sealed class FailFirstRefresh(HttpMessageHandler inner) : DelegatingHandler(inner)
+    {
+        public int Attempts;
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token) =>
+            Interlocked.Increment(ref Attempts) == 1
+                ? Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable))
+                : base.SendAsync(request, token);
+    }
+
+    private sealed class TestLink
+    {
+        public ClientWebSocket? Socket;
+        public int FailuresLeft;
+        public int Attempts;
+        public TaskCompletionSource Retrying { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    }
+
     private async Task Exercise(string? sandbox)
     {
         int seconds = sandbox == null ? 0 : int.Parse(Environment.GetEnvironmentVariable("TCONTROL_LOAD_SECONDS") ?? "0");
@@ -57,7 +74,10 @@ public sealed class EndToEndTests(ITestOutputHelper output)
             { InitialCatalog = "TControlTest_" + Guid.NewGuid().ToString("N") }.ConnectionString;
         using var key = RSA.Create(2048);
         var request = new CertificateRequest("CN=localhost", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-        using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddDays(1));
+        using var generated = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-1), DateTimeOffset.UtcNow.AddDays(1));
+        // Windows Schannel needs a key container for the test Kestrel server.
+        using var certificate = X509CertificateLoader.LoadPkcs12(generated.Export(X509ContentType.Pfx), null,
+            OperatingSystem.IsWindows() ? X509KeyStorageFlags.UserKeySet : X509KeyStorageFlags.EphemeralKeySet);
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {
             EnvironmentName = "Development", ContentRootPath = dir.FullName, ApplicationName = typeof(ControlHost).Assembly.GetName().Name
@@ -68,6 +88,7 @@ public sealed class EndToEndTests(ITestOutputHelper output)
             ["ServicePolicies:Rules:0:TargetId"] = Proto.MakeSvrId(2, Proto.SVRGRP_WORLDSVR, 1).ToString(),
             ["ServicePolicies:Rules:0:Kind"] = "RequiresHealthy",
             ["Identity:KeyDirectory"] = Path.Combine(dir.FullName, "keys"),
+            ["ServiceGroups:Roles:3"] = "1",
             ["Permissions:4"] = "services.read,services.autostart.write,operations.read.own",
             ["ConnectionStrings:ControlState"] = isolated,
             ["ConnectionStrings:LocalState"] = $"Data Source={dir.FullName}/state.db;Pooling=False",
@@ -137,6 +158,7 @@ public sealed class EndToEndTests(ITestOutputHelper output)
             Assert.Null(await accounts.CompleteAuthentication(retry.Challenge, "context", "invalid", ct));
             Assert.Null(await accounts.CompleteAuthentication(retry.Challenge, "context", totp.ComputeTotp(), ct));
             await accounts.Provision("chris", 7, Password, ct);
+            await accounts.Provision("scoped", 3, Password, ct);
             Assert.Null(await accounts.Authenticate("alice' --", Password, ct));
             Assert.Null(await accounts.Authenticate("alice", "wrong' --", ct));
             // Simulate a crash after a durable commit but before the notification, and a pending external effect.
@@ -223,19 +245,25 @@ public sealed class EndToEndTests(ITestOutputHelper output)
                     Assert.Equal(state, query["state"].ToString());
                     return await BrowserLogin.ExchangeAsync(http, server, verifier, query["code"].ToString(), ct);
                 }
-                ClientWebSocket? aliceSocket = null;
-                Task<AdminSessionV2> Connect(Func<string> accessToken, bool simulateFailure = false, bool binary = true) => AdminSessionV2.ConnectAsync(server,
+                var aliceLink = new TestLink();
+                Task<AdminSessionV2> Connect(Func<string> accessToken, TestLink? link = null, bool binary = true) => AdminSessionV2.ConnectAsync(server,
                     () => Task.FromResult<string?>(accessToken()), o =>
                     {
-                        if (simulateFailure)
+                        if (link != null)
                         {
                             o.WebSocketFactory = async (context, cancellation) =>
                             {
+                                Interlocked.Increment(ref link.Attempts);
+                                if (Interlocked.Decrement(ref link.FailuresLeft) >= 0)
+                                {
+                                    link.Retrying.TrySetResult();
+                                    throw new WebSocketException("Test transport offline");
+                                }
                                 var socket = new ClientWebSocket();
                                 socket.Options.RemoteCertificateValidationCallback = (_, cert, _, _) => certificate.Equals(cert);
                                 socket.Options.SetRequestHeader("Authorization", "Bearer " + accessToken());
                                 await socket.ConnectAsync(new UriBuilder(context.Uri) { Scheme = "wss" }.Uri, cancellation);
-                                aliceSocket = socket;
+                                link.Socket = socket;
                                 return socket;
                             };
                             return;
@@ -259,7 +287,7 @@ public sealed class EndToEndTests(ITestOutputHelper output)
 
                 var projection = app.Services.GetRequiredService<Projection>();
                 while (projection.Current == null) await Task.Delay(50, ct);
-                await using var alice = await Connect(() => aliceGrant.Access, simulateFailure: true);
+                await using var alice = await Connect(() => aliceGrant.Access, aliceLink);
                 var prompts = 0;
                 var bobGrant = await NativeLogin.AuthorizeAsync(http, discovered.Server.Issuer, "Bob", Password, "", ct,
                     _ => { prompts++; return Task.FromResult(bobCode = totp.ComputeTotp()); });
@@ -301,11 +329,12 @@ public sealed class EndToEndTests(ITestOutputHelper output)
                 var chrisGrant = await NativeLogin.AuthorizeAsync(http, server, "Chris", Password, "", ct,
                     _ => throw new InvalidOperationException("No factor enrolled"));
                 // Shorten the client timer only. Token validation and rotation still use OpenIddict.
-                var refreshClient = new HttpClient(new HttpClientHandler
+                var refreshHandler = new FailFirstRefresh(new HttpClientHandler
                 {
                     AllowAutoRedirect = false,
                     ServerCertificateCustomValidationCallback = (_, cert, _, _) => certificate.Equals(cert)
                 });
+                var refreshClient = new HttpClient(refreshHandler);
                 await using var chris = await AdminSessionV2.ConnectWithRenewal(server,
                     new(chrisGrant.Access, chrisGrant.Refresh, TimeSpan.FromSeconds(4)), refreshClient, o =>
                     {
@@ -356,10 +385,36 @@ public sealed class EndToEndTests(ITestOutputHelper output)
                     alice.ExecuteServiceActionAsync(submit with { OperationId = Guid.NewGuid() }, ct))).Code);
                 Assert.Single(results, r => r.State == OperationStates.Applied);
                 Assert.Single(results, r => r.ReasonCode == "VersionConflict");
-                aliceSocket!.Abort();
-                while (alice.Generation < 2 || alice.ReadMonitoring().Source != MonitoringSource.Live) await Task.Delay(50, ct);
+                // SQL run crosses the 30 s reservation. SQLite exercises resumption within it.
+                var failures = sandbox == null ? 1 : 9;
+                aliceLink.FailuresLeft = failures;
+                aliceLink.Socket!.Abort();
+                await aliceLink.Retrying.Task.WaitAsync(ct);
+                Assert.False(alice.Completion.IsCompleted);
+                Assert.Null(alice.LiveSnapshot);
+                Assert.Equal(MonitoringSource.Offline, alice.ReadMonitoring().Source);
+                alice.Signal(LinkEvent.NetworkDown);
+                Assert.False(alice.ReadConnection().NetworkAvailable);
+                if (sandbox == null) alice.RetryNow();
+                while (alice.Generation < 2 || alice.ReadMonitoring().Source != MonitoringSource.Live)
+                {
+                    Assert.False(alice.Completion.IsCompleted);
+                    await Task.Delay(50, ct);
+                }
+                Assert.Equal(failures + 2, aliceLink.Attempts);
                 Assert.Equal(2, alice.Generation);
                 Assert.Equal(2, alice.ReadMonitoring().Generation);
+                var connection = alice.ReadConnection();
+                Assert.Equal(1, connection.Interruptions);
+                Assert.Contains(connection.Events, e => e.Kind == LinkEvent.Restored);
+                if (sandbox != null) Assert.True(connection.TotalOutage >= TimeSpan.FromSeconds(30));
+                else Assert.Contains(connection.Events, e => e.Kind == LinkEvent.Manual);
+                alice.Signal(LinkEvent.NetworkChanged);
+                Assert.True(alice.ReadConnection().NetworkAvailable);
+                var previousProbe = alice.ReadConnection().Latencies.Last().At;
+                alice.Signal(LinkEvent.Wake);
+                while (alice.ReadConnection().Latencies.Last().At == previousProbe) await Task.Delay(20, ct);
+                Assert.Equal(2, alice.Generation);
                 Assert.Equal(results[0], await alice.GetOperationAsync(command.OperationId, ct));
                 Assert.Equal(results[0], await alice.ExecuteServiceActionAsync(submit with { RequestId = Guid.NewGuid() }, ct));
                 Assert.Equal("OperationConflict", (await Assert.ThrowsAsync<ControlException>(() =>
@@ -371,8 +426,42 @@ public sealed class EndToEndTests(ITestOutputHelper output)
                     alice.ControlServiceAsync(new(Guid.NewGuid(), Guid.NewGuid(), mapId, "Reconnect"), ct))).Code);
                 var reconnect = new ServiceActionQuery(Guid.NewGuid(), mapId, "Reconnect");
                 ServiceActionPlan stale;
+                var scopedGrant = await SignIn("Scoped");
+                var scopedLink = new TestLink();
+                await using (var scoped = await Connect(() => scopedGrant.Access, scopedLink))
                 await using (var original = await GamePeer.Connect(mailbox, 2, Proto.SVRGRP_MAPSVR, ct))
+                {
+                    await using var permitted = await GamePeer.Connect(mailbox, 1, Proto.SVRGRP_MAPSVR, ct);
+                    var inScope = Proto.MakeSvrId(1, Proto.SVRGRP_MAPSVR, 1);
+                    // Finish the deliberately shortened token cycle before checking server authorization.
+                    // Otherwise the local stale-data guard can win the race with the permission check.
+                    while (chris.Generation < 2 || chris.LiveSnapshot == null)
+                    {
+                        Assert.False(chris.Completion.IsCompleted);
+                        await Task.Delay(50, ct);
+                    }
+                    foreach (var reader in new[] { alice, scoped, chris })
+                        while (reader.LiveSnapshot == null || reader.ReadMonitoring() is not { Source: MonitoringSource.Live } frame ||
+                            !frame.Services.ContainsKey(mapId) || !frame.Services.ContainsKey(inScope))
+                            await Task.Delay(50, ct);
+                    Assert.Null(alice.AllowedServiceGroups);
+                    Assert.Equal(new byte[] { 1 }, scoped.AllowedServiceGroups);
+                    Assert.Contains(AccessPolicy.Reconnect, scoped.Permissions);
+                    Assert.Equal("Forbidden", (await Assert.ThrowsAsync<ControlException>(() =>
+                        scoped.PreviewServiceActionAsync(reconnect with { RequestId = Guid.NewGuid() }, ct))).Code);
+                    Assert.Equal("Forbidden", (await Assert.ThrowsAsync<ControlException>(() =>
+                        scoped.PreviewServiceActionAsync(new(Guid.NewGuid(), 0, "AutoStart", true), ct))).Code);
+                    Assert.Equal("Forbidden", (await Assert.ThrowsAsync<ControlException>(() =>
+                        chris.PreviewServiceActionAsync(reconnect with { RequestId = Guid.NewGuid() }, ct))).Code);
+                    var preview = await scoped.PreviewServiceActionAsync(new(Guid.NewGuid(), inScope, "Reconnect"), ct);
+                    Assert.Equal(inScope, preview.ServiceId);
                     stale = await alice.PreviewServiceActionAsync(reconnect, ct);
+                    scopedLink.FailuresLeft = 10;
+                    scopedLink.Socket!.Abort();
+                    await scopedLink.Retrying.Task.WaitAsync(ct);
+                    await scoped.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(3), ct);
+                    Assert.Equal(SessionEnd.Disposed, await scoped.Completion);
+                }
                 await using (var replacement = await GamePeer.Connect(mailbox, 2, Proto.SVRGRP_MAPSVR, ct))
                 {
                     var changed = await alice.ExecuteServiceActionAsync(new(Guid.NewGuid(), Guid.NewGuid(), stale.PlanId), ct);
@@ -391,19 +480,16 @@ public sealed class EndToEndTests(ITestOutputHelper output)
                 }
                 // Peer disposal removes the temporary Map. A client resynchronizing its topology
                 // rejects game queries locally before the server can check the role.
-                foreach (var reader in new[] { alice, bob })
+                foreach (var reader in new[] { alice, bob, chris })
                     while (reader.LiveSnapshot == null || reader.ReadMonitoring().Services.ContainsKey(mapId) ||
                            reader.ReadMonitoring().Source != MonitoringSource.Live)
                     {
                         Assert.False(reader.Completion.IsCompleted);
                         await Task.Delay(50, ct);
                     }
-                while (chris.Generation < 2 || chris.LiveSnapshot == null)
-                {
-                    Assert.False(chris.Completion.IsCompleted);
-                    await Task.Delay(50, ct);
-                }
                 Assert.Equal(alice.State.Cursor.ServerEpoch, (await chris.ProbeAsync(ct)).ServerEpoch);
+                Assert.Equal(2, refreshHandler.Attempts);
+                Assert.Equal(2, scopedLink.Attempts);
                 var recovered = await alice.SendAnnouncementAsync(new(Guid.NewGuid(), gameInterrupted, oldPreview), ct);
                 Assert.Equal("Unknown", recovered.State);
                 Assert.Equal("AnnouncementInterrupted", recovered.ReasonCode);

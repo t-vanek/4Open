@@ -21,7 +21,7 @@ public sealed class HistoryEntry
     public static HistoryEntry[] From(ServiceActionRecord record, ServiceActionPlan plan)
     {
         if (plan.PlanId != record.PlanId || plan.Targets == null ||
-            plan.Action is not ("Start" or "Stop" or "Reconnect" or "RestartPolicy" or "AutoStart") ||
+            plan.Action is not ("Start" or "Stop" or "Restart" or "Reconnect" or "RestartPolicy" or "AutoStart") ||
             (plan.ServiceId == 0) != (plan.Action == "AutoStart") ||
             plan.WholeGroup && plan.Action != "Stop")
             throw new InvalidDataException("Invalid service action plan.");
