@@ -12,9 +12,11 @@
   <a href="PATCHNOTES.en.md">Release notes</a>
 </p>
 
-**4Open** is an independent, community-developed version of 4Story. Our goal is to preserve the original gameplay while giving players and developers the freedom to run, customize and expand their own game worlds.
+**4Open is an independently developed community implementation of 4Story. We are gradually replacing the original technology stack with our own architecture, modern technologies and newly written source code.**
 
-We aim to make the client and server files available to everyone at no cost and free of malicious code. We publish the source code and change history so anyone can inspect what they run on their computer. We also want to reduce scams involving the sale of server files from unverified sources.
+Our long-term goal is to create a secure, transparent and fully independent implementation that everyone can use free of charge. We want to preserve the original gameplay while giving players and developers the freedom to run, customize and expand their own game worlds.
+
+We publish the source code and change history so anyone can inspect what they run on their computer. We aim to provide a client and server files free of malicious code and to reduce scams involving the sale of server files from unverified sources.
 
 The project includes a C++ client, five .NET 10 servers and tools for managing the game.
 
