@@ -21,9 +21,12 @@ public sealed partial class LoginViewModel : ObservableObject
     internal Func<IDesktopAdminSession, string, Task>? Connected { get; set; }
     public string Version => "4OpenAdmin " + typeof(LoginViewModel).Assembly.GetName().Version!.ToString(3);
 
-    public LoginViewModel() : this(() => new ControlServerResolver(DiscoveryOptions.Load()),
-        (server, user, password, prompt, ct) =>
-            AsSession(NativeLogin.SignInInteractiveAsync(server, user, password, prompt, ct))) { }
+    public LoginViewModel()
+    {
+        _resolver = () => new ControlServerResolver(DiscoveryOptions.Load());
+        _authenticate = (server, user, password, prompt, ct) =>
+            AsSession(NativeLogin.SignInInteractiveAsync(server, user, password, prompt, ct, _picture, PictureAnswer));
+    }
 
     private static async Task<IDesktopAdminSession> AsSession(Task<AdminSessionV2> pending) => await pending;
 
@@ -39,12 +42,35 @@ public sealed partial class LoginViewModel : ObservableObject
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CanDiscover)), NotifyPropertyChangedFor(nameof(Busy))]
     private bool signingIn;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(Busy))] private bool waitingForMfa;
-    [ObservableProperty] private bool mfaStep;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(LoginDefault))] private bool mfaStep;
+    public bool LoginDefault => Verified && !Recovering && !MfaStep && !Waiting;
     [ObservableProperty] private string endpoint = "";
     [ObservableProperty] private string message = "";
     public bool CanDiscover => !SigningIn && (!MultipleEnvironments || EnvironmentName != null);
     public bool Busy => SigningIn && !WaitingForMfa;
-    [ObservableProperty] private bool verified;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(Availability)), NotifyPropertyChangedFor(nameof(LoginDefault))]
+    private bool verified;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(Availability))]
+    private bool checking;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(Availability))]
+    private bool unavailable;
+    public string Availability => Checking ? "Připojuji se…" : Unavailable ? "Server je nedostupný" :
+        Verified ? "Server je dostupný" : "Vyberte prostředí";
+
+    // A background check can update the indicator, never replace the trusted login target.
+    internal async Task CheckAvailabilityAsync()
+    {
+        if (_verified is not { } target || SigningIn || _stop.IsCancellationRequested) return;
+        bool online;
+        try
+        {
+            var result = await _resolver().DiscoverAsync(target.Name, _stop.Token);
+            online = result.Server?.Issuer == target.Issuer;
+        }
+        catch (OperationCanceledException) when (_stop.IsCancellationRequested) { return; }
+        catch { online = false; }
+        if (ReferenceEquals(target, _verified) && !SigningIn) Unavailable = !online;
+    }
     [ObservableProperty] private string operatorName = "";
     [ObservableProperty] private string password = "";
     [ObservableProperty] private string otp = "";
@@ -55,8 +81,10 @@ public sealed partial class LoginViewModel : ObservableObject
 
     private void ResetTarget()
     {
+        ClearRecovery();
+        ClearChallenge();
         _verified = null;
-        Verified = false;
+        Verified = Unavailable = false;
         Endpoint = Password = Otp = OperatorName = "";
     }
 
@@ -74,7 +102,8 @@ public sealed partial class LoginViewModel : ObservableObject
         SigningIn = true;
         ResetTarget();
         Message = "";
-        LoginStatus = "Ověřuji server…";
+        Checking = true;
+        LoginStatus = "Připojuji se…";
         using var login = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
         _login = login;
         try
@@ -119,7 +148,8 @@ public sealed partial class LoginViewModel : ObservableObject
         catch { Message = "Nepodařilo se ověřit server. Zkontrolujte síť a konfiguraci."; }
         finally
         {
-            if (Message.Length > 0) LoginStatus = "Připojení se nezdařilo.";
+            Checking = false;
+            if (Message.Length > 0) { Unavailable = true; LoginStatus = "Připojení se nezdařilo."; }
             SigningIn = false;
             _login = null;
         }
@@ -137,7 +167,12 @@ public sealed partial class LoginViewModel : ObservableObject
     [RelayCommand]
     private async Task Login()
     {
-        if (SigningIn || _stop.IsCancellationRequested || _verified is not { } server) return;
+        if (SigningIn || Recovering || Waiting || _stop.IsCancellationRequested || _verified is not { } server) return;
+        if (HasPicture && (PictureAnswer.Length != 6 || !PictureAnswer.All(char.IsAsciiDigit)))
+        {
+            Message = "Otevřete kontrolní obrázek a opište šest číslic.";
+            return;
+        }
         if (string.IsNullOrWhiteSpace(OperatorName) || string.IsNullOrEmpty(Password))
         {
             Message = string.IsNullOrWhiteSpace(OperatorName) ? "Zadejte uživatelské jméno." : "Zadejte heslo.";
@@ -152,6 +187,7 @@ public sealed partial class LoginViewModel : ObservableObject
         {
             var pending = _authenticate(server, OperatorName.Trim(), Password, Prompt, login.Token);
             Password = Otp = "";
+            ClearChallenge();
             var session = await pending;
             if (login.IsCancellationRequested || _verified != server)
             {
@@ -161,6 +197,9 @@ public sealed partial class LoginViewModel : ObservableObject
             try
             {
                 if (Connected == null) throw new InvalidOperationException();
+                Success = true;
+                if (LoginWindow.Motion) await Task.Delay(260, login.Token);
+                login.Token.ThrowIfCancellationRequested();
                 await Connected(session, Endpoint);
                 OperatorName = "";
             }
@@ -170,8 +209,14 @@ public sealed partial class LoginViewModel : ObservableObject
         {
             Message = login.IsCancellationRequested ? "Přihlášení bylo zrušeno." : "Čas pro přihlášení vypršel.";
         }
+        catch (LoginChallenge challenge)
+        {
+            Unavailable = false;
+            Challenge(challenge);
+        }
         catch (ControlException ex)
         {
+            Unavailable = ex.Code is "Unavailable" or "Disconnected";
             Message = ex.Code switch
             {
                 "AlreadyLoggedIn" => "Účet má aktivní relaci. Nejprve se z ní odhlaste.",
@@ -182,15 +227,21 @@ public sealed partial class LoginViewModel : ObservableObject
                 _ => "Server přihlášení nepotvrdil. Ověřte dostupnost služby."
             };
         }
-        catch { Message = "Přihlášení se nezdařilo. Zkontrolujte připojení a certifikát serveru."; }
+        catch { Unavailable = true; Message = "Přihlášení se nezdařilo. Zkontrolujte připojení a certifikát serveru."; }
         finally
         {
             Password = Otp = "";
+            Success = false;
             _answer = null;
             WaitingForMfa = MfaStep = false;
             LoginStatus = "Přihlaste se vlastním účtem operátora.";
             SigningIn = false;
             _login = null;
+            if (_recoverAfterMfa)
+            {
+                _recoverAfterMfa = false;
+                if (!_stop.IsCancellationRequested) Recovery("Backup");
+            }
         }
     }
 

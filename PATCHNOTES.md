@@ -240,6 +240,12 @@ Na třetí trase trvalo načtení mapy **78 ms**. Celý první interval po telep
 - **Kontrola dat.** Přibyly nástroje pro porovnávání klientských souborů, export zvuků, překlady, evidenci původu obnovených dat a kontrolu rozdílů proti referenčnímu klientovi. Doplněno sledování importovaného balíku objektů ve Windows.
 - **Měření.** Nástroje pro porovnání grafických režimů zaznamenávají časy snímků, nahrávání textur, přípravu rozhraní, vykreslování postav a nově také čekání na načítání objektů mapy.
 
+## 4OpenAdmin · připravované změny
+
+### 4OpenAdmin 0.2.0 · Přihlášení a obnova přístupu
+
+Přihlášení a obnova účtu mají společné rozložení se světlým i tmavým vzhledem, původním logem 4Open a ukazatelem dostupnosti serveru. Při obnově hesla vidíte, ve kterém kroku jste. Pokud nemáte přístup k ověřovací aplikaci, můžete přejít z výzvy k zadání kódu přímo na obnovu přístupu.
+
 <a name="4openadmin-0110"></a>
 
 ### 4OpenAdmin 0.1.10 · Přehled služeb

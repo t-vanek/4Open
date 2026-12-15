@@ -240,6 +240,12 @@ The **original 524 ms stall** occurred in version 4.7.1. It did not recur on ret
 - **Data checks.** Added tools for comparing client files, exporting audio, translating text, tracking the sources of restored data and checking differences against the reference client. Added tracking for the imported object package on Windows.
 - **Profiling.** Graphics comparison tools record frame times, texture uploads, UI preparation, character rendering and now also time spent waiting for map objects to load.
 
+## 4OpenAdmin · upcoming changes
+
+### 4OpenAdmin 0.2.0 · Sign-in and account recovery
+
+Sign-in and recovery now share a responsive layout with light and dark themes, the original 4Open logo and a server availability indicator. A progress indicator shows each step of a password reset. If you lose access to your authenticator, you can start recovery directly from the verification screen.
+
 <a name="4openadmin-0110"></a>
 
 ### 4OpenAdmin 0.1.10 · Service overview

@@ -1,117 +1,323 @@
 <Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="using:FourOpen.Admin.Desktop" x:Class="FourOpen.Admin.Desktop.LoginWindow" x:DataType="d:LoginViewModel"
-        Title="4OpenAdmin · Přihlášení" Width="720" Height="720" MinWidth="460" MinHeight="540"
-        WindowStartupLocation="CenterScreen" RequestedThemeVariant="Dark" Background="{DynamicResource Night}"
-        Foreground="{DynamicResource Body}" FontFamily="avares://Avalonia.Fonts.Inter/Assets#Inter">
+        Title="4OpenAdmin · Přihlášení" Width="960" Height="620" MinWidth="460" MinHeight="540"
+        WindowStartupLocation="CenterScreen" RequestedThemeVariant="Dark" Background="{DynamicResource Paper}"
+        Foreground="{DynamicResource LoginInk}" FontFamily="avares://Avalonia.Fonts.Inter/Assets#Inter">
   <Window.Resources>
     <ResourceDictionary>
       <ResourceDictionary.MergedDictionaries>
         <ResourceInclude Source="Theme/Palette.axaml"/>
       </ResourceDictionary.MergedDictionaries>
+      <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="Paper" Color="#101A28"/>
+          <SolidColorBrush x:Key="LoginInk" Color="#F4F7FC"/>
+          <SolidColorBrush x:Key="Hint" Color="#ACBED5"/>
+          <SolidColorBrush x:Key="Link" Color="#FFCF86"/>
+          <SolidColorBrush x:Key="Field" Color="#0A1320"/>
+          <SolidColorBrush x:Key="Line" Color="#43556A"/>
+          <SolidColorBrush x:Key="Warning" Color="#FFAD98"/>
+          <SolidColorBrush x:Key="Hover" Color="#243448"/>
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="Paper" Color="#F7F9FD"/>
+          <SolidColorBrush x:Key="LoginInk" Color="#16263A"/>
+          <SolidColorBrush x:Key="Hint" Color="#455C74"/>
+          <SolidColorBrush x:Key="Link" Color="#835107"/>
+          <SolidColorBrush x:Key="Field" Color="#FFFFFF"/>
+          <SolidColorBrush x:Key="Line" Color="#9CB0C7"/>
+          <SolidColorBrush x:Key="Warning" Color="#AC2D12"/>
+          <SolidColorBrush x:Key="Hover" Color="#E4ECF6"/>
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+      <LinearGradientBrush x:Key="ActionGold" StartPoint="0%,0%" EndPoint="0%,100%">
+        <GradientStop Color="#FFDA98" Offset="0"/>
+        <GradientStop Color="#F2BF73" Offset="1"/>
+      </LinearGradientBrush>
     </ResourceDictionary>
   </Window.Resources>
   <Window.Styles>
-    <StyleInclude Source="Theme/Controls.axaml"/>
-    <Style Selector="TextBox">
-      <Setter Property="Height" Value="44"/>
-    </Style>
-    <Style Selector="Button.primary">
-      <Setter Property="Height" Value="46"/>
-      <Setter Property="HorizontalAlignment" Value="Stretch"/>
-      <Setter Property="FontSize" Value="15"/>
-    </Style>
+    <StyleInclude Source="Theme/Login.axaml"/>
   </Window.Styles>
-  <Grid RowDefinitions="*,410,52">
-    <Grid IsHitTestVisible="False" VerticalAlignment="Bottom">
-      <Image Name="Banner" Source="{StaticResource Brand}" Stretch="Uniform" RenderOptions.BitmapInterpolationMode="HighQuality"/>
-      <Border>
+  <Grid Name="Panel" ColumnDefinitions="42*,58*" RowDefinitions="*,0">
+    <Grid Name="Art" Background="#08172C" ClipToBounds="True">
+      <Grid Name="Landscape" RowDefinitions="15*,74*,11*">
+        <Border Name="Castle" Grid.Row="1">
+          <Border.Background>
+            <ImageBrush Source="{StaticResource Modules}" SourceRect="27.3%,0%,17.35%,49.5%" Stretch="UniformToFill"/>
+          </Border.Background>
+        </Border>
+      </Grid>
+      <Border Name="Shade">
         <Border.Background>
           <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
-            <GradientStop Color="#00091522" Offset="0.58"/>
-            <GradientStop Color="#88091522" Offset="0.8"/>
-            <GradientStop Color="#091522" Offset="1"/>
+            <GradientStop Color="#071426" Offset="0"/>
+            <GradientStop Color="#08182E" Offset="0.154"/>
+            <GradientStop Color="#C40A1D36" Offset="0.26"/>
+            <GradientStop Color="#20091E39" Offset="0.43"/>
+            <GradientStop Color="#00091E39" Offset="0.61"/>
+            <GradientStop Color="#A108172C" Offset="0.75"/>
+            <GradientStop Color="#08172C" Offset="0.884"/>
+            <GradientStop Color="#08162B" Offset="1"/>
           </LinearGradientBrush>
         </Border.Background>
       </Border>
-    </Grid>
-    <ContentControl Grid.Row="1" Classes="frame" Width="420" HorizontalAlignment="Center" Padding="30,22">
-      <Grid RowDefinitions="34,44,174,46,8,*">
-        <Grid ColumnDefinitions="*,Auto,*">
-          <Border Height="1" Background="{StaticResource Rule}"/>
-          <TextBlock Grid.Column="1" Text="4OPEN ADMIN" Classes="kicker" VerticalAlignment="Center" Margin="14,0"/>
-          <Border Grid.Column="2" Height="1" Background="{StaticResource Rule}"/>
-        </Grid>
-        <Grid Grid.Row="1" IsVisible="{Binding Verified}" ColumnDefinitions="*,Auto">
-          <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
-            <Path Classes="icon" Data="{StaticResource LinkIcon}" Stroke="{StaticResource Jade}"/>
-            <TextBlock Text="{Binding EnvironmentName}" ToolTip.Tip="{Binding Endpoint}" MaxWidth="220"
-                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="{StaticResource Gold}"/>
-          </StackPanel>
-          <Button Grid.Column="1" Name="Switch" Content="Změnit" IsVisible="{Binding MultipleEnvironments}" IsEnabled="{Binding !SigningIn}"
-                  Command="{Binding ChangeEnvironmentCommand}" AutomationProperties.Name="Změnit prostředí" MinHeight="30"
-                  Padding="10,4" FontSize="13" VerticalAlignment="Center" TabIndex="6"/>
-        </Grid>
-        <StackPanel Grid.Row="2" IsVisible="{Binding !Verified}" Spacing="20" VerticalAlignment="Center">
-          <TextBlock Classes="heading" FontSize="23" Text="Výběr prostředí" IsVisible="{Binding MultipleEnvironments}"/>
-          <ComboBox Name="EnvironmentPicker" ItemsSource="{Binding Environments}" SelectedItem="{Binding EnvironmentName, Mode=TwoWay}"
-                    IsVisible="{Binding MultipleEnvironments}" IsEnabled="{Binding !SigningIn}" PlaceholderText="Vybrat prostředí"
-                    AutomationProperties.Name="Prostředí" HorizontalAlignment="Stretch" Height="44"/>
-          <TextBlock Classes="heading" FontSize="23" Text="Připojení k serveru" IsVisible="{Binding !MultipleEnvironments}"/>
+      <!-- Clip the original banner in source pixels, keeping the original lettering and colours. -->
+      <Viewbox Name="Branding" Width="236" VerticalAlignment="Top" Margin="0,25,0,0" ToolTip.Tip="{Binding Version}">
+        <StackPanel Width="236">
+          <Viewbox Width="236">
+            <Canvas Width="716" Height="279" ClipToBounds="True">
+              <Image Name="Banner" Canvas.Left="-54" Canvas.Top="-195" Width="1920" Height="680"
+                     Source="{StaticResource Brand}" Stretch="Fill" RenderOptions.BitmapInterpolationMode="HighQuality"
+                     Clip="F0 M66 405 Q92 401 130 359 L230 235 244 206 249 205 Q253 253 277 279 L278 285 262 285 262 375 Q276 374 277 348 L281 347 303 407 302 412 262 412 262 433 289 457 288 462 196 462 196 456 Q226 446 226 433 L226 412 66 412Z M154 375H225V298L221 302V298Z
+                           M298 382 C298 335 324 302 367 302 C408 302 436 335 436 381 C436 428 407 462 367 462 C327 462 298 430 298 382Z M334 382 C334 355 351 343 367 343 C387 343 401 361 401 383 C401 407 386 422 367 422 C345 422 334 406 334 382Z
+                           M431 338 Q477 344 531 326 L531 344 Q548 353 549 374 C550 404 520 419 481 415 L481 433 505 453 504 458 432 458 432 452 Q451 445 451 434 L451 358Z M482 368 V386 Q510 387 516 376 Q510 362 482 368Z
+                           M536 338 H589 Q607 338 628 330 L631 376 628 380 617 371 V415 L605 407 H584 V429 H608 Q624 429 643 408 L629 463 611 458 H536 V452 Q555 447 555 434 V358Z M583 366 V383 H604 L618 371 606 366Z
+                           M634 338 L699 338 Q725 331 733 301 L736 302 Q740 321 757 344 L742 359 742 429 Q743 443 759 452 L759 458 H699 L698 453 711 442 673 390 673 433 692 452 692 458 H631 L631 452 Q645 448 646 432 V359Z M691 351 L714 395 V352 Q710 346 700 346Z"/>
+            </Canvas>
+          </Viewbox>
+          <Grid ColumnDefinitions="*,Auto,*" Margin="32,2,32,0">
+            <Border Height="1" Background="#BD8E4F"/>
+            <TextBlock Grid.Column="1" Margin="10,0,5,0" Text="ADMIN" LetterSpacing="5" FontWeight="Bold" FontSize="13" Foreground="#FFE2A4"/>
+            <Border Grid.Column="2" Height="1" Background="#BD8E4F"/>
+          </Grid>
         </StackPanel>
-        <Button Grid.Row="3" Name="Verify" Content="Ověřit server" IsVisible="{Binding !Verified}" IsEnabled="{Binding CanDiscover}"
-                IsDefault="{Binding !Verified}" Classes="primary" Command="{Binding DiscoverCommand}"/>
-        <Grid Grid.Row="2" Grid.RowSpan="2" RowDefinitions="174,46" IsVisible="{Binding Verified}">
-          <StackPanel IsVisible="{Binding !MfaStep}" IsEnabled="{Binding !SigningIn}" Spacing="12" Margin="0,6,0,0">
-            <StackPanel>
-              <TextBlock Classes="field" Text="Uživatelské jméno"/>
-              <TextBox Name="Operator" Text="{Binding OperatorName, Mode=TwoWay}" MaxLength="50" TabIndex="1"
-                       IsUndoEnabled="False" AutomationProperties.Name="Uživatelské jméno"/>
-            </StackPanel>
-            <StackPanel>
-              <Grid>
-                <TextBlock Classes="field" Text="Heslo"/>
-                <TextBlock Name="CapsWarning" Text="Zapnutý Caps Lock" HorizontalAlignment="Right" FontSize="13"
-                           IsVisible="False" Foreground="{StaticResource Amber}"/>
-              </Grid>
-              <Grid>
-                <TextBox Name="PasswordBox" Text="{Binding Password, Mode=TwoWay}" MaxLength="256" PasswordChar="●" TabIndex="2"
-                         Padding="12,8,50,8" IsUndoEnabled="False" AutomationProperties.Name="Heslo"/>
-                <Button Name="Reveal" HorizontalAlignment="Right" Margin="3" Width="40" MinHeight="36" Padding="6"
-                        Background="Transparent" BorderThickness="0" TabIndex="4" ToolTip.Tip="Podržením zobrazíte heslo"
-                        AutomationProperties.Name="Podržením zobrazíte heslo">
-                  <Path Classes="icon" Stroke="{StaticResource Muted}" Data="M2,12 C7,3 17,3 22,12 C17,21 7,21 2,12 Z M15,12 A3,3 0 1 1 9,12 A3,3 0 1 1 15,12"/>
-                </Button>
-              </Grid>
-            </StackPanel>
-          </StackPanel>
-          <Button Grid.Row="1" Name="SubmitLogin" Classes="primary" IsVisible="{Binding !MfaStep}" TabIndex="3"
-                  IsDefault="{Binding !MfaStep}" Command="{Binding LoginCommand}" Content="Přihlásit se"/>
-          <StackPanel IsVisible="{Binding MfaStep}" IsEnabled="{Binding WaitingForMfa}" Spacing="12" Margin="0,10,0,0">
-            <TextBlock Classes="heading" Text="Dvoufázové ověření" FontSize="23"/>
-            <TextBlock Text="Šestimístný kód z ověřovací aplikace" FontSize="14"/>
-            <TextBox Name="OtpBox" Text="{Binding Otp, Mode=TwoWay}" MaxLength="6" TabIndex="1" PasswordChar="●" FontSize="18"
-                     TextAlignment="Center" IsUndoEnabled="False" AutomationProperties.Name="Kód MFA"/>
-          </StackPanel>
-          <Button Grid.Row="1" Name="SubmitMfa" Classes="primary" IsVisible="{Binding MfaStep}" IsEnabled="{Binding WaitingForMfa}" TabIndex="2"
-                  IsDefault="{Binding WaitingForMfa}" Command="{Binding SubmitCodeCommand}" Content="Ověřit kód"/>
-        </Grid>
-        <ProgressBar Grid.Row="4" Height="3" IsVisible="{Binding Busy}" IsIndeterminate="True" Foreground="{StaticResource Gold}"/>
-        <Grid Grid.Row="5" ColumnDefinitions="*,Auto">
-          <TextBlock Text="{Binding LoginStatus}" HorizontalAlignment="Center" VerticalAlignment="Center" Classes="caption" TextWrapping="Wrap"
-                     IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNullOrEmpty}}"/>
-          <TextBlock Text="{Binding Message}" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{StaticResource Amber}"
-                     IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
-          <Button Grid.Column="1" Name="Cancel" Content="Zrušit" MinHeight="32" Padding="12,5" Margin="6,0,0,0" TabIndex="5"
-                  VerticalAlignment="Center" IsVisible="{Binding SigningIn}" Command="{Binding CancelLoginCommand}"/>
-        </Grid>
+      </Viewbox>
+      <Grid Name="Ornament" VerticalAlignment="Bottom" Margin="0,0,0,84" Width="266" ColumnDefinitions="*,Auto,*">
+        <Border Height="1" Background="#947145"/>
+        <Path Grid.Column="1" Margin="10,0" Width="38" Height="20" Stroke="#FFCB7B" StrokeThickness="1" Data="M19 2L21 8 27 10 21 12 19 18 17 12 11 10 17 8Z M3 9L4 10 3 11 2 10Z M35 9L36 10 35 11 34 10Z"/>
+        <Border Grid.Column="2" Height="1" Background="#947145"/>
       </Grid>
-    </ContentControl>
-    <Grid Grid.Row="2" Width="420" ColumnDefinitions="*,Auto" HorizontalAlignment="Center" VerticalAlignment="Center">
-      <TextBlock Classes="caption" Text="{Binding Version}"/>
-      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="7" IsVisible="{Binding Verified}">
-        <Ellipse Width="7" Height="7" Fill="{StaticResource Jade}"/>
-        <TextBlock Text="Server ověřen" Foreground="{StaticResource Jade}" FontSize="13"/>
+      <StackPanel Name="Status" VerticalAlignment="Bottom" HorizontalAlignment="Center" Margin="0,0,0,40" Orientation="Horizontal" Spacing="6">
+        <Grid Width="20" Height="20">
+          <Path Stroke="#67EFCE" StrokeThickness="1.4" IsVisible="{Binding Verified}" Data="M3 10 A7 7 0 1 1 17 10 A7 7 0 1 1 3 10 M6 10L9 13 14 7"/>
+          <Ellipse IsVisible="{Binding !Verified}" Fill="#FFCB7B" Width="8" Height="8"/>
+          <Ellipse IsVisible="{Binding Unavailable}" Fill="#09182C" Width="20" Height="20"/>
+          <Path Stroke="#FFAD98" StrokeThickness="1.5" IsVisible="{Binding Unavailable}" Data="M3 10 A7 7 0 1 1 17 10 A7 7 0 1 1 3 10 M10 6V11 M10 12V14"/>
+        </Grid>
+        <TextBlock Text="{Binding Availability}" VerticalAlignment="Center" Foreground="#F1F6FF" FontSize="13"/>
       </StackPanel>
+      <Border BorderThickness="0,0,1,0" BorderBrush="#354354" IsHitTestVisible="False"/>
+    </Grid>
+    <Grid Name="Pane" Grid.Column="1" Margin="28,0" MaxWidth="382" RowDefinitions="44,*,Auto">
+      <Grid>
+        <Button Classes="link back" Content="←   Zpět" Command="{Binding RecoveryCommand}" CommandParameter="Back"
+                IsVisible="{Binding Recovering}" IsEnabled="{Binding !SigningIn}" TabIndex="10"/>
+        <Button Classes="link back" Content="←   Zpět" Command="{Binding CancelLoginCommand}" IsVisible="{Binding MfaStep}" TabIndex="10"/>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="12">
+          <Grid IsVisible="{Binding Verified}">
+            <Button Name="Switch" Content="Změnit prostředí" Classes="link" IsVisible="{Binding MultipleEnvironments}"
+                    IsEnabled="{Binding !SigningIn}" Command="{Binding ChangeEnvironmentCommand}" TabIndex="11"/>
+          </Grid>
+          <Button Name="ThemeSwitch" Classes="flat" ToolTip.Tip="Přepnout světlý a tmavý vzhled" AutomationProperties.Name="Přepnout vzhled" TabIndex="12">
+            <Path Classes="icon" StrokeThickness="1.3" Data="M8 12A4 4 0 1 1 16 12A4 4 0 1 1 8 12 M12 2V4M12 20V22M2 12H4M20 12H22 M5 5L6 6M18 18L19 19M5 19L6 18M18 6L19 5"/>
+          </Button>
+        </StackPanel>
+      </Grid>
+      <ScrollViewer Grid.Row="1" Name="FormScroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+        <Grid Name="Step" VerticalAlignment="Center">
+          <StackPanel IsVisible="{Binding !Verified}">
+            <TextBlock Classes="title" Text="Přihlášení"/>
+            <TextBlock Classes="description" Text="{Binding LoginStatus}"/>
+            <ComboBox Name="EnvironmentPicker" ItemsSource="{Binding Environments}" SelectedItem="{Binding EnvironmentName, Mode=TwoWay}"
+                      IsVisible="{Binding MultipleEnvironments}" IsEnabled="{Binding !SigningIn}" AutomationProperties.Name="Prostředí"
+                      HorizontalAlignment="Stretch" Height="48" Margin="0,0,0,16"/>
+            <Button Name="Verify" Content="Připojit se" IsEnabled="{Binding CanDiscover}" IsDefault="{Binding !Verified}"
+                    Classes="action primary" Command="{Binding DiscoverCommand}"/>
+          </StackPanel>
+          <Grid IsVisible="{Binding Verified}">
+            <Grid IsVisible="{Binding !Recovering}">
+              <StackPanel Name="Credentials" IsVisible="{Binding !MfaStep}" IsEnabled="{Binding !SigningIn}" Classes.dense="{Binding HasPicture}">
+                <TextBlock Classes="title" Text="Přihlášení"/>
+                <TextBlock Classes="description" Text="Použijte svůj účet operátora." IsVisible="{Binding !HasPicture}"/>
+                <StackPanel Classes="fields">
+                  <StackPanel>
+                    <TextBlock Classes="label" Text="Uživatelské jméno"/>
+                    <Grid Classes="entry">
+                      <TextBox Name="Operator" Text="{Binding OperatorName, Mode=TwoWay}" MaxLength="50" TabIndex="1"
+                               AutomationProperties.Name="Uživatelské jméno"/>
+                      <Path Classes="icon" Data="M4 21V18Q4 13 12 13Q20 13 20 18V21 M8 7A4 4 0 1 0 16 7A4 4 0 1 0 8 7"/>
+                    </Grid>
+                  </StackPanel>
+                  <StackPanel>
+                    <Grid>
+                      <TextBlock Classes="label" Text="Heslo"/>
+                      <Button Classes="link" Content="Zapomenuté heslo?" Command="{Binding RecoveryCommand}" CommandParameter="Send" TabIndex="7"/>
+                    </Grid>
+                    <Grid Classes="entry">
+                      <TextBox Name="PasswordBox" Text="{Binding Password, Mode=TwoWay}" MaxLength="256" TabIndex="2"
+                               AutomationProperties.Name="Heslo" PasswordChar="●" Padding="45,6,48,6"/>
+                      <Path Classes="icon" Data="M6 10H18Q20 10 20 12V19Q20 21 18 21H6Q4 21 4 19V12Q4 10 6 10Z M7 10V7A5 5 0 0 1 17 7V10 M12 14V17"/>
+                      <Button Name="Reveal" Classes="flat" Margin="0,0,7,0" TabIndex="8" ToolTip.Tip="Podržením zobrazíte heslo"
+                              AutomationProperties.Name="Podržením zobrazíte heslo">
+                        <Path Classes="icon" Data="M2 12Q12 -3 22 12Q12 27 2 12Z M9 12A3 3 0 1 1 15 12A3 3 0 1 1 9 12"/>
+                      </Button>
+                    </Grid>
+                  </StackPanel>
+                </StackPanel>
+                <TextBlock Name="CapsWarning" Text="⇧  Zapnutý Caps Lock" FontSize="13" IsVisible="False" Foreground="{DynamicResource Link}"/>
+                <Grid ColumnDefinitions="*,*" ColumnSpacing="10" Margin="0,12,0,0" IsVisible="{Binding HasPicture}">
+                  <Button Command="{Binding PictureCommand}" Classes="action" Content="Otevřít obrázek" TabIndex="3"/>
+                  <TextBox Grid.Column="1" Text="{Binding PictureAnswer}" MaxLength="6" Watermark="6 číslic" Padding="12,4" TabIndex="4" AutomationProperties.Name="Číslice z obrázku"/>
+                </Grid>
+                <StackPanel Classes="actions">
+                  <Button Name="SubmitLogin" Classes="action primary" Command="{Binding LoginCommand}" IsVisible="{Binding !Waiting}" TabIndex="5" IsDefault="{Binding LoginDefault}" ToolTip.Tip="Přihlásit se klávesou Enter">
+                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+                      <TextBlock Text="Přihlásit se" VerticalAlignment="Center"/>
+                      <Path Classes="icon" Stroke="#291B08" Data="M3 12H20 M14 6L20 12 14 18"/>
+                    </StackPanel>
+                  </Button>
+                  <Button Classes="action" Content="{Binding CountdownLabel}" IsVisible="{Binding Waiting}" IsEnabled="False"/>
+                  <Button Name="RestoreAccess" Classes="action" Command="{Binding RecoveryCommand}" CommandParameter="Backup" TabIndex="6">
+                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+                      <Path Classes="icon" Stroke="{DynamicResource LoginInk}" Data="M3 17L11 9A5 5 0 1 1 15 13L12 16H9V19H6V21H3Z M16 7H17"/>
+                      <TextBlock Text="Obnovit přístup" VerticalAlignment="Center"/>
+                    </StackPanel>
+                  </Button>
+                </StackPanel>
+              </StackPanel>
+              <StackPanel IsVisible="{Binding MfaStep}" IsEnabled="{Binding WaitingForMfa}">
+                <TextBlock Classes="title" Text="Dvoufázové ověření"/>
+                <TextBlock Classes="description" Text="Zadejte šestimístný kód z ověřovací aplikace."/>
+                <StackPanel>
+                  <TextBlock Classes="label" Text="Kód z aplikace"/>
+                  <Grid Classes="entry">
+                    <TextBox Name="OtpBox" Text="{Binding Otp, Mode=TwoWay}" MaxLength="6" TabIndex="1"
+                             AutomationProperties.Name="Kód z aplikace" PasswordChar="●"/>
+                    <Path Classes="icon" Data="M3 17L11 9A5 5 0 1 1 15 13L12 16H9V19H6V21H3Z M16 7H17"/>
+                  </Grid>
+                </StackPanel>
+                <StackPanel Classes="actions">
+                  <Button Name="SubmitMfa" Classes="action primary" Command="{Binding SubmitCodeCommand}" TabIndex="2" IsDefault="{Binding WaitingForMfa}">
+                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+                      <TextBlock Text="Ověřit kód" VerticalAlignment="Center"/>
+                      <Path Classes="icon" Stroke="#291B08" Data="M3 12H20 M14 6L20 12 14 18"/>
+                    </StackPanel>
+                  </Button>
+                  <Button Name="LostFactor" Classes="action" Command="{Binding LostFactorCommand}" TabIndex="3">
+                    <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+                      <Path Classes="icon" Stroke="{DynamicResource LoginInk}" Data="M3 17L11 9A5 5 0 1 1 15 13L12 16H9V19H6V21H3Z M16 7H17"/>
+                      <TextBlock Text="Obnovit přístup" VerticalAlignment="Center"/>
+                    </StackPanel>
+                  </Button>
+                </StackPanel>
+              </StackPanel>
+            </Grid>
+            <StackPanel IsVisible="{Binding Recovering}" IsEnabled="{Binding !SigningIn}" Classes.dense="{Binding DenseRecovery}">
+              <Grid ColumnDefinitions="Auto,*,Auto,*,Auto" IsVisible="{Binding ShowSteps}" Margin="0,0,0,16">
+                <StackPanel Grid.Column="0" Classes="marker" Classes.active="{Binding AccountStep}">
+                  <Border><TextBlock Text="{Binding AccountMarker}" HorizontalAlignment="Center"/></Border>
+                  <TextBlock Text="Účet"/>
+                </StackPanel>
+                <StackPanel Grid.Column="2" Classes="marker" Classes.active="{Binding EmailStep}">
+                  <Border><TextBlock Text="{Binding EmailMarker}" HorizontalAlignment="Center"/></Border>
+                  <TextBlock Text="Ověření"/>
+                </StackPanel>
+                <StackPanel Grid.Column="4" Classes="marker" Classes.active="{Binding PasswordStep}">
+                  <Border><TextBlock Text="3" HorizontalAlignment="Center"/></Border>
+                  <TextBlock Text="Nové heslo"/>
+                </StackPanel>
+                <Border Grid.Column="1" Classes="connector"/>
+                <Border Grid.Column="3" Classes="connector"/>
+              </Grid>
+              <TextBlock Classes="title" Text="{Binding RecoveryTitle}"/>
+              <TextBlock Classes="description" Text="{Binding Instructions}"/>
+              <StackPanel Classes="fields">
+                <TextBox IsVisible="{Binding SetupInfo, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                         Text="{Binding SetupInfo, Mode=OneWay}" IsReadOnly="True" Name="SetupCodes" FontFamily="Consolas"
+                         AcceptsReturn="True" Padding="12,5" FontSize="13" VerticalContentAlignment="Top"
+                         AutomationProperties.Name="Nový klíč TOTP a záložní kódy" ScrollViewer.VerticalScrollBarVisibility="Auto"/>
+                <StackPanel IsVisible="{Binding NeedsName}">
+                  <TextBlock Classes="label" Text="Uživatelské jméno"/>
+                  <Grid Classes="entry">
+                    <TextBox Name="RecoveryName" Text="{Binding OperatorName, Mode=TwoWay}" MaxLength="50" TabIndex="1"
+                             AutomationProperties.Name="Uživatelské jméno"/>
+                    <Path Classes="icon" Data="M4 21V18Q4 13 12 13Q20 13 20 18V21 M8 7A4 4 0 1 0 16 7A4 4 0 1 0 8 7"/>
+                  </Grid>
+                </StackPanel>
+                <StackPanel IsVisible="{Binding NeedsPassword}">
+                  <TextBlock Classes="label" Text="Heslo"/>
+                  <Grid Classes="entry">
+                    <TextBox Name="RecoveryPassword" Text="{Binding Password, Mode=TwoWay}" MaxLength="256" TabIndex="2"
+                             AutomationProperties.Name="Heslo" PasswordChar="●" Padding="45,6,48,6"/>
+                    <Path Classes="icon" Data="M6 10H18Q20 10 20 12V19Q20 21 18 21H6Q4 21 4 19V12Q4 10 6 10Z M7 10V7A5 5 0 0 1 17 7V10 M12 14V17"/>
+                    <Button Name="ShowRecoveryPassword" Classes="flat" Margin="0,0,7,0" TabIndex="8" ToolTip.Tip="Podržením zobrazíte heslo"
+                            AutomationProperties.Name="Podržením zobrazíte heslo">
+                      <Path Classes="icon" Data="M2 12Q12 -3 22 12Q12 27 2 12Z M9 12A3 3 0 1 1 15 12A3 3 0 1 1 9 12"/>
+                    </Button>
+                  </Grid>
+                </StackPanel>
+                <StackPanel IsVisible="{Binding NeedsCode}">
+                  <TextBlock Classes="label" Text="{Binding CodeLabel}"/>
+                  <Grid Classes="entry">
+                    <TextBox Name="RecoveryCode" Text="{Binding RecoveryCode, Mode=TwoWay}" MaxLength="64" TabIndex="3"
+                             AutomationProperties.Name="{Binding CodeLabel}" PasswordChar="●"/>
+                    <Path Classes="icon" Data="M3 17L11 9A5 5 0 1 1 15 13L12 16H9V19H6V21H3Z M16 7H17"/>
+                  </Grid>
+                </StackPanel>
+                <StackPanel IsVisible="{Binding NeedsNewPassword}">
+                  <TextBlock Classes="label" Text="Nové heslo"/>
+                  <Grid Classes="entry">
+                    <TextBox Name="NewPassword" Text="{Binding NewPassword, Mode=TwoWay}" MaxLength="256" TabIndex="1"
+                             AutomationProperties.Name="Nové heslo" PasswordChar="●" Padding="45,6,48,6"/>
+                    <Path Classes="icon" Data="M6 10H18Q20 10 20 12V19Q20 21 18 21H6Q4 21 4 19V12Q4 10 6 10Z M7 10V7A5 5 0 0 1 17 7V10 M12 14V17"/>
+                    <Button Name="ShowNewPassword" Classes="flat" Margin="0,0,7,0" TabIndex="8" ToolTip.Tip="Podržením zobrazíte heslo"
+                            AutomationProperties.Name="Podržením zobrazíte heslo">
+                      <Path Classes="icon" Data="M2 12Q12 -3 22 12Q12 27 2 12Z M9 12A3 3 0 1 1 15 12A3 3 0 1 1 9 12"/>
+                    </Button>
+                  </Grid>
+                </StackPanel>
+                <StackPanel IsVisible="{Binding NeedsNewPassword}">
+                  <TextBlock Classes="label" Text="Potvrzení hesla"/>
+                  <Grid Classes="entry">
+                    <TextBox Name="ConfirmPassword" Text="{Binding ConfirmPassword, Mode=TwoWay}" MaxLength="256" TabIndex="2"
+                             AutomationProperties.Name="Potvrzení hesla" PasswordChar="●" Padding="45,6,48,6"/>
+                    <Path Classes="icon" Data="M6 10H18Q20 10 20 12V19Q20 21 18 21H6Q4 21 4 19V12Q4 10 6 10Z M7 10V7A5 5 0 0 1 17 7V10 M12 14V17"/>
+                    <Button Name="ShowConfirmation" Classes="flat" Margin="0,0,7,0" TabIndex="8" ToolTip.Tip="Podržením zobrazíte heslo"
+                            AutomationProperties.Name="Podržením zobrazíte heslo">
+                      <Path Classes="icon" Data="M2 12Q12 -3 22 12Q12 27 2 12Z M9 12A3 3 0 1 1 15 12A3 3 0 1 1 9 12"/>
+                    </Button>
+                  </Grid>
+                </StackPanel>
+              </StackPanel>
+              <StackPanel Classes="actions">
+                <Button Name="ContinueRecovery" Classes="action primary" Command="{Binding ContinueRecoveryCommand}" IsDefault="{Binding Recovering}" TabIndex="4">
+                  <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+                    <TextBlock Text="{Binding NextText}" VerticalAlignment="Center"/>
+                    <Path IsVisible="{Binding SendMail}" Classes="icon" Stroke="#291B08" Data="M3 5H21V19H3Z M3 6L12 13 21 6"/>
+                    <Path IsVisible="{Binding !SendMail}" Classes="icon" Stroke="#291B08" Data="M3 12H20 M14 6L20 12 14 18"/>
+                  </StackPanel>
+                </Button>
+                <Button Name="Support" Classes="action" Command="{Binding RecoveryCommand}" CommandParameter="Help" IsVisible="{Binding ShowSupport}" TabIndex="5">
+                  <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+                    <Path Classes="icon" Stroke="{DynamicResource LoginInk}" Data="M6 18Q2 15 3 10Q4 4 12 4Q21 4 21 12Q20 20 10 19L5 21Z M8 12H9M12 12H13M16 12H17"/>
+                    <TextBlock Text="Požádat správce o pomoc" VerticalAlignment="Center"/>
+                  </StackPanel>
+                </Button>
+                <Button Classes="action" Command="{Binding RecoveryCommand}" CommandParameter="Back"
+                        Content="Zpět k přihlášení" IsVisible="{Binding Requested}" TabIndex="5"/>
+              </StackPanel>
+              <Grid ColumnDefinitions="30,*" Margin="0,18,0,0" IsVisible="{Binding HelpStep}">
+                <Path Classes="icon" Stroke="{DynamicResource Link}" VerticalAlignment="Top" Data="M12 2L4 5V11Q4 18 12 22Q20 18 20 11V5Z M8 12L11 15 16 9"/>
+                <TextBlock Grid.Column="1" TextWrapping="Wrap" Foreground="{DynamicResource Hint}" LineHeight="21"
+                           Text="Správce ověří vaši totožnost dohodnutým způsobem. Heslo mu nesdělujte."/>
+              </Grid>
+            </StackPanel>
+          </Grid>
+        </Grid>
+      </ScrollViewer>
+      <Grid Name="Feedback" Grid.Row="2" ColumnDefinitions="*,Auto">
+        <ProgressBar Height="2" VerticalAlignment="Top" IsVisible="{Binding Busy}" IsIndeterminate="True" Foreground="{DynamicResource Link}"/>
+        <Grid IsVisible="{Binding Busy}">
+          <TextBlock Text="{Binding LoginStatus}" IsVisible="{Binding !Recovering}" VerticalAlignment="Center" FontSize="13"/>
+          <TextBlock Text="Ověřuji požadavek…" IsVisible="{Binding Recovering}" VerticalAlignment="Center" FontSize="13"/>
+        </Grid>
+        <TextBlock Name="LoginError" FontSize="13" LineHeight="16" Text="{Binding Message}" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource Warning}"/>
+        <Button Grid.Column="1" Name="Cancel" Content="Zrušit" Classes="link" TabIndex="9" IsVisible="{Binding Busy}" Command="{Binding CancelLoginCommand}"/>
+        <Border Grid.ColumnSpan="2" Background="{DynamicResource Paper}" IsVisible="{Binding Success}">
+          <TextBlock Text="✓  Přihlášení ověřeno" Foreground="{DynamicResource Link}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Border>
+      </Grid>
     </Grid>
   </Grid>
 </Window>

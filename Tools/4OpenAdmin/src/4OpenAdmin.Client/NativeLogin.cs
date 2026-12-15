@@ -26,11 +26,12 @@ public static class NativeLogin
     }
 
     public static async Task<AdminSessionV2> SignInInteractiveAsync(DiscoveredServer server, string login,
-        string password, Func<CancellationToken, Task<string>> prompt, CancellationToken token = default)
+        string password, Func<CancellationToken, Task<string>> prompt, CancellationToken token = default,
+        string? picture = null, string? answer = null)
     {
         ArgumentNullException.ThrowIfNull(prompt);
         using var http = NewClient();
-        var pending = AuthorizeAsync(http, server.Issuer, login, password, "", token, prompt);
+        var pending = AuthorizeAsync(http, server.Issuer, login, password, "", token, prompt, picture, answer);
         password = "";
         var grant = await pending;
         return await AdminSessionV2.ConnectWithRenewal(server.Issuer, grant, NewClient(), null, token);
@@ -38,7 +39,7 @@ public static class NativeLogin
 
     internal static async Task<BrowserLogin.Grant> AuthorizeAsync(HttpClient client, Uri issuer,
         string login, string password, string otp, CancellationToken token,
-        Func<CancellationToken, Task<string>>? prompt = null)
+        Func<CancellationToken, Task<string>>? prompt = null, string? picture = null, string? captcha = null)
     {
         if (string.IsNullOrWhiteSpace(login) || login.Length > 50 || password.Length is 0 or > 256 ||
             otp.Length != 0 && (otp.Length != 6 || !otp.All(char.IsAsciiDigit)))
@@ -65,6 +66,7 @@ public static class NativeLogin
         fields["operator"] = login;
         fields["password"] = password;
         fields["otp"] = otp;
+        if (picture != null) { fields["picture"] = picture; fields["answer"] = captcha ?? ""; }
         password = otp = "";
         async Task<HttpResponseMessage> Post()
         {
@@ -74,6 +76,7 @@ public static class NativeLogin
             fields.Remove("operator");
             fields.Remove("password");
             fields.Remove("otp");
+            fields.Remove("answer"); fields.Remove("picture");
             try { return await client.SendAsync(post, token); }
             finally
             {
@@ -109,7 +112,19 @@ public static class NativeLogin
         string state, string verifier, CancellationToken token)
     {
         if (response.StatusCode == HttpStatusCode.Unauthorized) throw new ControlException("InvalidCredentials");
-        if (response.StatusCode == HttpStatusCode.TooManyRequests) throw new ControlException("RateLimited");
+        if (response.StatusCode == HttpStatusCode.TooManyRequests)
+        {
+            if (response.Headers.RetryAfter?.Delta is { } delay && delay.TotalSeconds is > 0 and <= 3600)
+                throw new LoginChallenge(null, (int)delay.TotalSeconds);
+            throw new ControlException("RateLimited");
+        }
+        if ((int)response.StatusCode == 428 && response.Content.Headers.ContentType?.MediaType == "application/json")
+        {
+            using var json = JsonDocument.Parse(await response.Content.ReadAsByteArrayAsync(token));
+            if (json.RootElement.TryGetProperty("picture",out var field) && field.GetString() is { Length:32 } id && id.All(char.IsAsciiHexDigit))
+                throw new LoginChallenge(id, 0);
+            throw new ControlException("InvalidAuthorizationResponse");
+        }
         if (response.StatusCode == HttpStatusCode.ServiceUnavailable) throw new ControlException("Unavailable");
 
         // Consume the registered redirect as data only. Never follow it or send credentials to it.
