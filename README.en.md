@@ -28,7 +28,9 @@
 
 ## Development status
 
-We use Gameforge’s Czech version 5.0.1 as the [reference for game content](Gameforge/target.json). The exact release of the reference client is still unconfirmed.
+**We now develop 4Open as our own version of 4Story on a separate release line.** Development continues independently of the original 4Dev project. We track client and server changes in the [4Open release notes](PATCHNOTES.en.md).
+
+We use Gameforge’s Czech edition of 4Story 5.0.1 as a [reference for game content](Gameforge/target.json). 4Open follows its own version numbering.
 
 - **Available today** — an SDL3 and bgfx client with build instructions for [Windows](INSTALLATION.en.md#windows) and [Linux](INSTALLATION.en.md#linux), five server applications and [database migrations](Database/migrations/README.md).
 - **Verification in progress** covers quest progression, consistency between game data and the client, and persistence across logout and restart.

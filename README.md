@@ -28,7 +28,9 @@
 
 ## Stav vývoje
 
-Jako [referenci pro herní obsah](Gameforge/target.json) používáme českou verzi Gameforge 5.0.1. Přesná verze referenčního klienta zatím není potvrzená.
+**4Open už vyvíjíme jako vlastní verzi 4Story na samostatné verzové větvi.** Vývoj pokračuje nezávisle na původním projektu 4Dev. Změny klienta a serverů zaznamenáváme v [přehledu změn 4Open](PATCHNOTES.md).
+
+Česká verze 4Story 5.0.1 od Gameforge nám slouží jako [reference pro herní obsah](Gameforge/target.json). Číslování verzí 4Open je samostatné.
 
 - **K dispozici** je klient s SDL3 a bgfx, sestavení pro [Windows](INSTALLATION.md#windows) a [Linux](INSTALLATION.md#linux), pět serverových služeb a [databázové migrace](Database/migrations/README.md).
 - **Ověřujeme** návaznost úkolů, shodu herních dat s klientem a zachování postupu po odhlášení nebo restartu.
