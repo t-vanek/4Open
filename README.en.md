@@ -1,83 +1,90 @@
 <h1 align="center"><img src=".github/assets/4Open-README.png" alt="4Open" width="100%"></h1>
 
 <p align="center">
-  <strong>Game client and servers for 4Story</strong><br>
+  <strong>Community development of the 4Story client and servers</strong><br>
   <a href="README.md">Čeština</a> · <strong>English</strong>
 </p>
 
 <p align="center">
-  <a href="INSTALLATION.en.md">Installation guide</a> ·
-  <a href="Client/BUILD-CMAKE.md">Client build guide</a> ·
-  <a href="PATCHNOTES.en.md">Release notes</a> ·
-  <a href="https://github.com/t-vanek/4Open-Web">Website source</a>
+  <a href="INSTALLATION.en.md">Installation</a> ·
+  <a href="#architecture">Architecture</a> ·
+  <a href="#development-and-testing">Development and testing</a> ·
+  <a href="PATCHNOTES.en.md">Release notes</a>
 </p>
 
-4Open aims to make 4Story accessible to the community. With the modernized client and five .NET servers, you can run the game on your own PC.
-
-## Quick start on Windows
-
-Run the database and five game servers in Docker and build the client on the same Windows PC.
-If this is your first setup, start with the [installation guide](INSTALLATION.en.md) to install the tools and download the game files.
-
-### 1. Start the database and servers
-
-Open **PowerShell 7.4 or later** in the repository root.
-Replace `C:\Backups\4Story` with the folder containing `TGLOBAL_RAGEZONE.bak` and `TGAME_RAGEZONE.bak`.
+**4Open** brings together a C++ client, five .NET 10 servers and tools for managing the game world. Our goal is to restore the gameplay of the Czech edition of 4Story and give the community a way to study, fix and develop the whole system on a local PC.
 
 > [!IMPORTANT]
-> If you already have a Docker database volume, check that `SA_PASSWORD` in `.env` matches the original password before running the script.
+> **4Open is in development.** To run the game locally, you need your own copies of `TGLOBAL_RAGEZONE.bak` and `TGAME_RAGEZONE.bak`. The repository does not include these database backups. You can [build the servers](#development-and-testing) and work on the code without them.
 
-```powershell
-git lfs pull
-.\scripts\configure-local-server.ps1 -BackupDirectory 'C:\Backups\4Story'
-docker compose up -d --build
-```
+## Getting started
 
-The script prepares credentials and TLS certificates. Restoring the databases can take a few minutes on first startup.
-
-### 2. Build and launch the client
-
-```powershell
-.\Client\build.ps1 -Deploy
-Set-Location Game
-.\x64\TClient.exe 127.0.0.1 4816
-```
-
-Sign in to the local server as **`test`** with the password **`test123`**.
-
-The Windows client supports x64 only. It uses SDL3 for windowing and input and bgfx for rendering without Direct3D 9.
-See the [build guide](Client/BUILD-CMAKE.md) and [x64 migration audit](Client/X64-AUDIT.md).
-
-See [GRAFIKA 4.8.2](PATCHNOTES.en.md#grafika-482) for graphics profiles, frame rate limits and interface settings.
-
-## Repository layout
-
-| Folder | Contents |
+| I want to… | First step |
 |---|---|
-| [`Client/`](Client/) | C++ game client source |
-| [`Game/`](Game/) | Client executable, game assets and [configuration](Game/config.ini) |
-| [`Servers/`](Servers/) | Active servers in the `*.Net` directories and original C++ servers for reference |
-| [`Database/`](Database/) | Database setup and automatic migrations in Docker. Inherited gameplay data is provisional. |
-| [`Lib/`](Lib/) | Game engine, UI and networking libraries, and bundled third-party code |
-| [`Tools/`](Tools/) | Launcher, UI editor, asset import tools and the [Happy operator console in Rust](Tools/Happy.Rust/README.md) |
+| Run the game on my PC | Follow the [installation guide](INSTALLATION.en.md) from Git LFS setup to your first login. |
+| Change graphics or controls | Read the [client build guide](Client/BUILD-CMAKE.md) and [graphics settings](PATCHNOTES.en.md#grafika-482). |
+| Fix a gameplay issue | Start with the [Map server](Servers/TMapSvr.Net/README.md) and check the expected behavior against the [Gameforge references](Gameforge/). |
+| Manage a local server | See the [Happy console guide](Tools/Happy.Rust/README.md). |
 
-## Build and test the .NET servers
+## Development status
 
-[Servers.Net.slnx](Servers/Servers.Net.slnx) contains 31 projects covering five servers and a shared email library.
-To build and test them, open PowerShell in the **repository root**.
+We use Gameforge’s Czech version 5.0.1 as the [reference for game content](Gameforge/target.json). The exact release of the reference client is still unconfirmed.
+
+- **Available today** — an SDL3 and bgfx client with build instructions for [Windows](INSTALLATION.en.md#windows) and [Linux](INSTALLATION.en.md#linux), five server applications and [database migrations](Database/migrations/README.md).
+- **Verification in progress** covers quest progression, consistency between game data and the client, and persistence across logout and restart.
+- **Remaining .NET work** includes running BoW and BR matches and receiving logs over UDP.
+
+[Detailed gameplay verification status](Gameforge/baseline-readiness.json) · [.NET port inventory](Gameforge/dotnet-port.json)
+
+## Architecture
+
+For local play, the client runs directly on your computer. [Docker Compose](docker-compose.yml) runs the five servers, SQL Server, the database importer and Mailpit for testing email.
+
+```mermaid
+flowchart LR
+    L["Launcher"] --> P[Patch]
+    C["Game client"] --> A[Login]
+    C --> M[Map]
+    M <--> W[World]
+    H["Happy console"] --> T[Control]
+```
+
+| Service | Responsibilities |
+|---|---|
+| [Patch](Servers/TPatchSvr.Net/README.md) | Client versions and available updates |
+| [Login](Servers/TLoginSvr.Net/README.md) | Authentication, character creation and selection |
+| [Map](Servers/TMapSvr.Net/README.md) | Movement, combat, quests and interactions on each map |
+| [World](Servers/TWorldSvr.Net/README.md) | Coordination across maps and world events |
+| [Control](Servers/TControlSvr.Net/README.md) | Server monitoring and administrative commands |
+
+## Development and testing
+
+To build the servers, install the **.NET 10 SDK**. After cloning the repository, run these commands from its root directory.
 
 ```powershell
 dotnet build Servers/Servers.Net.slnx -c Release
 dotnet test Servers/Servers.Net.slnx -c Release
 ```
 
-For SQL-backed tests, configure the connection as described in the relevant server guide.
+SQL-backed tests require additional setup. See the relevant service guide above. For gameplay changes, also verify the behavior in the game client.
 
-[Login](Servers/TLoginSvr.Net/README.md) · [World](Servers/TWorldSvr.Net/README.md) · [Map](Servers/TMapSvr.Net/README.md) · [Patch](Servers/TPatchSvr.Net/README.md) · [Control](Servers/TControlSvr.Net/README.md)
+<details>
+<summary>Where can I find the source files?</summary>
 
-The .NET port does not yet include the BoW/BR match runtime or the legacy UDP log receiver.
-The [.NET port inventory](Gameforge/dotnet-port.json) also tracks distributed recovery and client verification.
+- [Client/](Client/) — C++ client and build scripts.
+- [Game/](Game/) — game data, [configuration](Game/config.ini) and the destination for the built client.
+- [Servers/](Servers/) — active implementations in `*.Net` directories and the original C++ servers for comparison.
+- [Database/](Database/) — database initialization and migrations.
+- [Lib/](Lib/) — engine, UI, networking and third-party libraries.
+- [Tools/](Tools/) — launcher, editors and tools for managing and verifying data.
+- [Gameforge/](Gameforge/) — reference material for comparing game content and verification results.
 
----
+</details>
 
-Thanks, Zemi and Araz! ❤️
+## Origins and licensing
+
+4Open grew out of the [4Dev fork](https://github.com/t-vanek/4Dev) of [Pi-Bouf/4Dev](https://github.com/Pi-Bouf/4Dev). Thanks to Zemi, Araz and everyone who has contributed so far.
+
+The repository does not yet have a project-wide license. Check the permissions for each component before reusing or redistributing code, game data or artwork.
+
+[4Open website source](https://github.com/t-vanek/4Open-Web)

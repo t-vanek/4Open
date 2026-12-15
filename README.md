@@ -1,83 +1,90 @@
 <h1 align="center"><img src=".github/assets/4Open-README.png" alt="4Open" width="100%"></h1>
 
 <p align="center">
-  <strong>Herní klient a servery pro 4Story</strong><br>
+  <strong>Komunitní vývoj klienta a serverů pro 4Story</strong><br>
   <strong>Čeština</strong> · <a href="README.en.md">English</a>
 </p>
 
 <p align="center">
-  <a href="INSTALLATION.md">Instalační návod</a> ·
-  <a href="Client/BUILD-CMAKE.md">Sestavení klienta (EN)</a> ·
-  <a href="PATCHNOTES.md">Přehled změn</a> ·
-  <a href="https://github.com/t-vanek/4Open-Web">Zdrojové soubory webu</a>
+  <a href="INSTALLATION.md">Instalace</a> ·
+  <a href="#architektura">Architektura</a> ·
+  <a href="#vývoj-a-testy">Vývoj a testy</a> ·
+  <a href="PATCHNOTES.md">Přehled změn</a>
 </p>
 
-Cílem projektu 4Open je zpřístupnit hru 4Story komunitě. Díky modernizovanému klientovi a pěti serverům v .NET si můžete hru spustit na vlastním počítači.
-
-## Rychlé spuštění ve Windows
-
-Na jednom počítači spustíte databázi a pět herních serverů v Dockeru. Klienta sestavíte přímo ve Windows.
-Při první instalaci si projděte [požadavky a nastavení nástrojů](INSTALLATION.md).
-
-### 1. Spusťte databázi a servery
-
-V kořenové složce projektu otevřete **PowerShell 7.4 nebo novější**.
-Místo `C:\Backups\4Story` zadejte cestu ke složce se soubory `TGLOBAL_RAGEZONE.bak` a `TGAME_RAGEZONE.bak`.
+**4Open** spojuje klienta v C++, pět serverů v .NET 10 a nástroje pro správu herního světa. Cílem je obnovit herní zážitek z české verze 4Story a umožnit komunitě zkoumat, opravovat a rozvíjet celý systém na vlastním počítači.
 
 > [!IMPORTANT]
-> Pokud už máte databázi v Dockeru, před spuštěním skriptu ověřte, že `SA_PASSWORD` v souboru `.env` obsahuje původní heslo.
+> **Projekt je ve vývoji.** Pro místní spuštění potřebujete vlastní zálohy `TGLOBAL_RAGEZONE.bak` a `TGAME_RAGEZONE.bak`. Repozitář je neobsahuje. Bez nich můžete [sestavit servery](#vývoj-a-testy) a pracovat na kódu.
 
-```powershell
-git lfs pull
-.\scripts\configure-local-server.ps1 -BackupDirectory 'C:\Backups\4Story'
-docker compose up -d --build
-```
+## Kde začít
 
-Skript připraví přihlašovací údaje a certifikáty TLS. Při prvním spuštění může obnova databází trvat několik minut.
-
-### 2. Sestavte a spusťte klienta
-
-```powershell
-.\Client\build.ps1 -Deploy
-Set-Location Game
-.\x64\TClient.exe 127.0.0.1 4816
-```
-
-K místnímu serveru se přihlaste jako **`test`** s heslem **`test123`**.
-
-Klient pro Windows podporuje pouze x64. O okno a vstup se stará SDL3, grafiku vykresluje bgfx bez Direct3D 9.
-Podrobnosti najdete v [návodu k sestavení](Client/BUILD-CMAKE.md) a [auditu přechodu na x64](Client/X64-AUDIT.md).
-
-Grafické profily, limity FPS a nastavení rozhraní popisuje [GRAFIKA 4.8.2](PATCHNOTES.md#grafika-482).
-
-## Struktura projektu
-
-| Složka | Obsah |
+| Chci… | První krok |
 |---|---|
-| [`Client/`](Client/) | Zdrojový kód herního klienta v C++ |
-| [`Game/`](Game/) | Spustitelný klient, herní data a [konfigurace](Game/config.ini) |
-| [`Servers/`](Servers/) | Aktivní servery v adresářích `*.Net` a původní servery v C++ pro srovnání |
-| [`Database/`](Database/) | Inicializace databází a automatické migrace v Dockeru. Převzatá herní data jsou zatím provizorní. |
-| [`Lib/`](Lib/) | Herní engine, knihovny pro uživatelské rozhraní a síťovou komunikaci i knihovny třetích stran |
-| [`Tools/`](Tools/) | Spouštěč, editor rozhraní, nástroje pro import dat a [správcovská konzole Happy v Rustu](Tools/Happy.Rust/README.md) |
+| Spustit hru na vlastním počítači | [Instalační návod](INSTALLATION.md) vás provede od Git LFS po první přihlášení. |
+| Upravit grafiku nebo ovládání | Projděte si [sestavení klienta](Client/BUILD-CMAKE.md) a [nastavení grafiky](PATCHNOTES.md#grafika-482). |
+| Opravit herní mechaniku | Začněte u [serveru Map](Servers/TMapSvr.Net/README.md) a ověřte chování proti [podkladům Gameforge](Gameforge/). |
+| Spravovat místní server | Otevřete [návod ke konzoli Happy](Tools/Happy.Rust/README.md). |
 
-## Sestavení a testování serverů .NET
+## Stav vývoje
 
-[Servers.Net.slnx](Servers/Servers.Net.slnx) sdružuje 31 projektů pro pět serverů a sdílenou e-mailovou knihovnu.
-Pro sestavení a testy otevřete PowerShell v **kořenové složce projektu**.
+Jako [referenci pro herní obsah](Gameforge/target.json) používáme českou verzi Gameforge 5.0.1. Přesná verze referenčního klienta zatím není potvrzená.
+
+- **K dispozici** je klient s SDL3 a bgfx, sestavení pro [Windows](INSTALLATION.md#windows) a [Linux](INSTALLATION.md#linux), pět serverových služeb a [databázové migrace](Database/migrations/README.md).
+- **Ověřujeme** návaznost úkolů, shodu herních dat s klientem a zachování postupu po odhlášení nebo restartu.
+- **V .NET zbývá dokončit** samotný průběh zápasů BoW a BR a příjem záznamů přes UDP.
+
+[Podrobný stav ověření hry](Gameforge/baseline-readiness.json) · [Přehled přechodu na .NET](Gameforge/dotnet-port.json)
+
+## Architektura
+
+Při místním spuštění běží herní klient přímo v systému. [Docker Compose](docker-compose.yml) zajišťuje serverové služby, SQL Server, import databází a testovací poštu v Mailpitu.
+
+```mermaid
+flowchart LR
+    L["Spouštěč"] --> P[Patch]
+    C["Herní klient"] --> A[Login]
+    C --> M[Map]
+    M <--> W[World]
+    H["Konzole Happy"] --> T[Control]
+```
+
+| Služba | Co řeší |
+|---|---|
+| [Patch](Servers/TPatchSvr.Net/README.md) | Verze klienta a dostupné aktualizace |
+| [Login](Servers/TLoginSvr.Net/README.md) | Přihlášení, vytváření a výběr postavy |
+| [Map](Servers/TMapSvr.Net/README.md) | Pohyb, souboje, úkoly a interakce na mapě |
+| [World](Servers/TWorldSvr.Net/README.md) | Koordinace map a událostí napříč světem |
+| [Control](Servers/TControlSvr.Net/README.md) | Dohled nad servery a správcovské příkazy |
+
+## Vývoj a testy
+
+Pro sestavení serverů potřebujete **.NET 10 SDK**. Po naklonování projektu spusťte v kořenové složce repozitáře následující příkazy.
 
 ```powershell
 dotnet build Servers/Servers.Net.slnx -c Release
 dotnet test Servers/Servers.Net.slnx -c Release
 ```
 
-Pro testy s SQL nastavte připojení podle dokumentace příslušného serveru.
+Testy závislé na SQL vyžadují další nastavení podle dokumentace konkrétní služby. Pro ověření změn ve hře použijte také skutečného klienta.
 
-[Login](Servers/TLoginSvr.Net/README.md) · [World](Servers/TWorldSvr.Net/README.md) · [Map](Servers/TMapSvr.Net/README.md) · [Patch](Servers/TPatchSvr.Net/README.md) · [Control](Servers/TControlSvr.Net/README.md)
+<details>
+<summary>Kde najdu zdrojové soubory?</summary>
 
-V řešení zatím chybí podpora zápasů BoW/BR v .NET a původní služba pro příjem logů přes UDP.
-[Přehled přechodu na .NET](Gameforge/dotnet-port.json) sleduje také obnovu po výpadku v distribuovaném prostředí a ověření s herním klientem.
+- [Client/](Client/) — klient v C++ a skripty pro jeho sestavení.
+- [Game/](Game/) — herní data, [konfigurace](Game/config.ini) a cílová složka pro sestaveného klienta.
+- [Servers/](Servers/) — aktivní implementace v adresářích `*.Net` a původní C++ servery pro srovnání.
+- [Database/](Database/) — inicializace databází a migrace.
+- [Lib/](Lib/) — engine, uživatelské rozhraní, síťová komunikace a knihovny třetích stran.
+- [Tools/](Tools/) — spouštěč, editory a nástroje pro správu a ověřování dat.
+- [Gameforge/](Gameforge/) — podklady pro porovnání herního obsahu a výsledky kontrol.
 
----
+</details>
 
-Díky, Zemi a Araz! ❤️
+## Původ a licence
+
+4Open navazuje na [fork 4Dev](https://github.com/t-vanek/4Dev) odvozený z [Pi-Bouf/4Dev](https://github.com/Pi-Bouf/4Dev). Děkujeme Zemi, Arazovi a všem dosavadním přispěvatelům.
+
+Repozitář zatím nemá jednotnou projektovou licenci. Před dalším použitím či šířením kódu, herních dat nebo grafiky ověřte oprávnění pro danou část.
+
+[Zdrojové soubory webu 4Open](https://github.com/t-vanek/4Open-Web)
