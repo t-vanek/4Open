@@ -2,6 +2,12 @@
 
 [Stav vydané verze](README.md) · [Architektura](ARCHITECTURE.md) · [Rozhodnutí](DECISIONS.md)
 
+## Přejímka 0.6.3
+
+Na Windows při škálování 100, 125 a 150 % ověřte pracovní plochu od přihlášení přes filtrování výpisu po otevření služby. Během příjmu zpráv označte a zkopírujte část výpisu. Ověřte dlouhé názvy a návrat přes F12.
+
+Na izolované instanci s reálnými službami ověřte restart Worldu s postupným návratem Map, zpožděný seznam registrací, nedostupné CT a řízené zastavení. Během čekání zavřete desktop. Po přihlášení porovnejte historii, zvoneček a `progress GUID`. Na Windows ověřte čitelnost delších názvů a ovládání panelu při různých měřítkách.
+
 ## Přejímka 0.6.2
 
 Na Windows při škálování 100, 125 a 150 % vyzkoušejte změnu šířky okna, ovládání klávesnicí, přepínání služeb a dlouhý náhled Worldu. Se skutečným agentem v testovací instanci ověřte odebrání oprávnění před potvrzením a ztrátu odpovědi po odeslání. Dohledání má skončit u původní operace. Porovnejte přehled, historii a oznámení.

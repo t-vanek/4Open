@@ -103,6 +103,14 @@ internal static class ControlConsole
                     case ["operation", var value] when Guid.TryParse(value, out var operation):
                         result = await session.GetOperationAsync(operation, token);
                         break;
+                    case ["progress", var progress] when Guid.TryParse(progress, out var progressId):
+                        var receipt = await session.GetServiceActionReportAsync(progressId, token);
+                        var state = ServiceReadinessEvaluator.Evaluate(receipt, session.ReadMonitoring());
+                        Console.WriteLine(JsonSerializer.Serialize(state, new JsonSerializerOptions
+                        {
+                            Converters = { new System.Text.Json.Serialization.JsonStringEnumConverter() }
+                        }));
+                        continue;
                     case ["report", var report] when Guid.TryParse(report, out var reportId):
                         result = await session.GetServiceActionReportAsync(reportId, token);
                         break;
@@ -126,7 +134,7 @@ internal static class ControlConsole
                             parts[0] switch { "start" => "Start", "stop" => "Stop", "restart" => "Restart", _ => "Reconnect" }), token);
                         break;
                     default:
-                        Console.WriteLine("overview, infrastructure, instance, services, global, machines, groups, status, refresh, monitor, diagnostics, probe, history [SERVICE_ID], audit, audit-search [OPERATOR_GUID [OPERATION_GUID]], more, preversions [cursor], autostart on|off, start|stop|restart|reconnect ID, restart-policy ID on|off, recovery ID on|off, maintenance ID on|off, confirm PLAN_GUID, operation GUID, report GUID, items GROUP ID [NAME], announce GROUP|all TEXT, send PREVIEW_GUID, game-operation GUID, disconnect");
+                        Console.WriteLine("overview, infrastructure, instance, services, global, machines, groups, status, refresh, monitor, diagnostics, probe, history [SERVICE_ID], audit, audit-search [OPERATOR_GUID [OPERATION_GUID]], more, preversions [cursor], autostart on|off, start|stop|restart|reconnect ID, restart-policy ID on|off, recovery ID on|off, maintenance ID on|off, confirm PLAN_GUID, operation GUID, report GUID, progress GUID, items GROUP ID [NAME], announce GROUP|all TEXT, send PREVIEW_GUID, game-operation GUID, disconnect");
                         continue;
                 }
                 Console.WriteLine(JsonSerializer.Serialize(result));

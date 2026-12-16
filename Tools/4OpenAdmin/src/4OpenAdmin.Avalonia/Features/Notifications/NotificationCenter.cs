@@ -327,7 +327,7 @@ internal sealed class NotificationCenter
         if (state == "Accepted") return;
         var previous = _entries.FirstOrDefault(x => x.Kind == kind && x.OperationId == id);
         if (!_pending.Remove((kind, id)) && previous == null) return;
-        bool success = state is "Sent" or "Applied";
+        bool success = state is "Sent" or "Applied" or "Ready" or "Stopped" or "ProcessOnly";
         if (success && previous == null) return;
         var title = state switch
         {
@@ -335,14 +335,22 @@ internal sealed class NotificationCenter
             "Partial" => "Operace proběhla jen částečně",
             "Rejected" => "Operace byla odmítnuta",
             "Unknown" or "Unverified" => "Výsledek se nepodařilo ověřit",
+            "ReviewRequired" => "Zásah vyžaduje kontrolu",
+            "Verifying" => "Ověření zásahu trvá déle",
+            "ReadinessUnknown" => "Provoz služby se nepodařilo ověřit",
+            "Degraded" => "Omezený provoz po zásahu",
+            "Ready" => "Provoz služby byl ověřen",
+            "ProcessOnly" => "Proces běží bez kontroly odezvy",
+            "Stopped" => "Zastavení služby bylo ověřeno",
             "Sent" or "Applied" => "Výsledek potvrzen",
             _ => "Operace se nezdařila"
         };
         var severity = success ? NotificationSeverity.Resolved :
-            state is "Partial" or "Unknown" or "Unverified" ? NotificationSeverity.Warning : NotificationSeverity.Error;
+            state is "Partial" or "Unknown" or "Unverified" or "Degraded" or "ReadinessUnknown" or "Verifying" ? NotificationSeverity.Warning : NotificationSeverity.Error;
         if (previous?.Title == title && previous.Status == HistoryRow.Describe(state)) return;
         Put(new(previous?.Id ?? Guid.NewGuid(), kind, severity, now, title, context,
-            HistoryRow.Describe(state), false, previous == null || previous.Unread || severity == NotificationSeverity.Error &&
+            HistoryRow.Describe(state), state == "ReviewRequired", previous == null || previous.Unread ||
+            !success && previous.Status == HistoryRow.Describe("Verifying") || severity == NotificationSeverity.Error &&
             !previous.Error, OperationId: id), previous);
         Publish();
     }

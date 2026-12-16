@@ -165,6 +165,7 @@ internal static class RealmStyle
             "book" => "M3 4Q8 2 12 6Q16 2 21 4V20Q16 18 12 22Q8 18 3 20Z M12 6V22 M6 8L9 9 M6 12L9 13 M15 9L18 8 M15 13L18 12",
             "bell" => "M3 17Q6 14 6 9Q6 3 12 3Q18 3 18 9Q18 14 21 17Z M9 20Q12 24 15 20 M12 1V3",
             "pulse" => "M1 12H6L10 3 14 21 18 12H23",
+            "terminal" => "M2 4H22V20H2Z M6 9L9 12L6 15 M12 15H17",
             "copy" => "M9 8H21V22H9Z M5 16H3V2H15V4",
             "sort" => "M3 5H17 M3 11H13 M3 17H9 M18 10V21L14 17 M18 21L22 17",
             "search" => "M17 10A7 7 0 1 1 3 10A7 7 0 1 1 17 10 M15 15L22 22",

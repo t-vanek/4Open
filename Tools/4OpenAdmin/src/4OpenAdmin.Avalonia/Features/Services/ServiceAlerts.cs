@@ -152,15 +152,27 @@ public sealed partial class ServicesViewModel
 
 public sealed partial class Workspace
 {
-    [ObservableProperty] private NotificationEntry? operationWarning;
-    [ObservableProperty] private string submissionText = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowWarningBanner)), NotifyPropertyChangedFor(nameof(WarningHasProgress))]
+    private NotificationEntry? operationWarning;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowSubmissionBanner))] private string submissionText = "";
+    public bool ShowSubmissionBanner => !ProgressOpen && SubmissionText.Length != 0;
+    public bool WarningHasProgress => _submission != default && OperationWarning?.OperationId == _submission;
+    public bool ShowWarningBanner => OperationWarning != null && (!ProgressOpen || !WarningHasProgress);
     private Guid _submission;
     private string _submissionTarget = "";
     private long _hideSubmission;
 
     private void ClearSubmission()
     {
+        ProgressOpen = ProgressPending = ProgressAttention = ProgressDependencies = false;
+        _progressTarget = null;
+        _progressRegistration = null;
+        _progressSince = null;
+        ProgressScope = ProgressTitle = ProgressStatus = ProgressElapsed = ProgressDetail = "";
+        ProgressSteps = [];
         _submission = default;
+        OnPropertyChanged(nameof(WarningHasProgress));
+        OnPropertyChanged(nameof(ShowWarningBanner));
         _submissionTarget = SubmissionText = "";
         _hideSubmission = 0;
     }
@@ -170,20 +182,34 @@ public sealed partial class Workspace
         if (row.Id != _submission) return;
         if (row.Pending)
         {
-            SubmissionText = _submissionTarget + "   ·   " + (row.Status switch
+            if (row.Status == "Ověřuji výsledek")
             {
-                "Odesílám" => "Odesílám zásah…",
-                "Ověřuji výsledek" => "Odpověď nedorazila. Ověřuji výsledek bez opakování příkazu.",
-                "Applied" => "Ověřuji výsledek zásahu…",
-                _ => "Čekám na dokončení zásahu…"
-            });
+                ProgressStatus = "Ověřujeme výsledek";
+                ProgressDetail = "Odpověď nedorazila. Ověřuji výsledek bez opakování příkazu.";
+                ProgressSteps = [new("Dohledání původního příkazu", "", false)];
+            }
+            else if (row.Progress == null && row.Status != "Odesílám")
+            {
+                ProgressStatus = "Ověřujeme výsledek";
+                ProgressDetail = "Načítáme podrobnosti zásahu.";
+            }
+            SubmissionText = _submissionTarget + "   ·   " +
+                (row.Status == "Ověřuji výsledek" ? ProgressDetail : ProgressStatus);
         }
-        else if (row.Status == "Applied")
+        else
         {
-            SubmissionText = _submissionTarget + "   ·   Zásah byl dokončen.";
-            _hideSubmission = Environment.TickCount64 + 6000;
+            if (row.Progress == null)
+            {
+                ProgressPending = false;
+                ProgressAttention = true;
+                ProgressStatus = row.Caption;
+                ProgressDetail = row.Detail;
+                ProgressSteps = [];
+                ProgressElapsed = "";
+            }
+            SubmissionText = _submissionTarget + "   ·   " + row.Caption;
+            if (!ProgressAttention) _hideSubmission = Environment.TickCount64 + 6000;
         }
-        else ClearSubmission();
     }
 
     [RelayCommand]
@@ -198,10 +224,12 @@ public sealed partial class Workspace
     private void RefreshOperationWarning()
     {
         OperationWarning = Notifications.Center.Entries.FirstOrDefault(n =>
-            n.Kind == NotificationKind.Operation && n.Unread && !n.Resolved);
+            n.Kind == NotificationKind.Operation && (n.Unread || n.Active) && !n.Resolved && n.Status != HistoryRow.Describe("Verifying"));
         Services.MatchRestart(OperationWarning is { } warning
             ? History.FirstOrDefault(x => x.ServiceAction && x.Id == warning.OperationId)?.FailedRestartId : null);
-        if (OperationWarning?.OperationId == _submission) ClearSubmission();
+        if (OperationWarning?.OperationId == _submission) SubmissionText = "";
+        else if (ProgressAttention && _submission != default && SubmissionText.Length == 0)
+            SubmissionText = _submissionTarget + "   ·   " + ProgressStatus;
     }
 
     [RelayCommand]

@@ -1,22 +1,35 @@
-# 4OpenAdmin 0.6.0 · Od instance ke službě
+# 4OpenAdmin 0.6.3 · Od konzole přes instanci ke službě
 
-Jedno okno spravuje jednu přihlášenou instanci. Název v horní liště vás odkudkoli v přehledu vrátí na její začátek. Jinou instanci otevřete v dalším 4OpenAdminu. Změnu cíle v aktuálním okně provádějte odhlášením.
+Jedno okno spravuje jednu přihlášenou instanci. Nejvyšší úrovní navigace je provozní konzole. O úroveň níž je přehled přihlášené instance. Jinou instanci otevřete v dalším 4OpenAdminu. Změnu cíle v aktuálním okně provádějte odhlášením.
 
 ## Kam přejít
 
-- **Instance** se otevře po přihlášení s přístupem ke sledování služeb. Ukazuje počet hráčů, dostupné herní servery, společné služby a zkratku do infrastruktury. Pokud narazí na problém, nabídne v záhlaví přechod k jeho ověření.
+- **Provozní konzole** se otevře po přihlášení s přístupem ke sledování služeb. Vlevo je **Ovládací panel** se službami podle herního serveru. Výběrem služby omezíte živý výpis na její události a zobrazíte dostupné možnosti správy. Přes **Spravovat** zkontrolujete dopad zásahu před potvrzením. Výsledek můžete sledovat přímo ve výpisu nebo otevřít **Průběh**. Přes **Detail služby** zobrazíte stav, výkon a závislosti. Volba **Celá instance** obnoví společný výpis. **Historie zásahů** otevře záznamy dostupné přihlášenému účtu. **Přehled služeb** vede na tabulku s řazením a topologií.
+- **Instanci** otevřete kliknutím na její název vpravo nahoře na konzoli, v drobečkové cestě nebo přes **Nástroje › Přehled instance**. Ukazuje počet hráčů, dostupné herní servery, společné služby a zkratku do infrastruktury. Pokud narazí na problém, nabídne v záhlaví přechod k jeho ověření.
 - **Herní servery** zobrazí skupiny s Worldem. Vyberte například **Lapiris**. Pod server patří jeho přehled, kanály, herní mapy a služby. Ze zvoleného kanálu přejdete na službu podle čerstvé registrace ve Worldu. U herní mapy uvidíte přiřazení z konfigurace. Jedna mapová služba může obsluhovat více kanálů.
 - **Společné služby** zahrnují přihlášení, aktualizace a herní záznamy. Jsou dostupné i bez viditelného Worldu, pokud má operátor přístup ke skupině 0.
 - **Infrastruktura** patří přímo pod instanci. Z přehledu pokračujte na **Výkon**, **Procesy**, **Úložiště** nebo **Síť**. Procesy vycházejí ze stavu sledovaných služeb. Z řádku otevřete příslušnou službu. Údaje CPU a paměti platí pro systém viditelný agentovi, nikoli jednotlivé procesy.
 - Nabídka **Nástroje** obsahuje všechny služby, diagnostiku, dohled agenta, předměty, oznámení, operace a bezpečnost podle oprávnění. Najdete zde také AutoStart a odhlášení. Změny provozu vyžadují náhled a potvrzení.
 
+## Práce s výpisem
+
+V konzoli se od přihlášení zaznamenávají změny spojení s Orchestrátorem a agentem, stavy služeb, režimy obnovy a údržby, registrace Map a průběh vlastních zásahů. U kontrol se použije čas měření, pokud je k dispozici. Pozdě doručená hlášení se připojí na konec. Výpis používá místní čas. Údaje pocházejí z monitoringu a zpráv o zásazích, interní logy jednotlivých procesů se nestahují.
+
+- **Ctrl+F** zaměří hledání. Volba **Jen potíže** ponechá upozornění a chyby. Klávesou Esc zrušíte hledání a dalším stisknutím výběr služby.
+- **Pozastavit** zastaví posun. Nové zprávy přibývají na pozadí a ve spodní liště vidíte jejich počet. Volba **Pokračovat** obnoví aktuální výpis. Posun kolečkem nahoru výpis také pozastaví.
+- **Kopírovat** vloží do schránky označený text nebo celý zobrazený výpis. Před sdílením zkontrolujte názvy služeb a instancí.
+- **Vyčistit výpis** odstraní všechny řádky konzole v této relaci, včetně odfiltrovaných. Historie zásahů zůstane zachovaná.
+- Konzole uchovává v paměti posledních 1 500 řádků. Při odhlášení nebo změně rozsahu přístupu se výpis vyčistí. K ověření dřívějšího zásahu použijte [historii operací](REMOTE-CONTROL.md).
+
 ## Cesta a historie
 
-Příklad cesty nad detailem je **Praha-01 › Herní servery › Lapiris › Služby › Mapová služba 1**. Služba má stejné umístění při vstupu z kanálu, mapy, procesů, hledání i zvonečku. Společná služba patří přímo pod **Praha-01 › Společné služby**. U dlouhé cesty otevřete celou hierarchii tlačítkem **···**. Fajfka označuje aktuální místo.
+Příklad cesty nad detailem je **Provozní konzole › Praha-01 › Herní servery › Lapiris › Služby › Mapová služba 1**. Služba má stejné umístění při vstupu z kanálu, mapy, procesů, hledání i zvonečku. Společná služba patří přímo pod **Provozní konzole › Praha-01 › Společné služby**. U dlouhé cesty otevřete celou hierarchii tlačítkem **···**. Fajfka označuje aktuální místo.
 
 | Ovládání | Výsledek |
 |---|---|
-| Název instance, logo nebo `Alt+Home` | Přehled přihlášené instance |
+| Ikona konzole na začátku cesty, logo, `Alt+Home` nebo `F12` | Návrat k výpisu včetně vybrané služby a filtrů |
+| Název instance | Přehled přihlášené instance |
+| `Esc` v přehledu instance bez otevřeného panelu | Návrat do konzole |
 | Rodič v cestě nebo `Alt+↑` | Přímý přechod na nadřazený pohled |
 | Šipky nebo `Alt+←` a `Alt+→` | Návrat podle historie nebo krok vpřed |
 | `Ctrl+F` v přehledu a službách | Hledání ve všech službách |

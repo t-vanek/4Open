@@ -1,6 +1,6 @@
-# 4OpenAdmin · Vizuální styl 0.6.1
+# 4OpenAdmin · Vizuální styl 0.6.3
 
-Desktopová aplikace používá Avalonia 11.3.23 a .NET 10. Spuštění sestaveného balíčku v grafickém prostředí zajišťuje příkaz `dotnet 4OpenAdmin.Avalonia.dll`. Po ověření [profilu prostředí](../../DISCOVERY.md) se zobrazí jméno prostředí a pole pro jméno a heslo. Orchestrator 0.6.1 podle nastavení účtu vyžádá kód MFA v dalším kroku. Pokud je stejný účet pro stejnou instanci aktivní v konzoli, nejprve se z ní odhlaste.
+Desktopová aplikace používá Avalonia 11.3.23 a .NET 10. Spuštění sestaveného balíčku v grafickém prostředí zajišťuje příkaz `dotnet 4OpenAdmin.Avalonia.dll`. Po ověření [profilu prostředí](../../DISCOVERY.md) se zobrazí jméno prostředí a pole pro jméno a heslo. Orchestrator 0.6.3 podle nastavení účtu vyžádá kód MFA v dalším kroku. Pokud je stejný účet pro stejnou instanci aktivní v konzoli, nejprve se z ní odhlaste.
 
 ## Údržba a obnova
 
@@ -12,7 +12,7 @@ V náhledu ponechte viditelný název instance, službu, skupinu, známé počty
 
 ## Jednotná navigace
 
-Ve všech modulech ponechte horní lištu o výšce 64 bodů. Zleva následuje logo, historie a drobečková cesta. Aktuální položku zvýrazněte zlatě. Předchozí položky otevírají rodiče. Pokud se cesta nevejde, skryjte kolekce do nabídky **···**. Přednost mají instance, název serveru a celé číslo služby. Vpravo ponechte stav spojení, Nástroje a zvoneček. Minimální velikost okna je 860 × 650 bodů.
+Ve všech modulech ponechte horní lištu o výšce 64 bodů. Zleva následuje logo, historie a drobečková cesta. Cesta začíná provozní konzolí a pokračuje názvem instance. Na úzké liště zastupuje konzoli ikona s nápovědou. V samotné konzoli je název připojené instance vpravo nahoře. Aktuální položku zvýrazněte zlatě. Předchozí položky otevírají rodiče. Pokud se cesta nevejde, skryjte kolekce do nabídky **···**. Přednost mají instance, název serveru a celé číslo služby. Vpravo ponechte stav spojení, Nástroje a zvoneček. Minimální velikost okna je 860 × 650 bodů.
 
 ## Instance, server a infrastruktura
 
@@ -163,3 +163,11 @@ V profilu se seznamem instancí patří výběr **Instance** nad uživatelské j
 Na snímcích `instance-services-860.png` a `instance-services-1380.png` porovnejte zařazení dvou Map, živý stav Patch a popisek **Pouze registrace**. Přechod do **Historie kontrol** nemá otevřít další okno. Na `instance-history-860.png` a `instance-history-1380.png` zkontrolujte návrat k seznamu služeb i při vyhledávání podle ID.
 
 Horní karta zobrazuje stav z posledního hlášení. Historie používá minulý čas a u problémů popisuje další krok. Identifikátory lze rozbalit a kopírovat. Pro šířky 860 a 1380 porovnejte snímky `nodes`, `nodes-pending`, `nodes-search`, `nodes-journal` a `nodes-offline` s příponou šířky, například `nodes-860.png`. Zkontrolujte čitelnost posledního hlášení, vysvětlení blokované kontroly a dostupnost řádků pomocí posouvání.
+
+## Provozní konzole
+
+Na pracovní ploše relace patří levý sloupec ovládacímu panelu se službami a střed živému výpisu. Výběr služby nahradí nadpis konzole názvem služby. U názvu musí zůstat dostupný detail a podle oprávnění tlačítko **Spravovat** nebo informace o omezení. Ověřte snímky `console-selected`, `console-review`, `console-pending` a `console-control` i při šířce 860 bodů. Stejná ikona, název a stav služby se použijí v detailu. Název skupiny se v celkovém výpisu uvádí u každé služby herního serveru. Po výběru služby jej ponechte v záhlaví. Použijte písmo s pevnou šířkou a čas na začátku řádku. Zachovejte výběr textu, čitelné zalomení a nápovědy ovládacích prvků. Vykreslete stavy `console-home`, `console-paused` a `console-events` pro šířky 860 a 1 200 bodů.
+
+## Průběh zásahu
+
+Při potvrzení v detailu se výběr změní na nemodální panel vpravo pod navigací. Na konzoli ponechte živý výpis čitelný a panel otevírejte přes **Průběh** pod výpisem. Zachovejte označení původní instance, skupiny a služby. Pod výsledkem zobrazte kroky a čas každého pozorování. Odkazy na závislosti, historii a skrytí musí zůstat dostupné i při dlouhém seznamu Map. Během zobrazení panelu neopakujte stejný výsledek v liště přehledu. Po skrytí nabídněte návrat k průběhu. Ve stavech `verification-wait-1200`, `verification-result-1200`, `verification-wait-860` a `verification-result-860` zkontrolujte klávesu Esc, čas, stav registrace a přechod do závislostí původního cíle.

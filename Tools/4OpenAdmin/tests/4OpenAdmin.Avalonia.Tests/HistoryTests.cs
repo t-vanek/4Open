@@ -96,6 +96,8 @@ public partial class WorkspaceTests
         view.EndDate = "2026-10-12";
         await view.RefreshCommand.ExecuteAsync(null);
         Assert.Equal(new[] { "Partial", "Failed", "Unknown" }, session.Queries[^1].States);
+        Assert.True(session.Queries[^1].IncludeReadinessIssues);
+        Assert.False(first.IncludeReadinessIssues);
         Assert.Null(session.Queries[^1].Continuation);
         Assert.Equal(13, session.Queries[^1].UntilUtc.Day);
         Assert.Equal(0, session.Searches);

@@ -214,14 +214,22 @@ public sealed partial class AgentControls(IDbContextFactory<ControlDb> factory, 
         {
             var at = DateTimeOffset.FromUnixTimeMilliseconds(row.AcceptedMs);
             return new(query.RequestId, new(Receipt(row), plan, at, plan.ExpiresUtc, at,
-                [new(plan.ServiceId, plan.Action, true, true)]), null);
+                [new(plan.ServiceId, plan.Action, true, true)]) { CompletedUtc = at, InstanceReserved = false }, null);
         }
         var step = JsonSerializer.Deserialize<ProcessStep>(row.Step)!;
         ServiceActionStep[] effects = row.IssuedMs != null && row.State is OperationStates.Applied or OperationStates.Rejected
             ? [new(plan.ServiceId, plan.Action, row.State == OperationStates.Applied, null) { StepId = step.StepId }] : [];
+        var evidence = row.State == OperationStates.Applied
+            ? await db.AgentVerifications.AsNoTracking().SingleOrDefaultAsync(v => v.OperationId == row.OperationId, token) : null;
         return new(query.RequestId, new(Receipt(row), plan, DateTimeOffset.FromUnixTimeMilliseconds(row.AcceptedMs),
             DateTimeOffset.FromUnixTimeMilliseconds(step.StartByUtcMs),
-            row.IssuedMs is long issued ? DateTimeOffset.FromUnixTimeMilliseconds(issued) : null, effects), null);
+            row.IssuedMs is long issued ? DateTimeOffset.FromUnixTimeMilliseconds(issued) : null, effects)
+        {
+            CompletedUtc = row.FinishedMs is long end ? DateTimeOffset.FromUnixTimeMilliseconds(end) : null,
+            ResultProcessIdentity = evidence?.ResultIdentity,
+            InstanceReserved = row.ActiveNode.HasValue,
+            Verification = evidence?.Evidence == null ? null : JsonSerializer.Deserialize<ServiceVerificationResult>(evidence.Evidence)
+        }, null);
     }
 
     private static Task<AgentBinding?> CheckBinding(ControlDb db, AgentRuntime node, ProcessStep step, CancellationToken token) =>
@@ -292,6 +300,14 @@ public sealed partial class AgentControls(IDbContextFactory<ControlDb> factory, 
                 return;
             }
             // Persist before sending. A second worker loses the optimistic concurrency race.
+            var before = node.Current!;
+            var service = before.Services.Single(s => s.Id == plan.ServiceId);
+            var scope = ServiceVerificationPolicy.Capture(service, before.Services,
+                before.Latest.Services.ToDictionary(s => s.ServiceId), DateTimeOffset.FromUnixTimeMilliseconds(now));
+            db.AgentVerifications.Add(new()
+            {
+                NodeId = row.NodeId, OperationId = row.OperationId, Scope = JsonSerializer.Serialize(scope)
+            });
             row.IssuedMs = now;
             db.Audit.Add(new(row.OperatorId, $"Agent.Dispatch/{row.NodeId:N}", "Issued", step.StepId, row.OperationId));
             await db.SaveChangesAsync(token);
@@ -322,6 +338,14 @@ public sealed partial class AgentControls(IDbContextFactory<ControlDb> factory, 
         switch (reply.Outcome)
         {
             case ProcessOutcome.Applied when reply.NewIdentity is Guid id && id != Guid.Empty && id != step.ProcessIdentity:
+                // Save the identity and pending observation atomically with the receipt. In-flight legacy
+                // commands can lack a scope and must never acquire one from later inventory.
+                var record = await db.AgentVerifications.FindAsync([row.OperationId], token);
+                if (record != null)
+                {
+                    record.ResultIdentity = id;
+                    Record(record, new(row.OperationId, plan.ServiceId, ServiceReadiness.Pending, [], clock.GetUtcNow()));
+                }
                 await Finish(db, row, OperationStates.Applied, null, token);
                 break;
             case ProcessOutcome.Rejected:
@@ -354,7 +378,10 @@ public sealed partial class AgentControls(IDbContextFactory<ControlDb> factory, 
         await db.SaveChangesAsync();
     }
 
-    internal async Task Run(AgentRuntime node, IHubContext<AgentHub> hub, ILogger log, CancellationToken token)
+    internal Task Run(AgentRuntime node, IHubContext<AgentHub> hub, ILogger log, CancellationToken token) =>
+        Task.WhenAll(Dispatch(node, hub, log, token), VerifyPending(node, log, token));
+
+    private async Task Dispatch(AgentRuntime node, IHubContext<AgentHub> hub, ILogger log, CancellationToken token)
     {
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(1));
         while (await timer.WaitForNextTickAsync(token))

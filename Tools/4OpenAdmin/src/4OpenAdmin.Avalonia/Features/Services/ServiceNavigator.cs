@@ -38,6 +38,10 @@ public sealed partial class ServicesViewModel
 
     partial void OnNeedsAttentionOnlyChanged(bool value) => UpdateNavigator();
 
+    internal ServiceRowViewModel[] RelatedTo(ServiceRowViewModel source) =>
+        _all.Where(r => r.GroupId == source.GroupId && r != source &&
+            (source.IsWorld && r.IsMap || source.IsMap && r.IsWorld)).OrderBy(r => r.Target.Number).ToArray();
+
     private void UpdateNavigator()
     {
         if (Selected == null)
@@ -61,8 +65,7 @@ public sealed partial class ServicesViewModel
             group = row.GroupId;
         }
         if (!NavigatorRows.SequenceEqual(rows)) NavigatorRows = rows;
-        var related = _all.Where(r => r.GroupId == Selected.GroupId && r != Selected &&
-            (Selected.IsWorld && r.IsMap || Selected.IsMap && r.IsWorld)).OrderBy(r => r.Target.Number).ToArray();
+        var related = RelatedTo(Selected);
         RelatedHeading = Selected.IsWorld ? "Mapové služby" : "Herní svět";
         if (!RelatedServices.SequenceEqual(related)) RelatedServices = related;
     }
@@ -81,7 +84,11 @@ public sealed partial class Workspace
     [RelayCommand]
     private void ChooseService()
     {
-        if (Page == 0 && Services.Selected != null && CanNavigate) ChoosingService = true;
+        if (Page == 0 && Services.Selected != null && CanNavigate)
+        {
+            ProgressOpen = false;
+            ChoosingService = true;
+        }
     }
 
     [RelayCommand]

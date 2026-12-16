@@ -75,6 +75,9 @@ public partial class WorkspaceTests
         var vm = new Workspace();
         await vm.Attach(session);
         vm.StartHome();
+        Assert.False(vm.CanGoBack);
+        Assert.Equal(8, vm.Page);
+        vm.OpenModule(7);
         for (var i = 0; i <= 36; i++)
         {
             session.Advance(60, (uint)(162 + 4.5 * i + 65 * Math.Sin(i / 4d)));
@@ -88,7 +91,6 @@ public partial class WorkspaceTests
         Assert.Equal(464u, vm.Home.Population.Total);
         Assert.Equal("Praha-01", vm.Home.Name);
         Assert.Equal(3, vm.Home.Shared.Count());
-        Assert.False(vm.CanGoBack);
         Assert.True(session.Inventories < session.Measurements);
         var window = new MainWindow(vm);
         window.Show();
@@ -117,7 +119,7 @@ public partial class WorkspaceTests
             Click("shared11");
             Assert.Equal(0, vm.Page);
             Assert.Equal(11u, vm.Services.Selected!.Id);
-            Assert.Equal(["Praha-01", "Společné služby", "Přihlášení"], vm.Trail().Select(c => c.Label));
+            Assert.Equal(["Provozní konzole", "Praha-01", "Společné služby", "Přihlášení"], vm.Trail().Select(c => c.Label));
             Shot("shared");
             Click("goBack");
             Click("instanceTab3");
@@ -141,7 +143,7 @@ public partial class WorkspaceTests
             Click("process103");
             Assert.Equal(0, vm.Page);
             Assert.Equal(103u, vm.Services.Selected!.Id);
-            Assert.Equal(["Praha-01", "Herní servery", "Lapiris", "Služby", "Mapová služba 1"], vm.Trail().Select(c => c.Label));
+            Assert.Equal(["Provozní konzole", "Praha-01", "Herní servery", "Lapiris", "Služby", "Mapová služba 1"], vm.Trail().Select(c => c.Label));
             Shot("service");
             Click("goBack");
             Assert.Equal(new DomainRoute(DomainArea.Infrastructure, 2), vm.Route);
@@ -160,6 +162,8 @@ public partial class WorkspaceTests
         Alt(PhysicalKey.ArrowRight);
         Assert.Equal(DomainArea.Realm, vm.Route.Area);
         Alt(PhysicalKey.Home);
+        Assert.Equal(8, vm.Page);
+        Click("instance");
         Assert.Equal(new DomainRoute(DomainArea.Instance), vm.Route);
         session.Online = false;
         await vm.Tick();
@@ -186,6 +190,7 @@ public partial class WorkspaceTests
         var vm = new Workspace();
         await vm.Attach(session);
         vm.StartHome();
+        vm.OpenModule(7);
         await vm.Tick();
         Assert.NotNull(vm.Home.Sample);
         Assert.NotNull(vm.Home.Instance);
@@ -230,6 +235,7 @@ public partial class WorkspaceTests
         var vm = new Workspace();
         await vm.Attach(session);
         vm.StartHome();
+        vm.OpenModule(7);
         await vm.Tick();
         Assert.True(vm.CanBrowse);
         Assert.False(vm.Realms.Available);

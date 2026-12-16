@@ -1,6 +1,6 @@
 <Project>
   <PropertyGroup>
     <Product>4OpenOrchestrator</Product>
-    <Version>0.6.1</Version>
+    <Version>0.6.3</Version>
   </PropertyGroup>
 </Project>

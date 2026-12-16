@@ -15,7 +15,7 @@ public sealed partial class Workspace
     {
         Notifications = new(NavigateNotification);
         Notifications.Center.Changed += RefreshOperationWarning;
-        Operations.Received += Display;
+        Operations.Received += (report, frame) => Display(report, frame, _tracker?.IsTracking(report.Result.OperationId) == true);
         Operations.Legacy += (id, status, detail, pending) =>
         {
             AddResult(id, status, detail, pending);

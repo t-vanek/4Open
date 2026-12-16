@@ -2,7 +2,20 @@
 
 [První spuštění](README.md) · [Důvody rozhodnutí](DECISIONS.md) · [Plán vývoje](ROADMAP.md)
 
-Tento popis vychází z desktopu 0.6.2, hostitele a agenta 0.6.1. Uživatel ovládá služby přes Avalonia UI. Klient udržuje relaci a sestavuje snímky. O oprávněních, platnosti náhledu a provedení zásahu rozhoduje FourOpen.Orchestrator.Host.
+Tento popis vychází z desktopu a hostitele 0.6.3 a agenta 0.6.1. Uživatel ovládá služby přes Avalonia UI. Klient udržuje relaci a sestavuje snímky. O oprávněních, platnosti náhledu a provedení zásahu rozhoduje FourOpen.Orchestrator.Host.
+
+## Provozní konzole od 0.6.3
+
+[AuthenticationCoordinator](../src/4OpenAdmin.Avalonia/AuthenticationCoordinator.cs) po úspěšném přihlášení s `services.read` aktivuje stránku 8. [ApplicationShell](../src/4OpenAdmin.Avalonia/Features/Domains/ApplicationShell.cs) sestavuje cestu od provozní konzole přes dostupnou instanci (stránka 7). Příkaz pro návrat domů otevírá konzoli. Přechod do instance zachovává připojení i filtr výpisu. [OperationsConsole](../src/4OpenAdmin.Avalonia/Features/Console/OperationsConsole.cs) čte při aktualizaci relace viditelné řádky služeb a přebírá zprávy o sledovaných operacích. K vytvoření řádku stačí změna stavu, připojení nebo výsledku kontroly. Samotné časové značky a kolísání počtu hráčů další řádky negenerují. Konzole neotvírá další spojení. Pozastavení zmrazí zobrazené řádky, sledování a omezená fronta pokračují. [ConsoleView](../src/4OpenAdmin.Avalonia/Features/Console/ConsoleView.axaml) používá víceřádkové pole jen pro čtení. Přechod do detailu ověřuje původní cíl přes `InspectTarget`.
+
+Levý ovládací panel má vlastní výběr. `Workspace.ActionTarget` používá na konzoli vybranou službu z `Output`, v detailu výběr z `Services`. Oba pohledy používají stejný [panel správy](../src/4OpenAdmin.Avalonia/Features/Services/Workspace.ServicePanel.cs) a ověření náhledu i potvrzení. Změna výběru zneplatní rozpracovaný náhled. Po potvrzení si průběh uchová původní cíl i při přepnutí výpisu. Konzole ponechá průběh pod výpisem a boční panel otevře na vyžádání.
+
+## Ověření vzdáleného zásahu od 0.6.3
+
+1. [AgentControls](../../../Servers/4OpenOrchestrator/FourOpen.Orchestrator.Host/Agents/AgentControls.cs) před odesláním uloží rozsah ověření a čas vydání příkazu. Potvrzenou identitu výsledného procesu a počáteční stav ověření uloží společně s výsledkem příkazu. Nejasný výsledek si zachová rezervaci a původní mechanismus dohledání.
+2. [AgentVerificationWorker](../../../Servers/4OpenOrchestrator/FourOpen.Orchestrator.Host/Agents/AgentVerificationWorker.cs) jednou za sekundu zkontroluje rozpracovaná ověření řízené instance. [ServiceVerificationPolicy](../../../Servers/4OpenOrchestrator/FourOpen.Orchestrator.Contracts/ServiceVerification.cs) ověří identitu, čas měření, spojení a registrace. Zpracování posledního vzorku může přesáhnout 60 sekund o jeden interval. Ověření neodesílá pokyny agentovi a po potvrzení příkazu nedrží rezervaci instance.
+3. `ServiceActionReport.Verification` nese důkazy a časy, `ServiceHistoryItem.Readiness` souhrn. Filtr `IncludeReadinessIssues` rozšíří výběr stavů příkazů o neúspěšná ověření před stránkováním. Platí oprávnění vlastníka, instance a skupiny.
+4. [ServiceOperationTracker](../src/4OpenAdmin.Client/Monitoring/ServiceOperationTracker.cs) obnoví z deníku ID a pouze čte původní zprávy. [ServiceReadinessEvaluator](../src/4OpenAdmin.Client/Monitoring/ServiceReadinessEvaluator.cs) standardně používá uložené ověření. U místních zásahů může klient během sledování vyhodnocovat živé vzorky. Dodatečné čtení historie místní měření nedopočítává. [ServiceProgress](../src/4OpenAdmin.Avalonia/Features/Services/ServiceProgress.cs) zobrazuje stav vázaný na původní cíl i při přepnutí služby.
 
 ## Detail služby a panel od 0.6.2
 
@@ -186,7 +199,7 @@ Poslední kontrola a předání akce [ovladači](../../../Servers/4OpenOrchestra
 
 1. [Workspace.Actions](../src/4OpenAdmin.Avalonia/Features/Services/Workspace.Actions.cs) předá typ akce a ID služby přes [IServiceManagement](../src/4OpenAdmin.Client/IServiceManagement.cs). [ControlHub](../../../Servers/4OpenOrchestrator/FourOpen.Orchestrator.Host/ControlHub.cs) kontroluje oprávnění a předá požadavek handleru. [ServicePlanReader](../../../Servers/4OpenOrchestrator/FourOpen.Orchestrator.Operations/ServicePlans.cs) sestaví snímek cílů. Správce vidí, který proces se zastaví a kterým členům skupiny se vypne automatický restart.
 2. `PlanId` označuje jednorázový náhled na původním spojení s platností 30 sekund. Změna vybraného cíle či relevantního stavu náhled zneplatní. Pouhé přeřazení řádků musí ponechat stejný cíl.
-3. Po potvrzení [Workspace.Reports](../src/4OpenAdmin.Avalonia/Features/Services/Workspace.Reports.cs) vytvoří `OperationId`. [ServiceJournal](../src/4OpenAdmin.Avalonia/Features/Services/ServiceJournal.cs) uchová ID odděleně podle hostitele a účtu. Selže-li místní zápis, klient příkaz neodešle.
+3. Po potvrzení [Workspace.Reports](../src/4OpenAdmin.Avalonia/Features/Services/Workspace.Reports.cs) vytvoří `OperationId`. [ServiceJournal](../src/4OpenAdmin.Client/Monitoring/ServiceJournal.cs) uchová ID odděleně podle hostitele a účtu. Selže-li místní zápis, klient příkaz neodešle.
 4. Server prověří platnost plánu. Konečné porovnání se stavem služby a zahájení zásahu proběhnou v jednom volání přes `ControlMailbox`. [FourOpen.Orchestrator.Operations](../../../Servers/4OpenOrchestrator/FourOpen.Orchestrator.Operations/) zpracuje výsledek. Samotné přijetí příkazu ještě nedokládá změnu stavu procesu.
 5. Pokud se odpověď ztratí, klient podle původního `OperationId` dohledá výsledek. Při `Partial` otevřete zprávu o jednotlivých krocích. Pokud se zastavení podařilo a selhalo pouze uložení restartu Mapy, nový náhled má znovu uložit aktuální hodnotu této Mapy. Zastavení Worldu se neopakuje.
 

@@ -278,6 +278,7 @@ public static class ControlHost
         if (services.GetService<AgentOptions>() is { } agents)
         {
             _ = await db.AgentOperations.AnyAsync();
+            _ = await db.AgentVerifications.AnyAsync();
             if (agents.Nodes.Any(n => n.EnableControl)) _ = await db.AgentPolicies.AnyAsync();
             await InstanceRegistry.Synchronize(db, agents);
         }

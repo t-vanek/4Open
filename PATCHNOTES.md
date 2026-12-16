@@ -14,7 +14,7 @@
 
 Klient pro Windows přešel výhradně na **64 bitů**. Volitelný grafický režim přináší dynamické stíny, odrazy na vodě a pohyb vegetace. Běžné teleporty už neopakují úvodní scénu. Na dvou testovaných trasách se samotné načtení cílové mapy zkrátilo z 625–1 125 ms na 93–110 ms.
 
-[GRAFIKA 4.12](#grafika-412) · [GRAFIKA 4.8.2](#grafika-482) · [Pro hráče](#pro-hrace) · [Přidáno](#novinky) · [Opraveno](#opravy) · [Výkon](#mereni) · [Odebráno](#odebrane-funkce) · [Server a nástroje](#provoz) · [4OpenAdmin 0.6.2](#4openadmin-062) · [Omezení](#limity) · [Historie](#zmeny)
+[GRAFIKA 4.12](#grafika-412) · [GRAFIKA 4.8.2](#grafika-482) · [Pro hráče](#pro-hrace) · [Přidáno](#novinky) · [Opraveno](#opravy) · [Výkon](#mereni) · [Odebráno](#odebrane-funkce) · [Server a nástroje](#provoz) · [4OpenAdmin 0.6.3](#4openadmin-063) · [4OpenAdmin 0.6.2](#4openadmin-062) · [Omezení](#limity) · [Historie](#zmeny)
 
 <a name="grafika-412"></a>
 
@@ -241,6 +241,15 @@ Na třetí trase trvalo načtení mapy **78 ms**. Celý první interval po telep
 - **Měření.** Nástroje pro porovnání grafických režimů zaznamenávají časy snímků, nahrávání textur, přípravu rozhraní, vykreslování postav a nově také čekání na načítání objektů mapy.
 
 ## 4OpenAdmin · připravované změny
+
+<a name="4openadmin-063"></a>
+
+### 4OpenAdmin 0.6.3 · Provozní konzole a ověření zásahu
+
+- Po přihlášení se otevře [provozní konzole](Tools/4OpenAdmin/docs/DOMAINS.md). V levém ovládacím panelu vyberte službu. Přes **Spravovat** zkontrolujte a potvrďte zásah přímo z konzole. Průběh uvidíte pod živým výpisem. Konzole je v navigaci nad instancí. Kliknutím na název instance otevřete její přehled. Přes F12 nebo Alt+Home se vrátíte do konzole. Výpis můžete filtrovat, pozastavit a kopírovat.
+- Po potvrzení příkazu můžete sledovat jednotlivé kroky, skrýt průběh a pokračovat v práci. Při delším čekání se výsledek aktualizuje v jedné položce zvonečku.
+- Orchestrátor ověřuje stav procesu, odezvu služby a registrace Map ve Worldu. Chybějící registraci uvidíte přímo u příslušné Mapy. Historie uchová výsledek odděleně od provedení příkazu.
+- Při [aktualizaci](Tools/4OpenAdmin/docs/REMOTE-CONTROL.md) použijte 4OpenAdmin a 4OpenOrchestrator 0.6.3. Po záloze databáze správy spusťte na zastaveném hostiteli `--init-db`. 4OpenAgent 0.6.1 zůstává kompatibilní.
 
 <a name="4openadmin-062"></a>
 

@@ -67,6 +67,7 @@ public static class Upgrade
         await AgentBinding.Install(db, sqlServer);
         await AgentProbe.Install(db, sqlServer);
         await AgentOperation.Install(db, sqlServer);
+        await AgentVerification.Install(db, sqlServer);
         await AgentServicePolicy.Install(db, sqlServer);
         await RegisteredInstance.Install(db, sqlServer);
         await ServiceReservation.Install(db, sqlServer);

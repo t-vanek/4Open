@@ -11,7 +11,13 @@
 | Připojit desktop k prostředí | [Discovery a přihlášení](../DISCOVERY.md) · [Konfigurace FourOpen.Orchestrator.Host](../../../Servers/4OpenOrchestrator/FourOpen.Orchestrator.Host/README.md) |
 | Dohledat vydané změny | [České poznámky](../../../PATCHNOTES.md#4openadmin-062) · [English release notes](../../../PATCHNOTES.en.md#4openadmin-062) |
 
-## Aktuální vývoj 0.6.2
+## Aktuální vývoj 0.6.3
+
+Po přihlášení s oprávněním sledovat služby se otevře [provozní konzole](DOMAINS.md). Konzole je výchozí úroveň navigace. Přehled instance otevřete jejím názvem vpravo nahoře. V ovládacím panelu vlevo vyberte službu. Výpis se omezí na její události a podle oprávnění se vedle názvu objeví **Spravovat**. Z detailu se vrátíte přes F12 nebo Alt+Home. [Testy výpisu](../tests/4OpenAdmin.Avalonia.Tests/OperationsConsoleTests.cs) pokrývají navigaci, ztrátu oprávnění, pozastavení a limit paměti.
+
+[Průběh zásahu](REMOTE-CONTROL.md) odděluje výsledek příkazu od ověření provozu. Klient a Orchestrátor mají verzi 0.6.3, agent zůstává na 0.6.1. Po záloze databáze správy proveďte před spuštěním hostitele `--init-db`. Zkontrolujte [pravidla ověřování](../tests/4OpenAdmin.Client.Tests/ServiceReadinessTests.cs) i [testy panelu](../tests/4OpenAdmin.Avalonia.Tests/ServiceProgressTests.cs).
+
+## Předchozí vývoj 0.6.2
 
 [Správa služby](REMOTE-CONTROL.md) používá postranní panel pro volbu zásahu a potvrzení dopadu. Nový detail a navigaci pokrývají [testy Avalonie](../tests/4OpenAdmin.Avalonia.Tests/ServicePanelTests.cs). Orchestrátor a agent zůstávají na verzi 0.6.1.
 

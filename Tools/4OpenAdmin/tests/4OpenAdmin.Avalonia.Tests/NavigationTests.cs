@@ -18,8 +18,51 @@ public partial class WorkspaceTests
         var vm = new Workspace { EnvironmentName = "Praha-01" };
         await vm.Attach(session);
         vm.StartHome();
+        vm.OpenModule(7);
         await vm.Tick();
         return vm;
+    }
+
+    [AvaloniaTheory]
+    [InlineData(1200, 800)]
+    [InlineData(860, 650)]
+    public async Task ConsoleIsAboveInstanceAndRetainsItsFilterWhenReturning(int width, int height)
+    {
+        var session = new DomainSession();
+        var vm = new Workspace { EnvironmentName = "Praha-01" };
+        await vm.Attach(session);
+        vm.StartHome();
+        await vm.Tick();
+        var window = new MainWindow(vm) { Width = width, Height = height };
+        window.Show();
+        try
+        {
+            Assert.Equal(["Provozní konzole"], vm.Trail().Select(c => c.Label));
+            vm.Parent();
+            Assert.False(vm.CanGoBack);
+            Render(window, $"console-root-{width}");
+            vm.Output.Search = "Lapiris";
+            ClickDomain(window, "instance");
+            Assert.Equal(7, vm.Page);
+            Assert.Equal(["Provozní konzole", "Praha-01"], vm.Trail().Select(c => c.Label));
+            Render(window, $"console-instance-{width}");
+            window.KeyPressQwerty(PhysicalKey.ArrowUp, RawInputModifiers.Alt);
+            window.KeyReleaseQwerty(PhysicalKey.ArrowUp, RawInputModifiers.Alt);
+            Assert.Equal(8, vm.Page);
+            Assert.Equal("Lapiris", vm.Output.Search);
+            ClickDomain(window, "goBack");
+            Assert.Equal(7, vm.Page);
+            ClickDomain(window, "openConsole");
+            Assert.Equal(8, vm.Page);
+            ClickDomain(window, "instance");
+            ClickDomain(window, "world1");
+            Assert.Equal(["console", "instance", "servers", "server"], vm.Trail().Select(c => c.Name));
+            ClickDomain(window, "logo");
+            Assert.Equal(8, vm.Page);
+            Assert.Equal("Lapiris", vm.Output.Search);
+            Assert.Equal(0, session.Submissions);
+        }
+        finally { window.Close(); await vm.Close(); }
     }
 
     [AvaloniaFact]
@@ -170,6 +213,7 @@ public partial class WorkspaceTests
         var vm = new Workspace { EnvironmentName = "Praha-01 – evropská produkční instance" };
         await vm.Attach(session);
         vm.StartHome();
+        vm.OpenModule(7);
         Assert.True(vm.InspectTarget(103));
         var window = new MainWindow(vm) { Width = 860, Height = 650 };
         window.Show();
@@ -199,6 +243,7 @@ public partial class WorkspaceTests
         var vm = new Workspace();
         await vm.Attach(session);
         vm.StartHome();
+        vm.OpenModule(7);
         Assert.True(vm.InspectTarget(103));
         await vm.PreviewServiceCommand.ExecuteAsync("Stop");
         Assert.True(vm.Reviewing);

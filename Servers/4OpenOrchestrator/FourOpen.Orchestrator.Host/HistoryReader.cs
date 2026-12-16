@@ -85,18 +85,31 @@ public sealed class HistoryReader(IDbContextFactory<ControlDb> factory, IDataPro
         if (groups != null) rows = rows.Where(r => groups.Contains(r.GroupId));
         if (q.ServiceId is uint service) rows = rows.Where(r => r.Targets.Any(t => t.ServiceId == service));
         if (q.Action != null) rows = rows.Where(r => r.Action == q.Action);
-        if (q.States != null) rows = rows.Where(r => q.States.Contains(r.State));
+        if (q.States != null)
+        {
+            if (q.IncludeReadinessIssues)
+                rows = rows.Where(r => q.States.Contains(r.State) || db.AgentVerifications.Any(v =>
+                    v.NodeId == r.NodeId && v.OperationId == r.OperationId &&
+                    (v.Readiness == ServiceReadiness.Degraded || v.Readiness == ServiceReadiness.Unverified ||
+                     v.Readiness == ServiceReadiness.Failed)));
+            else rows = rows.Where(r => q.States.Contains(r.State));
+        }
         if (end != null) rows = rows.Where(r => r.AcceptedMs < end.Ticks ||
             r.AcceptedMs == end.Ticks && r.OperationId.CompareTo(end.Id) < 0);
         var page = await rows.OrderByDescending(r => r.AcceptedMs).ThenByDescending(r => r.OperationId)
             .Take(q.Limit + 1).ToArrayAsync(token);
+        var ids = page.Take(q.Limit).Select(r => r.OperationId).ToArray();
+        var readiness = await db.AgentVerifications.AsNoTracking()
+            .Where(v => v.NodeId == instance.NodeId && ids.Contains(v.OperationId))
+            .Select(v => new { v.OperationId, v.Readiness }).ToDictionaryAsync(v => v.OperationId, v => v.Readiness, token);
         var items = page.Take(q.Limit).Select(row =>
         {
             var plan = JsonSerializer.Deserialize<ServiceActionPlan>(row.Plan)!;
             var target = plan.Targets[0];
             var match = q.ServiceId == null ? target : plan.Targets.Single(t => t.ServiceId == q.ServiceId);
             return new ServiceHistoryItem(row.OperationId, DateTimeOffset.FromUnixTimeMilliseconds(row.AcceptedMs),
-                row.Action, target.ServiceId, target.Name, match.ServiceId, match.Name, row.State, row.Reason);
+                row.Action, target.ServiceId, target.Name, match.ServiceId, match.Name, row.State, row.Reason)
+                { Readiness = readiness.GetValueOrDefault(row.OperationId) };
         }).ToArray();
         return new(q.RequestId, new(items, page.Length > q.Limit
             ? Next(cursor, items[^1].AcceptedUtc.ToUnixTimeMilliseconds(), items[^1].OperationId) : null), null);

@@ -177,14 +177,17 @@
             Grid.Column="1" Classes="link" Command="{Binding DismissServiceMessageCommand}" Content="Zavřít"/>
       </Grid>
     </Border>
-    <Border Background="{DynamicResource Raised}" Padding="16,6" IsVisible="{Binding SubmissionText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-        <TextBlock Text="{Binding SubmissionText}" TextWrapping="Wrap" FontSize="13"/>
+    <Border Background="{DynamicResource Raised}" Padding="16,6" IsVisible="{Binding ShowSubmissionBanner}">
+      <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+        <TextBlock Text="{Binding SubmissionText}" VerticalAlignment="Center" TextWrapping="Wrap" FontSize="13"/>
         <Button ContentTemplate="{d:IconLabel BookIcon}" ToolTip.Tip="Otevřít záznam o odeslaném zásahu."
-            Grid.Column="1" Classes="link" Command="{Binding OpenSubmissionCommand}" Content="Zobrazit zásah"/>
+            Grid.Column="2" Classes="link" Command="{Binding OpenSubmissionCommand}" Content="Zobrazit zásah"/>
+        <Button Grid.Column="1" Classes="link" Command="{Binding ShowProgressCommand}" Name="ReopenProgress"
+                ContentTemplate="{d:IconLabel PulseIcon}" Content="Průběh" IsVisible="{Binding !ProgressOpen}"
+                ToolTip.Tip="Znovu otevřít průběh posledního zásahu."/>
       </Grid>
     </Border>
-    <Border Name="ResultWarning" Classes="incident" IsVisible="{Binding !!OperationWarning}">
+    <Border Name="ResultWarning" Classes="incident" IsVisible="{Binding ShowWarningBanner}">
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
         <StackPanel VerticalAlignment="Center" Spacing="4">
           <TextBlock Classes="incident" Text="{Binding OperationWarning.Title}"/>
@@ -193,6 +196,9 @@
         <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
           <Button ContentTemplate="{d:IconLabel BookIcon}" ToolTip.Tip="Zobrazit výsledek zásahu a dopad na jednotlivé služby."
               Name="OpenResultWarning" Content="Zobrazit zásah" Command="{Binding OpenOperationWarningCommand}"/>
+          <Button Name="ReopenWarningProgress" Classes="link" IsVisible="{Binding WarningHasProgress}"
+              ContentTemplate="{d:IconLabel PulseIcon}" Content="Průběh" Command="{Binding ShowProgressCommand}"
+              ToolTip.Tip="Otevřít průběh zásahu, který vyžaduje kontrolu."/>
           <Button ContentTemplate="{d:IconLabel ArrowIcon}" ToolTip.Tip="Otevřít detail služby, která vyžaduje pozornost."
               Classes="link" HorizontalAlignment="Center" MinHeight="24" FontSize="13" Content="{Binding Services.PriorityAction}"
                   IsVisible="{Binding Services.CombinedRestart}" Command="{Binding Services.OpenPriorityCommand}"/>

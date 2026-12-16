@@ -166,7 +166,11 @@ public partial class WorkspaceTests
         {
             window.Width = 1440 / scale;
             window.Height = Math.Max(650, 900 / scale);
+            // SizeChanged updates the rail and header heights. Commit that layout before hit-testing.
+            Dispatcher.UIThread.RunJobs();
             window.UpdateLayout();
+            using var resized = window.CaptureRenderedFrame();
+            Assert.False(vm.PanelOpen || vm.ProgressOpen);
             var pane = window.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "DetailPanel");
             Assert.True(pane.IsEffectivelyVisible);
             ClickDomain(window, "ManageService");

@@ -58,10 +58,32 @@ public sealed partial class Workspace
     private long _reviewGeneration;
     private long _selectionRevision;
 
+    // The console filter and the detail have independent selections. Only the visible
+    // surface supplies the target for a preview, its confirmation and progress.
+    public ServiceRowViewModel? ActionTarget => Page == 8
+        ? Output.Selected is { } item && item.Target == item.Row.Target ? item.Row : null
+        : Services.Selected;
+
     private void SelectionChanged(object? sender, PropertyChangedEventArgs args)
     {
-        if (args.PropertyName != nameof(Services.Selected)) return;
-        UpdateMapChannels();
+        if (sender == Services && args.PropertyName == nameof(Services.Selected))
+        {
+            UpdateMapChannels();
+            if (Page == 8) return;
+        }
+        else if (sender != Output || args.PropertyName != nameof(Output.Selected) || Page != 8) return;
+        ActionTargetChanged();
+    }
+
+    partial void OnPageChanged(int oldValue, int newValue)
+    {
+        if (oldValue == 8 || newValue == 8) ActionTargetChanged();
+    }
+
+    private void ActionTargetChanged()
+    {
+        OnPropertyChanged(nameof(ActionTarget));
+        ProgressOpen = false;
         ManagingService = ChoosingService = false;
         _selectionRevision++;
         if (_review is { ServiceId: not 0 }) CancelService();
@@ -73,10 +95,12 @@ public sealed partial class Workspace
         if (_session is not { } session) return;
         var management = session as IServiceManagement;
         bool supported = management?.SupportsServicePlans == true;
-        CanReadServices = supported && session.Permissions.Contains("operations.read.own");
-        if (!CanReadServices || !session.Permissions.Contains("services.read") ||
-            _hideSubmission != 0 && Environment.TickCount64 >= _hideSubmission) ClearSubmission();
-        var selected = frame.Services.GetValueOrDefault(Services.Selected?.Id ?? 0);
+        CanReadServices = supported && session.Permissions.Contains("operations.read.own") &&
+            session.Permissions.Contains("services.read") && (management?.ControlTarget == null || session.Permissions.Contains("agents.read"));
+        if (!CanReadServices ||
+            _progressTarget is { } original && (management?.AllowsServiceGroup(original.Group) == false || !CanSee(session, original.Group)) ||
+            !ProgressOpen && _hideSubmission != 0 && Environment.TickCount64 >= _hideSubmission) ClearSubmission();
+        var selected = frame.Services.GetValueOrDefault(ActionTarget?.Id ?? 0);
         var binding = selected == null ? null : ServiceBinding.Resolve(selected);
         ShowActions = selected != null;
         bool outsideGroup = selected != null && management?.AllowsServiceGroup(selected.GroupId) == false;
@@ -127,7 +151,7 @@ public sealed partial class Workspace
         AutoState = dockerOnly ? "Řídí Docker" : frame.AutoStart.Enabled ? "Zapnutý" : "Vypnutý";
         RepairRestart = CanRestart && selected?.RestartPersisted == false;
         ShowRestartOption = CanRestart && !RepairRestart;
-        SuggestReconnect = CanReconnect && Services.Selected?.Health.Response == ServiceResponse.Timeout;
+        SuggestReconnect = CanReconnect && ActionTarget?.Health.Response == ServiceResponse.Timeout;
         ActionNotice = frame.Source != MonitoringSource.Live ? "Zásahy vyžadují aktuální snímek." :
             selected?.Automation is { } rule && frame.AgentFor(selected)?.Link == AgentLink.Live ?
                 $"{selected.HostLabel}   ·   {AutomationText.Describe(rule)}" :
@@ -204,7 +228,7 @@ public sealed partial class Workspace
     {
         if (!CanReadServices || frame.Source != MonitoringSource.Live || _reviewGeneration != frame.Generation ||
             plan.ServerEpoch != frame.Cursor.ServerEpoch || !allowExpired && plan.ExpiresUtc <= frame.ServerNow ||
-            plan.AutoStart != frame.AutoStart || plan.ServiceId != 0 && plan.ServiceId != Services.Selected?.Id) return false;
+            plan.AutoStart != frame.AutoStart || plan.ServiceId != 0 && plan.ServiceId != ActionTarget?.Id) return false;
         string? permission = plan.Action switch
         {
             "Stop" or "Restart" => "services.stop", "Start" => "services.start", "Reconnect" => "services.reconnect",
@@ -219,7 +243,7 @@ public sealed partial class Workspace
             !_session.Permissions.Contains("services.read") || !_session.Permissions.Contains("operations.read.own") ||
             plan.ServiceId != 0 && !plan.Targets.Any(t => t.ServiceId == plan.ServiceId) ||
             plan.Targets.DistinctBy(t => t.ServiceId).Count() != plan.Targets.Length) return false;
-        if (plan.ServiceId != 0 && (Services.Selected is not { } target ||
+        if (plan.ServiceId != 0 && (ActionTarget is not { } target ||
             !CanSee(_session, target.GroupId) || !target.Target.Matches(frame))) return false;
         if (plan.ServiceId != 0 && (!frame.Services.TryGetValue(plan.ServiceId, out var selected) ||
             !ServiceBinding.Resolve(selected).Supports(plan.Action) ||
@@ -245,14 +269,14 @@ public sealed partial class Workspace
         if (PanelOpen && !ManagingService || session is not IServiceManagement api || !CanReadServices ||
             ManagingService && action == "AutoStart") return;
         var frame = _session!.ReadMonitoring();
-        if (action != "AutoStart" && (Services.Selected is not { } row || !row.Target.Matches(frame) ||
+        if (action != "AutoStart" && (ActionTarget is not { } row || !row.Target.Matches(frame) ||
             !CanSee(_session, row.GroupId) || SessionContext.From(frame) != _context))
         {
             CheckNavigation(_session, frame, SessionContext.From(frame) != _context);
             return;
         }
         UpdateServiceActions(frame);
-        var selected = frame.Services.GetValueOrDefault(Services.Selected?.Id ?? 0);
+        var selected = frame.Services.GetValueOrDefault(ActionTarget?.Id ?? 0);
         if (action == "EndMaintenance")
         {
             if (selected?.Automation?.Maintenance != true || !OfferEndMaintenance)
@@ -316,6 +340,7 @@ public sealed partial class Workspace
             return;
         }
         _review = plan;
+        ProgressOpen = false;
         ServiceReview = plan.ServiceId != 0;
         ReviewQuestion = plan.Action switch
         {

@@ -1,4 +1,8 @@
-# 4OpenOrchestrator 0.6.1
+# 4OpenOrchestrator 0.6.3
+
+## Aktualizace pro ověřování provozu
+
+Zastavte hostitele, zazálohujte databázi správy a se stejnou konfigurací spusťte `dotnet FourOpen.Orchestrator.Host.dll --init-db`. Přibude tabulka `AgentVerifications`. Uchovává očekávané registrace, identitu výsledného procesu a průběh kontroly vzdálených zásahů. Použijte [4OpenAdmin 0.6.3](../../../Tools/4OpenAdmin/docs/REMOTE-CONTROL.md). Agent 0.6.1 zůstává kompatibilní.
 
 ## Přechod z 0.6.0
 

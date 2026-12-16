@@ -1,4 +1,4 @@
-# 4OpenAdmin.Client 0.6.2
+# 4OpenAdmin.Client 0.6.3
 
 [Automatic recovery and maintenance](docs/REMOTE-CONTROL.md) are optional per instance. Upgrade the database with `--init-db`. Set `EnableAutomation` alongside `EnableControl`, grant `agents.automation` and `services.start`, then enable recovery on each chosen service. Manual Stop cancels recovery. A Map waits for its own World.
 
@@ -12,7 +12,7 @@ Read the current instance using `IInstanceReader.GetInstanceAsync()` or the V2 c
 
 [Local setup and tests](docs/README.md) · [Architecture](docs/ARCHITECTURE.md) · [Decisions](docs/DECISIONS.md) · [Roadmap](docs/ROADMAP.md) (Czech)
 
-Avalonia 0.6.2 discovers a trusted 4OpenOrchestrator 0.6.1 instance on startup and after logout.
+Avalonia 0.6.3 discovers a trusted 4OpenOrchestrator 0.6.3 instance on startup and after logout.
 Use [the deployment guide](DISCOVERY.md) to install a profile for LAN or VPN use.
 Without an installed profile the only default is https://localhost:7443/.
 The operator signs in directly in Avalonia, including MFA, without a browser or local listener.
@@ -49,7 +49,9 @@ The Dependencies tab shows individual Map registrations reported by an updated T
 
 The local admin profile includes Login, Patch and TLog in group 0. Run the setup script with -Admin again before rebuilding the Compose profile. The V2 console command "global" prints host metadata and group 0 telemetry. Stop and restart still require review and confirmation.
 
-Use desktop 0.6.2 with 4OpenOrchestrator and 4OpenAgent 0.6.1. Upgrading the desktop from 0.6.1 requires no schema change. Open **Spravovat** on any service tab to preview a command, review its impact and confirm it. See [the operator guide](docs/REMOTE-CONTROL.md).
+With `services.read`, the desktop opens the [operations console](docs/DOMAINS.md). Select a service in **Ovládací panel** to filter the output. Choose **Spravovat** to review and confirm a command directly from the console. Follow the live output, open **Průběh** for individual steps or use **Detail služby** to inspect dependencies. The console is the root of the navigation tree. Click the instance name in the top bar to open its overview. F12, Alt+Home and the logo return to the console. The read-only display keeps the last 1,500 events in session memory.
+
+Use desktop and 4OpenOrchestrator 0.6.3 with 4OpenAgent 0.6.1. Stop the host, back up the control database and run `dotnet FourOpen.Orchestrator.Host.dll --init-db` to add `AgentVerifications`. The console command `progress GUID` reads the saved verification for a single command. `ServiceReadinessEvaluator.Evaluate` separates the command receipt from the operational checks. Open **Spravovat** on any service tab to preview a command, review its impact and confirm it. See [the operator guide](docs/REMOTE-CONTROL.md).
 
 Both components check the impact of a stop or restart. A transition from zero players to a positive count or loss of a known count requires a new preview. The server checks every target again before dispatch. Ordinary changes in a positive count update the display without invalidating the plan. Drain the queue, stop the old host and back up the control database. On a new installation or upgrade from 0.5.0 run `--init-db` before startup to install the permanent registry. The 0.5.1 schema is unchanged.
 

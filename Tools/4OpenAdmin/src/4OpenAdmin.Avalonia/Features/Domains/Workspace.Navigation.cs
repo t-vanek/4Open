@@ -35,8 +35,9 @@ public sealed partial class Workspace
 
     partial void OnPageChanging(int oldValue, int newValue)
     {
+        ProgressOpen = false;
         if (oldValue == 2) Invalidate();
-        if (oldValue == 0 && newValue != 0 && PanelOpen) CloseServicePanel();
+        if (oldValue is 0 or 8 && PanelOpen) CloseServicePanel();
         if (_restoring || !SignedIn) return;
         _history.Record(Capture());
         ServiceUnavailable = false;
@@ -49,7 +50,7 @@ public sealed partial class Workspace
     internal bool Allowed(int page) => page switch
     {
         0 => CanMonitor, 1 => CanSearch, 2 => CanAnnounce, 3 => CanRead, 4 => true,
-        5 => Security.Supported, 6 => Agents.Supported, 7 => CanBrowse && CanMonitor, _ => false
+        5 => Security.Supported, 6 => Agents.Supported, 7 => CanBrowse && CanMonitor, 8 => CanMonitor, _ => false
     };
 
     private bool HasRealm(byte group, MonitoringFrame frame) =>
@@ -114,19 +115,18 @@ public sealed partial class Workspace
 
     internal void StartHome()
     {
-        if (CanBrowse) OpenHome();
-        else if (!CanMonitor) OpenModule(4);
+        OpenHome();
         _history.Clear();
         Home.Refresh();
     }
 
-    [RelayCommand] private void OpenHome() => Navigate(new(DomainArea.Instance));
+    [RelayCommand] internal void OpenHome() => OpenModule(CanMonitor ? 8 : 4);
     [RelayCommand] private void AllServices() => OpenModule(0);
 
     internal void OpenModule(int page)
     {
         if (!CanNavigate || !Allowed(page)) return;
-        if (page == 7) OpenHome();
+        if (page == 7) Navigate(new(DomainArea.Instance));
         else Apply(new(page, Route, null, null, "overview", 0, default));
     }
 

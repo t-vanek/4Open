@@ -15,10 +15,17 @@ public sealed record HistoryRow(Guid Id, string Status, string Detail, bool Pend
     internal ServiceActionTarget[]? Targets { get; init; }
     public HistoryEffect[] Effects { get; init; } = [];
     public string Summary { get; init; } = Detail;
-    public string Caption => Describe(Status);
+    public ServiceOperationProgress? Progress { get; init; }
+    public string DisplayState => Progress?.RequiresReview == true ? "ReviewRequired" :
+        Progress?.Verification?.Readiness == ServiceReadiness.Unverified ? "ReadinessUnknown" :
+        Progress?.Verification?.Readiness.ToString() ?? (Pending && Status == "Applied" ? "Pending" : Status);
+    public string Caption => Describe(DisplayState);
     public string Category => ServiceAction ? "Služby" : "Oznámení";
     internal static string Describe(string state) => state switch
     {
+        "Pending" => "Ověřujeme provoz", "Ready" => "V provozu", "Stopped" => "Zastaveno",
+        "Degraded" => "Omezený provoz", "ProcessOnly" => "Proces běží", "ReviewRequired" => "Vyžaduje kontrolu",
+        "ReadinessUnknown" => "Provoz neověřen", "Verifying" => "Ověřujeme provoz",
         "Applied" => "Provedeno", "Sent" => "Odesláno", "Partial" => "Částečně", "Failed" => "Neúspěšné",
         "Unverified" => "Výsledek neověřen", "Unknown" => "Nejistý výsledek", "Rejected" => "Odmítnuto", "Accepted" => "Přijato",
         "Unavailable" => "Nedostupná služba", "NotSent" => "Neodesláno", _ => state
@@ -136,6 +143,7 @@ public sealed partial class Workspace : ObservableObject
         Security.Attach(session as IOperatorSecurity);
         Services.GroupByEnvironment();
         Services.PropertyChanged += SelectionChanged;
+        Output.PropertyChanged += SelectionChanged;
         SignedIn = true;
         Message = "";
         await Tick();
@@ -150,6 +158,7 @@ public sealed partial class Workspace : ObservableObject
             Agents.Synchronize(null, default, false);
             Security.Attach(null);
             Notifications.Reset();
+            Output.Reset();
             CancelService();
             Services.Clear();
             Realms.Clear();
@@ -195,6 +204,17 @@ public sealed partial class Workspace : ObservableObject
             AnnouncementGroup = choices.FirstOrDefault(g => g == announcement);
         }
         UpdateServiceActions(frame);
+        if (monitoring)
+        {
+            var groups = management?.AllowedServiceGroups == null ? "*" : string.Join(",", management.AllowedServiceGroups);
+            var view = string.Join(",", frame.Groups.Keys.Where(g => CanSee(session, g)).Order());
+            Output.Observe(frame, Services.AllServices, $"{groups}/{view}/{CanReadServices}/{session.Permissions.Contains("agents.read")}");
+        }
+        else if (Output.Services.Length > 0 || Output.Day.Length > 0 || Page == 8)
+        {
+            Output.Reset();
+            if (Page == 8) Page = 4;
+        }
         BindHistory(session);
         Notifications.Center.Update(frame, monitoring, monitoring && CanReadServices, CanReadGame, Services.AllServices);
         Notifications.Center.UpdateChannels(Realms);
@@ -390,6 +410,8 @@ public sealed partial class Workspace : ObservableObject
         Notifications.Reset();
         AnnouncementFocus = null;
         Services.PropertyChanged -= SelectionChanged;
+        Output.PropertyChanged -= SelectionChanged;
+        Output.Reset();
         ResetManagement();
         SignedIn = Live = false;
         Page = 0;

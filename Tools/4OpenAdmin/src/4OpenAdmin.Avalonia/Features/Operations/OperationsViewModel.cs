@@ -9,7 +9,7 @@ public sealed record OperationRow(Guid Id, string Title, string Subtitle, string
 {
     public bool Highlighted { get; init; }
     public string Caption => HistoryRow.Describe(Status);
-    public bool Attention => Status is "Partial" or "Failed" or "Unknown" or "Unverified";
+    public bool Attention => Status is "Partial" or "Failed" or "Unknown" or "Unverified" or "Degraded" or "ReadinessUnknown" or "ReviewRequired";
 }
 
 public sealed partial class OperationsViewModel : PagedViewModel
@@ -83,13 +83,18 @@ public sealed partial class OperationsViewModel : PagedViewModel
         // Keep unresolved local entries separate from the filtered server result.
         var local = _recent.Where(x => !ids.Contains(x.Id) &&
             (!Searchable || x.Pending || x.Status == "Unverified" || x.Id == _selected))
-            .Select(x => new OperationRow(x.Id, "Místní evidence   ·   " + x.Detail.Split('\n')[0], "Záznam tohoto účtu", x.Status) { Highlighted = _highlighted == x.Id });
+            .Select(x => new OperationRow(x.Id, "Místní evidence   ·   " + x.Detail.Split('\n')[0], "Záznam tohoto účtu", x.DisplayState) { Highlighted = _highlighted == x.Id });
         Rows = [.. local, .. _page.Select(item =>
         {
             var match = item.MatchedServiceId != item.TargetId ? $"   ·   člen {item.MatchedServiceName}" : "";
             var action = Array.IndexOf(Actions, item.Action);
             var label = action > 0 ? ActionLabels[action] : item.Action;
-            var state = _recent.FirstOrDefault(r => r.Id == item.OperationId && !r.Pending && r.Status != "Unverified")?.Status ?? item.State;
+            var recent = _recent.FirstOrDefault(r => r.Id == item.OperationId);
+            var state = item.Readiness == ServiceReadiness.Unverified ? "ReadinessUnknown" :
+                item.Readiness?.ToString() ?? item.State;
+            if (recent != null && (item.Readiness == null || item.Readiness == ServiceReadiness.Pending ||
+                recent.Progress?.Verification?.Readiness == item.Readiness) && recent.Status != "Unverified")
+                state = recent.DisplayState;
             var reason = item.ReasonCode switch
             {
                 null => "", "RestartNotPersisted" => "   ·   Restart neuložen", _ => "   ·   " + Workspace.ReasonText(item.ReasonCode)
@@ -121,7 +126,7 @@ public sealed partial class OperationsViewModel : PagedViewModel
             1 => ["Partial", "Failed", "Unknown"], >= 2 => [States[StateIndex - 2]], _ => null
         };
         var query = new ServiceHistoryQuery(Guid.NewGuid(), from, until, service, Actions[Math.Max(0, ActionIndex)],
-            states, Continuation: Continuation);
+            states, Continuation: Continuation) { IncludeReadinessIssues = StateIndex == 1 };
         return Read(async (_, token) =>
         {
             var page = await api.ListMyServiceActionsAsync(query, token);

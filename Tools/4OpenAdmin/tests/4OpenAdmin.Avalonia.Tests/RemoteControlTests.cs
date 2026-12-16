@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using FourOpen.Admin.Client;
 using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
 using FourOpen.Orchestrator.Contracts.V2;

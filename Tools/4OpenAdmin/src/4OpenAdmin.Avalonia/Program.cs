@@ -48,7 +48,7 @@ public sealed partial class MainWindow : Window
     internal MainWindow(Workspace model)
     {
         InitializeComponent();
-        Control[] pages = [ServicesView, ItemsView, AnnouncementView, HistoryView, LinkView, SecurityView, AgentsView, Realm];
+        Control[] pages = [ServicesView, ItemsView, AnnouncementView, HistoryView, LinkView, SecurityView, AgentsView, Realm, ConsolePage];
         void ShowPage()
         {
             for (int i = 0; i < pages.Length; i++) pages[i].IsVisible = model.Page == i;
@@ -80,6 +80,13 @@ public sealed partial class MainWindow : Window
         {
             if (e.PropertyName == nameof(Workspace.Page)) ShowPage();
             if (e.PropertyName is nameof(Workspace.Live) or nameof(Workspace.ServiceUnavailable)) NavigationBar.Refresh();
+            if (e.PropertyName == nameof(Workspace.ProgressOpen) && model.ProgressOpen)
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (!model.ProgressOpen) return;
+                    ProgressScroll.ScrollToHome();
+                    HideProgressButton.Focus();
+                }, DispatcherPriority.Loaded);
             if (e.PropertyName is nameof(Workspace.PanelOpen) or nameof(Workspace.ShowingReview))
                 Dispatcher.UIThread.Post(() =>
                 {
@@ -94,13 +101,16 @@ public sealed partial class MainWindow : Window
                         ClosePanel.Focus();
                     }
                     else if (model.ChoosingService) SmallRail.FocusClose();
-                    else if (!model.PanelOpen && model.Page == 0 && model.Services.Selected != null)
+                    else if (!model.PanelOpen && !model.ProgressOpen && model.Page == 0 && model.Services.Selected != null)
                         Monitor.FocusManage();
+                    else if (!model.PanelOpen && !model.ProgressOpen && model.Page == 8)
+                        ConsolePage.FocusActions();
                 }, DispatcherPriority.Loaded);
         };
         model.Notifications.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(model.Notifications.Tab)) Alerts.ScrollToFirst();
+            if (model.Notifications.IsOpen) model.ProgressOpen = false;
             if (e.PropertyName == nameof(model.Notifications.IsOpen))
                 Dispatcher.UIThread.Post(() =>
                 {
@@ -112,8 +122,20 @@ public sealed partial class MainWindow : Window
         // ScrollViewer and lists handle directional keys during bubbling.
         AddHandler(KeyDownEvent, (_, e) =>
         {
-            if (model.Notifications.IsOpen || model.PanelOpen || !model.SignedIn ||
-                e.KeyModifiers != KeyModifiers.Alt) return;
+            if (model.Notifications.IsOpen || model.PanelOpen || !model.SignedIn) return;
+            if (model.CanMonitor && e.Key == Key.F12 && e.KeyModifiers == KeyModifiers.None)
+            {
+                model.OpenConsoleCommand.Execute(null);
+                e.Handled = true;
+                return;
+            }
+            if (model.Page == 8 && e.Key == Key.F && e.KeyModifiers == KeyModifiers.Control)
+            {
+                ConsolePage.Find();
+                e.Handled = true;
+                return;
+            }
+            if (e.KeyModifiers != KeyModifiers.Alt) return;
             if (e.Key == Key.Home || e.PhysicalKey == PhysicalKey.Home) model.OpenHomeCommand.Execute(null);
             else if (e.Key == Key.Up || e.PhysicalKey == PhysicalKey.ArrowUp) model.Parent();
             else if (e.Key == Key.Left || e.PhysicalKey == PhysicalKey.ArrowLeft) model.Traverse(false);
@@ -135,6 +157,9 @@ public sealed partial class MainWindow : Window
             if (e.Key == Key.Escape)
             {
                 if (model.PanelOpen) model.BackToManagement();
+                else if (model.ProgressOpen) model.HideProgressCommand.Execute(null);
+                else if (model.Page == 8 && model.Output.Search.Length > 0) model.Output.Search = "";
+                else if (model.Page == 8) model.Output.Selected = null;
                 else if (model.Page == 7) model.Parent();
                 else if (model.Page == 0) Monitor.Escape();
                 else if (model.Page == 3 && model.ShowingServices) model.Operations.BackCommand.Execute(null);

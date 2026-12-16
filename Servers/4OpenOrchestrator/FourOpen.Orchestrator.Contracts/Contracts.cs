@@ -212,4 +212,11 @@ public sealed record ServiceActionStep(uint ServiceId, string Effect, bool Succe
     public Guid? StepId { get; init; }
 }
 public sealed record ServiceActionReport(Operation Result, ServiceActionPlan Plan, DateTimeOffset AcceptedUtc,
-    DateTimeOffset ExecuteByUtc, DateTimeOffset? StartedUtc, ServiceActionStep[] Steps);
+    DateTimeOffset ExecuteByUtc, DateTimeOffset? StartedUtc, ServiceActionStep[] Steps)
+{
+    // Optional on older hosts. The command receipt and subsequent observations are independent.
+    public DateTimeOffset? CompletedUtc { get; init; }
+    public Guid? ResultProcessIdentity { get; init; }
+    public ServiceVerificationResult? Verification { get; init; }
+    public bool? InstanceReserved { get; init; }
+}

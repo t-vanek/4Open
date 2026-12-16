@@ -4,6 +4,14 @@
 
 Tato rozhodnutí zachycují vývoj od verze 0.1.10. U každého je uveden důvod a důsledek, který je užitečné při změnách ověřit. Pokud se rozhodnutí změní, uveďte novou verzi, důvod a dopad na kompatibilitu.
 
+## 0.6.3 · Výchozí pracovní plocha
+
+Správce po přihlášení vidí stav všech dostupných služeb a výpis změn v jedné instanci. Výběr v ovládacím panelu nastaví filtr a cíl správy. Přímo z konzole nebo z detailu otevře správce stejný náhled. Příkaz vyžaduje výslovné potvrzení. Konzole uchovává zprávy jen v paměti relace. Trvalé výsledky vzdálených zásahů spravuje Orchestrátor. Kořenem navigace je provozní konzole. Pod ní je přehled přihlášené instance, odkud vedou cesty k herním serverům, společným službám a infrastruktuře. Logo a Alt+Home otevírají konzoli. Přehled instance otevřete přes její název. Každé okno nadále pracuje s jedinou instancí.
+
+## 0.6.3 · Příkaz a provoz mají samostatný výsledek
+
+Potvrzení agenta dokládá, že příkaz proběhl. Odpověď CT a registrace Map mohou přijít později. Proto se rozsah vzdálené kontroly ukládá před odesláním příkazu a výsledek po ověření na hostiteli. Ztracený výsledek příkazu nelze nahradit zdravou telemetrií. Nedostupný seznam registrací se liší od čerstvého prázdného seznamu. Změna identity zabrání přiřazení výsledku jinému procesu. Stav v historii se dodatečně nepřepočítává podle dnešního stavu serveru.
+
 ## 0.6.2 · Ovládání v kontextu jedné služby
 
 Vstup **Spravovat** zůstává na stejném místě ve všech kartách. Problém v přehledu má nejvýše jeden zvýrazněný další krok. Přechod z Mapy na World neodesílá příkaz. Panel odliší službu, které je zásah určen, od dalších služeb zahrnutých do náhledu dopadu. Také rychlá akce otevře kontrolu před potvrzením. Řazení a hledání zůstávají v celém přehledu, přepínač v detailu má vlastní filtr.
@@ -132,7 +140,7 @@ Agent čte lokální proces přes observer. Orchestrator zjišťuje odpověď CT
 
 ## 21. Oddělit provoz instance a infrastrukturu v 0.5.5
 
-Po přihlášení správce potřebuje vidět také společné služby a případné problémy dalších herních serverů. Začíná tedy na instanci. Herní server a infrastruktura mají společné ovládání a stejný kořen. Návrat obnoví výběr v téže relaci. Přístup kontroluje Orchestrátor i při přechodu z historie.
+Po přihlášení správce potřebuje vidět také společné služby a případné problémy dalších herních serverů. Ve verzi 0.5.5 proto začínal na instanci. Od 0.6.3 je nad ní provozní konzole. Herní server a infrastruktura mají společné ovládání a stejný kořen. Návrat obnoví výběr v téže relaci. Přístup kontroluje Orchestrátor i při přechodu z historie.
 
 Inventář se mění pomaleji než krátkodobé systémové čítače. Oddělené dotazy umožňují časté čtení měření bez opakovaného načítání registru. Starší klient může dál používat společný snímek. Starší hostitel s podporou `GetInstance` poskytne data pro oba pohledy jediným typem dotazu. Agent 0.5.4 používá stejný protokol.
 

@@ -8,6 +8,7 @@ public sealed class ControlDb(DbContextOptions<ControlDb> options) : DbContext(o
     public DbSet<ServiceReservation> ServiceReservations => Set<ServiceReservation>();
     public DbSet<RegisteredInstance> Instances => Set<RegisteredInstance>();
     public DbSet<AgentServicePolicy> AgentPolicies => Set<AgentServicePolicy>();
+    public DbSet<AgentVerification> AgentVerifications => Set<AgentVerification>();
     public DbSet<AgentOperation> AgentOperations => Set<AgentOperation>();
     public DbSet<AgentProbe> AgentProbes => Set<AgentProbe>();
     public DbSet<AgentBinding> AgentBindings => Set<AgentBinding>();
@@ -39,6 +40,7 @@ public sealed class ControlDb(DbContextOptions<ControlDb> options) : DbContext(o
         RegisteredInstance.Configure(model);
         AgentProbe.Configure(model);
         AgentOperation.Configure(model);
+        AgentVerification.Configure(model);
         AgentServicePolicy.Configure(model);
         ServiceReservation.Configure(model);
         Upgrade.Configure(model);

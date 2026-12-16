@@ -187,6 +187,7 @@
         </Grid>
       </Grid>
       <d:DomainView Grid.Row="1" Name="Realm"/>
+      <d:ConsoleView Grid.Row="1" Name="ConsolePage"/>
     </Grid>
     <Grid IsVisible="{Binding SignedIn}" IsEnabled="{Binding !PanelOpen}">
       <Grid Margin="0,6,16,0" Width="56" Height="52" HorizontalAlignment="Right" VerticalAlignment="Top">
@@ -204,6 +205,62 @@
       </Grid>
       <d:NotificationFlyout Name="Alerts" DataContext="{Binding Notifications}" IsVisible="{Binding IsOpen}"/>
     </Grid>
+    <Border Name="ServiceProgress" Width="418" HorizontalAlignment="Right" VerticalAlignment="Stretch"
+            Margin="0,64,0,0" IsVisible="{Binding ProgressOpen}" Background="#101E2E" BorderBrush="{StaticResource PanelLine}"
+            BorderThickness="1,0,0,0" BoxShadow="-10 0 32 0 #55030A14">
+      <Grid RowDefinitions="64,*,Auto">
+        <Border BorderBrush="{StaticResource Stroke}" BorderThickness="0,0,0,1" Padding="18,0">
+          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+            <TextBlock Classes="panelTitle" Text="Průběh zásahu"/>
+            <TextBlock Grid.Column="1" Classes="caption" VerticalAlignment="Center" Text="{Binding ProgressElapsed}"/>
+            <Button Grid.Column="2" Classes="link" AutomationProperties.Name="Skrýt průběh"
+                    ToolTip.Tip="Skrýt panel a zachovat sledování (Esc)." Command="{Binding HideProgressCommand}">
+              <Path Classes="panelIcon" Data="{DynamicResource CloseIcon}" Width="16" Height="16"/>
+            </Button>
+          </Grid>
+        </Border>
+        <ScrollViewer Grid.Row="1" Margin="24,0,6,0" Name="ProgressScroll">
+          <StackPanel Margin="0,16,18,10" Spacing="11">
+            <TextBlock Classes="kicker" Text="{Binding ProgressScope}" TextWrapping="Wrap"/>
+            <TextBlock Classes="heading" FontSize="23" Text="{Binding ProgressTitle}" TextWrapping="Wrap"/>
+            <Border Background="#182B3D" CornerRadius="9" Padding="14">
+              <StackPanel Spacing="6">
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                  <Path Classes="panelIcon" Width="19" Height="19" Data="{DynamicResource PulseIcon}" Stroke="{DynamicResource Gold}" IsVisible="{Binding ProgressPending}"/>
+                  <Path Classes="panelIcon" Width="19" Height="19" Data="{DynamicResource AlertIcon}" Stroke="{DynamicResource Amber}" IsVisible="{Binding ProgressAttention}"/>
+                  <TextBlock Grid.Column="1" FontSize="16" FontWeight="SemiBold" Text="{Binding ProgressStatus}" TextWrapping="Wrap"/>
+                </Grid>
+                <TextBlock Text="{Binding ProgressDetail}" TextWrapping="Wrap" FontSize="14" LineHeight="20"/>
+              </StackPanel>
+            </Border>
+            <ItemsControl ItemsSource="{Binding ProgressSteps}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="d:ProgressStep">
+                  <Grid ColumnDefinitions="24,*,Auto" ColumnSpacing="9" Margin="0,6">
+                    <Ellipse Width="10" Height="10" Stroke="{DynamicResource Gold}" StrokeThickness="1.5" IsVisible="{Binding !Done}"/>
+                    <Path Classes="panelIcon" Width="15" Height="15" Data="{DynamicResource CheckIcon}" Stroke="{DynamicResource Jade}" IsVisible="{Binding Done}"/>
+                    <TextBlock Grid.Column="1" FontSize="14" Classes.stop="{Binding Attention}" Text="{Binding Label}" TextWrapping="Wrap"/>
+                    <TextBlock Grid.Column="2" Classes="caption" Text="{Binding Time}"/>
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </ScrollViewer>
+        <Border Grid.Row="2" Margin="24,0" BorderBrush="{StaticResource Stroke}" BorderThickness="0,1,0,0" Padding="0,13,0,18">
+          <StackPanel Spacing="13">
+            <Button Name="ProgressDependencies" IsVisible="{Binding ProgressDependencies}" Classes="link" HorizontalAlignment="Left" Content="Zobrazit závislosti"
+                    ContentTemplate="{d:IconLabel LinkIcon}" Command="{Binding ShowProgressDependenciesCommand}" ToolTip.Tip="Prověřit vazbu mezi Mapou a herním světem."/>
+            <TextBlock Classes="caption" Text="Panel můžete skrýt. Sledování bude pokračovat." IsVisible="{Binding ProgressPending}" TextWrapping="Wrap"/>
+            <Grid ColumnDefinitions="*,Auto">
+              <Button Classes="link" HorizontalAlignment="Left" Command="{Binding OpenSubmissionCommand}" Content="Detail zásahu"
+                      ToolTip.Tip="Otevřít záznam původní operace." ContentTemplate="{d:IconLabel BookIcon}"/>
+              <Button Name="HideProgressButton" Grid.Column="1" Command="{Binding HideProgressCommand}" Content="Skrýt průběh" ToolTip.Tip="Vrátit se k přehledu (Esc)."/>
+            </Grid>
+          </StackPanel>
+        </Border>
+      </Grid>
+    </Border>
     <Grid Name="Review" IsVisible="{Binding PanelOpen}" KeyboardNavigation.TabNavigation="Cycle">
       <Border Background="#94040B15" PointerPressed="DismissPanel"/>
       <d:ServiceRail Name="SmallRail" Current="{Binding Services.Selected}" IsVisible="{Binding ChoosingService}" HorizontalAlignment="Left" Width="290"/>
@@ -213,7 +270,6 @@
           <Border BorderBrush="{StaticResource Stroke}" BorderThickness="0,0,0,1" Padding="18,0">
             <Grid ColumnDefinitions="*,Auto">
               <TextBlock Classes="panelTitle" Text="Správa služby" IsVisible="{Binding ManagingService}"/>
-              <TextBlock Classes="panelTitle" Text="Průběh zásahu" IsVisible="{Binding SubmittingService}"/>
               <Grid IsVisible="{Binding ShowingReview}">
                 <Button Name="ReviewBack" Classes="link" HorizontalAlignment="Left" IsVisible="{Binding ServiceReview}"
                         ContentTemplate="{d:IconLabel BackIcon}" Content="Správa služby" Command="{Binding BackToManagementCommand}"
@@ -232,7 +288,7 @@
             <StackPanel Spacing="6">
               <TextBlock Classes="kicker" Text="{Binding EnvironmentLabel}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding EnvironmentLabel}"/>
               <StackPanel IsVisible="{Binding HasServiceScope}" Spacing="6">
-                <TextBlock Classes="heading" FontSize="24" Text="{Binding Services.Selected.DisplayTitle}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Services.Selected.DisplayTitle}"/>
+                <TextBlock Classes="heading" FontSize="24" Text="{Binding ActionTarget.DisplayTitle}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ActionTarget.DisplayTitle}"/>
                 <TextBlock Classes="caption" Text="{Binding PanelTarget}" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding PanelTarget}"/>
               </StackPanel>
             </StackPanel>
@@ -250,7 +306,7 @@
                         <TextBlock Text="Automatická obnova" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap"/>
                         <TextBlock Text="{Binding RecoveryDescription}" Classes="caption" TextWrapping="Wrap" LineHeight="18"/>
                       </StackPanel>
-                      <TextBlock Grid.Column="2" Text="{Binding Services.Selected.Restart}" Classes="optionState" Classes.recover="{Binding Services.Selected.RecoveryActive}"/>
+                      <TextBlock Grid.Column="2" Text="{Binding ActionTarget.Restart}" Classes="optionState" Classes.recover="{Binding ActionTarget.RecoveryActive}"/>
                       <TextBlock Grid.Column="3" Classes="caption" Text="›" HorizontalAlignment="Right" FontSize="18" VerticalAlignment="Center"/>
                     </Grid>
                   </Button>
@@ -262,7 +318,7 @@
                         <TextBlock Text="Údržba" FontSize="15" FontWeight="SemiBold" TextWrapping="Wrap"/>
                         <TextBlock Text="{Binding MaintenanceDescription}" Classes="caption" TextWrapping="Wrap" LineHeight="18"/>
                       </StackPanel>
-                      <TextBlock Grid.Column="2" Text="{Binding Services.Selected.MaintenanceState}" Classes="optionState" Classes.active="{Binding Services.Selected.InMaintenance}"/>
+                      <TextBlock Grid.Column="2" Text="{Binding ActionTarget.MaintenanceState}" Classes="optionState" Classes.active="{Binding ActionTarget.InMaintenance}"/>
                       <TextBlock Grid.Column="3" Classes="caption" Text="›" HorizontalAlignment="Right" FontSize="18" VerticalAlignment="Center"/>
                     </Grid>
                   </Button>
@@ -415,10 +471,6 @@
               </Grid>
             </StackPanel>
           </Grid>
-          <StackPanel IsVisible="{Binding SubmittingService}" Grid.Row="2" Spacing="16" Margin="24">
-            <ProgressBar Height="4" IsIndeterminate="True"/>
-            <TextBlock Text="{Binding SubmissionText}" TextWrapping="Wrap"/>
-          </StackPanel>
         </Grid>
       </Border>
     </Grid>

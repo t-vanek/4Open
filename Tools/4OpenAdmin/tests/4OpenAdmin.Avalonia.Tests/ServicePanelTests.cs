@@ -52,9 +52,14 @@ public partial class WorkspaceTests
         await vm.PreviewServiceCommand.ExecuteAsync("Reconnect");
         Assert.True(vm.Reviewing);
         var submit = vm.ConfirmServiceCommand.ExecuteAsync(null);
-        Assert.True(vm.SubmittingService && vm.PanelOpen);
-        Assert.False(vm.InspectTarget(103));
-        vm.CloseServicePanelCommand.Execute(null);
+        Assert.True(vm.SubmittingService && vm.ProgressOpen);
+        Assert.False(vm.PanelOpen);
+        Assert.True(vm.InspectTarget(103));
+        Assert.False(vm.ProgressOpen);
+        vm.ShowProgressCommand.Execute(null);
+        Assert.True(vm.ProgressOpen);
+        Assert.Contains("World 01", vm.ProgressTitle);
+        vm.HideProgressCommand.Execute(null);
         Assert.True(vm.SubmittingService);
         Assert.Contains("World 01", vm.SubmissionText);
         session.Reply.SetResult();

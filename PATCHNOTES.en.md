@@ -14,7 +14,7 @@
 
 The Windows client now runs exclusively on **64-bit systems**. The optional modern graphics mode adds dynamic shadows, water reflections and wind animation for vegetation. Regular teleports no longer replay the opening cutscene. On two tested routes, loading the destination map alone took 93–110 ms, down from 625–1,125 ms.
 
-[GRAFIKA 4.12](#grafika-412) · [GRAFIKA 4.8.2](#grafika-482) · [For players](#notes-players) · [Added](#notes-added) · [Fixed](#notes-fixed) · [Performance](#notes-performance) · [Removed](#notes-removed) · [Servers and tools](#notes-servers) · [4OpenAdmin 0.6.2](#4openadmin-062) · [Limitations](#notes-limits) · [History](#notes-history)
+[GRAFIKA 4.12](#grafika-412) · [GRAFIKA 4.8.2](#grafika-482) · [For players](#notes-players) · [Added](#notes-added) · [Fixed](#notes-fixed) · [Performance](#notes-performance) · [Removed](#notes-removed) · [Servers and tools](#notes-servers) · [4OpenAdmin 0.6.3](#4openadmin-063) · [4OpenAdmin 0.6.2](#4openadmin-062) · [Limitations](#notes-limits) · [History](#notes-history)
 
 <a name="grafika-412"></a>
 
@@ -241,6 +241,15 @@ The **original 524 ms stall** occurred in version 4.7.1. It did not recur on ret
 - **Profiling.** Graphics comparison tools record frame times, texture uploads, UI preparation, character rendering and now also time spent waiting for map objects to load.
 
 ## 4OpenAdmin · upcoming changes
+
+<a name="4openadmin-063"></a>
+
+### 4OpenAdmin 0.6.3 · Operations console and service readiness
+
+- The [operations console](Tools/4OpenAdmin/docs/DOMAINS.md) opens after sign-in. Select a service in the control panel on the left. Review and confirm commands directly from the console and follow progress below the timestamped output. The console is the top level of navigation. Click the instance name to open its overview. F12 or Alt+Home returns to the console. You can pause, search and copy the output.
+- Follow each step after confirming a command. Hide the progress panel to continue working. Longer checks update a single notification.
+- Orchestrator verifies the process, service response and Map registrations in World. The panel identifies missing Maps. History retains the checks separately from the command result.
+- [Upgrade](Tools/4OpenAdmin/docs/REMOTE-CONTROL.md) 4OpenAdmin and 4OpenOrchestrator to 0.6.3. Stop the host, back up the control database and run `--init-db`. 4OpenAgent 0.6.1 remains compatible.
 
 <a name="4openadmin-062"></a>
 

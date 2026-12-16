@@ -1,11 +1,10 @@
 using System.Security.Cryptography;
 using System.Text;
-using FourOpen.Admin.Client;
 
-namespace FourOpen.Admin.Desktop;
+namespace FourOpen.Admin.Client;
 
 // One empty file per unconfirmed request. Never serialize a grant, proof, operator name or plan.
-internal sealed class ServiceJournal(string root, IServiceManagement session)
+public sealed class ServiceJournal(string root, IServiceManagement session)
 {
     private readonly string _directory = Path.Combine(root, Convert.ToHexString(SHA256.HashData(
         Encoding.UTF8.GetBytes($"{session.Server.AbsoluteUri}|{session.OperatorId:D}" +

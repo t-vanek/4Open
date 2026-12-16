@@ -39,6 +39,10 @@
   <ImageBrush x:Key="Archive" Source="{StaticResource Modules}" SourceRect="50.4%,50.6%,49.2%,48.8%" Stretch="UniformToFill"/>
   <!-- Original single-stroke icons on a 24-unit grid. -->
   <!-- 24 × 24, outlined. The control supplies the foreground, including light mode and selection. -->
+  <StreamGeometry x:Key="ConsoleIcon">M2 4H22V20H2Z M6 9L9 12L6 15 M12 15H17</StreamGeometry>
+  <StreamGeometry x:Key="PauseIcon">M7 5V19 M17 5V19</StreamGeometry>
+  <StreamGeometry x:Key="CopyIcon">M8 8H21V22H8Z M5 16H3V2H15V4</StreamGeometry>
+  <StreamGeometry x:Key="ClearIcon">M3 6H21 M6 6L7 21H17L18 6 M9 5V3H15V5 M10 10V17 M14 10V17</StreamGeometry>
   <StreamGeometry x:Key="OverviewIcon">M3 3H10V10H3Z M14 3H21V10H14Z M3 14H10V21H3Z M14 14H21V21H14Z</StreamGeometry>
   <StreamGeometry x:Key="ListIcon">M3 5H5 M9 5H21 M3 12H5 M9 12H21 M3 19H5 M9 19H21</StreamGeometry>
   <StreamGeometry x:Key="HistoryIcon">M3 11A9 9 0 1 1 5 18 M3 5V11H9 M12 7V12L16 14</StreamGeometry>

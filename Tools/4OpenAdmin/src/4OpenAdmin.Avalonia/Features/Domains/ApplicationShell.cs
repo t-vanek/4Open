@@ -13,6 +13,8 @@ public sealed partial class Workspace
     internal static readonly string[] ModuleTitles =
         ["Všechny služby", "Předměty", "Oznámení", "Operace", "Diagnostika", "Bezpečnost", "Dohled agenta"];
 
+    internal string InstanceLabel => Home.Name.Length == 0 ? EnvironmentLabel : Home.Name;
+
     internal List<Crumb> Trail()
     {
         var path = new List<Crumb>();
@@ -24,7 +26,9 @@ public sealed partial class Workspace
             Domain("server", Realms.Name(group), new(DomainArea.Realm, Group: group));
         }
 
-        if (CanBrowse) Domain("instance", Home.Name.Length == 0 ? EnvironmentLabel : Home.Name, new(DomainArea.Instance));
+        if (CanMonitor) path.Add(new("console", "Provozní konzole", OpenConsole));
+        if (Page == 8) return path;
+        if (CanBrowse) Domain("instance", InstanceLabel, new(DomainArea.Instance));
         if (Page == 0 && !ServiceUnavailable && Services.Selected is { } row)
         {
             if (CanBrowse && row.GroupId == 0)
@@ -69,7 +73,7 @@ public sealed partial class Workspace
 public sealed class ApplicationShell : UserControl
 {
     private Workspace? _model;
-    private (double Width, bool Back, bool Forward, bool Live, string Path)? _stamp;
+    private (double Width, bool Back, bool Forward, bool Live, bool Monitor, bool Browse, string Instance, string Path)? _stamp;
     private List<Crumb> _trail = [];
 
     public ApplicationShell()
@@ -93,6 +97,7 @@ public sealed class ApplicationShell : UserControl
     // The flyout is recreated from the current permissions. Keep the labels intact for screen readers.
     private static (string Icon, string Hint) MenuAction(Crumb item) => item.Name switch
     {
+        "console" => ("ConsoleIcon", "Zobrazit živý výpis přihlášené instance (F12)."),
         "module0" => ("ListIcon", "Vyhledat, filtrovat a spravovat dostupné služby (Ctrl+F v přehledu)."),
         "module1" => ("GemIcon", "Vyhledat předměty podle ID nebo názvu."),
         "module2" => ("HornIcon", "Připravit oznámení hráčům a zkontrolovat příjemce."),
@@ -103,7 +108,7 @@ public sealed class ApplicationShell : UserControl
         "retry" => ("RefreshIcon", "Zkusit obnovit spojení bez čekání na další pokus."),
         "auto" => ("PowerIcon", "Zobrazit náhled změny automatického spouštění služeb."),
         "logout" => ("LogoutIcon", "Ukončit tuto relaci a vrátit se k přihlášení."),
-        "instance" => ("OverviewIcon", "Otevřít přehled přihlášené instance (Alt+Home)."),
+        "instance" => ("OverviewIcon", "Otevřít přehled přihlášené instance."),
         "servers" => ("GroupIcon", "Vybrat herní server této instance."),
         "server" => ("CastleIcon", "Otevřít přehled serveru " + item.Label + "."),
         "shared" => ("GroupIcon", "Zobrazit společné služby instance."),
@@ -146,6 +151,8 @@ public sealed class ApplicationShell : UserControl
 
     private static IEnumerable<Crumb> Tools(Workspace vm)
     {
+        if (vm.CanMonitor) yield return new("console", "Provozní konzole", () => vm.OpenModule(8));
+        if (vm.Allowed(7)) yield return new("instance", "Přehled instance", () => vm.OpenModule(7));
         for (int i = 0; i < Workspace.ModuleTitles.Length; i++)
         {
             var page = i;
@@ -164,7 +171,7 @@ public sealed class ApplicationShell : UserControl
     {
         if (_model is not { } vm || Bounds.Width < 1) return;
         _trail = vm.Trail();
-        var stamp = (Bounds.Width, vm.CanGoBack, vm.CanGoForward, vm.Live,
+        var stamp = (Bounds.Width, vm.CanGoBack, vm.CanGoForward, vm.Live, vm.CanMonitor, vm.CanBrowse, vm.InstanceLabel,
             string.Join("/", _trail.Select(c => c.Name + "=" + c.Label)));
         if (_stamp == stamp) return;
         _stamp = stamp;
@@ -182,7 +189,7 @@ public sealed class ApplicationShell : UserControl
 
         var logo = H(8, Wordmark());
         if (Bounds.Width >= 1240) logo.Children.Add(Txt("ADMIN", 11, Gold, 650, track: 1.75));
-        var left = H(gap, Act(logo, () => vm.OpenModule(vm.CanBrowse ? 7 : 4), vm.CanBrowse ? "Přehled instance (Alt+Home)" : "Diagnostika spojení", "logo"),
+        var left = H(gap, Act(logo, vm.OpenHome, vm.CanMonitor ? "Provozní konzole (Alt+Home)" : "Diagnostika spojení", "logo"),
             Rule().Size(1, 23).Center(), H(1, Arrow(false), Arrow(true)));
         var shortcuts = H(7, Icon("overview", 17, Gold), Txt("Nástroje", 14, Light, 550), Icon("down", 12));
         var tools = Act(shortcuts.Space(6, 9, 6, 9), null, "Nástroje", "modules");
@@ -192,6 +199,24 @@ public sealed class ApplicationShell : UserControl
             () => vm.OpenModule(4), "Diagnostika spojení", "connection");
         ToolTip.SetTip(connection, vm.Live ? "Připojeno · Otevřít diagnostiku spojení" : "Bez čerstvých údajů · Otevřít diagnostiku spojení");
         var right = H(gap, connection, tools, Rule().Size(1, 23).Center());
+        if (vm.Page == 8)
+        {
+            // Keep the signed-in instance visible even though it is now a child of the console.
+            var name = Txt(vm.InstanceLabel, 14, Light, 550);
+            name.MaxWidth = small ? 135 : 240;
+            var target = H(7, Icon("layers", 18, Gold), name);
+            if (vm.Allowed(7))
+            {
+                target.Children.Add(Icon("right", 12));
+                right.Children.Insert(0, Act(target.Space(5, 8, 5, 8), () => vm.OpenModule(7),
+                    "Přehled instance " + vm.InstanceLabel, "instance"));
+            }
+            else
+            {
+                ToolTip.SetTip(target, vm.InstanceLabel);
+                right.Children.Insert(0, target);
+            }
+        }
         left.Measure(Size.Infinity);
         right.Measure(Size.Infinity);
         double margin = small ? 20 : 37;
@@ -220,7 +245,16 @@ public sealed class ApplicationShell : UserControl
                 var crumb = _trail[i];
                 var last = i == _trail.Count - 1;
                 bool switcher = servicePicker && i == _trail.Count - 2;
-                if (compact && i > 0 && !last && (servicePicker || crumb.Name != "server") && !switcher)
+                if (crumb.Name == "console" && !last)
+                {
+                    var terminal = H(6, Icon("terminal", 18, Gold));
+                    if (!compact) terminal.Children.Add(Txt(crumb.Label, small ? 13 : 14, Light, 500));
+                    var home = Act(terminal.Space(2, 8, 2, 8), crumb.Open, "Provozní konzole (F12)", "openConsole");
+                    ToolTip.SetTip(home, "Provozní konzole (F12)\n" + full);
+                    path.Children.Add(home);
+                    continue;
+                }
+                if (compact && i > 0 && !last && crumb.Name != "instance" && (servicePicker || crumb.Name != "server") && !switcher)
                 {
                     if (overflow) continue;
                     overflow = true;
@@ -260,7 +294,7 @@ public sealed class ApplicationShell : UserControl
             path.Measure(Size.Infinity);
         }
         Fill(false);
-        if (_trail.Count > 2 && path.DesiredSize.Width > available) Fill(true);
+        if (_trail.Count > 1 && path.DesiredSize.Width > available) Fill(true);
         var excess = path.DesiredSize.Width - available;
         foreach (var label in names.OrderByDescending(x => x.Name == null ? x.DesiredSize.Width : 0))
         {

@@ -133,6 +133,17 @@ public sealed partial class AgentTests
             while (Item().Binding?.ProcessIdentity == null || Item().Binding!.ProcessIdentity == plan.Targets[0].ProcessIdentity)
                 await Task.Delay(100, ct);
             Assert.Equal(action == "Stop" ? 1u : 4u, Item().StatusCode);
+            do
+            {
+                await Task.Delay(150, ct);
+                report = await b.GetServiceActionReportAsync(id, ct);
+            } while (report.Verification?.Readiness == ServiceReadiness.Pending);
+            Assert.Equal(action == "Stop" ? ServiceReadiness.Stopped : ServiceReadiness.ProcessOnly, report.Verification?.Readiness);
+            Assert.Equal(Item().Binding!.ProcessIdentity, report.ResultProcessIdentity);
+            Assert.False(report.InstanceReserved);
+            Assert.NotNull(report.CompletedUtc);
+            Assert.Equal(id, report.Verification!.OperationId);
+            Assert.Equal(n, engine.Calls.Count);
         }
         Assert.Equal(new[] { "start", "restart?t=-1", "stop?t=-1" }, engine.Calls);
         Assert.Equal(3, await db.AgentOperations.CountAsync(x => x.OperatorId == op && x.NodeId == target.NodeId &&
@@ -143,6 +154,10 @@ public sealed partial class AgentTests
             DateTimeOffset.UtcNow.AddMinutes(1), map, Limit: 2);
         var first = await b.ListMyServiceActionsAsync(query, ct);
         Assert.Equal(new[] { "Stop", "Restart" }, first.Items.Select(i => i.Action));
+        Assert.Equal(ServiceReadiness.Stopped, first.Items[0].Readiness);
+        Assert.Equal(ServiceReadiness.ProcessOnly, first.Items[1].Readiness);
+        var previous = await b.GetServiceActionReportAsync(first.Items[1].OperationId, ct);
+        Assert.Equal(ServiceReadiness.ProcessOnly, previous.Verification!.Readiness);
         Assert.NotNull(first.Continuation);
         var more = query with { RequestId = Guid.NewGuid(), Continuation = first.Continuation };
         Assert.Equal("Start", Assert.Single((await b.ListMyServiceActionsAsync(more, ct)).Items).Action);
@@ -150,13 +165,36 @@ public sealed partial class AgentTests
             b.ListMyServiceActionsAsync(more with { RequestId = Guid.NewGuid(), Action = "Start" }, ct))).Code);
         Assert.Empty((await b.ListMyServiceActionsAsync(query with { RequestId = Guid.NewGuid(), ServiceId = 1281 }, ct)).Items);
 
+        var attention = query with { RequestId = Guid.NewGuid(), States = ["Unknown", "Failed", "Partial"],
+            IncludeReadinessIssues = true };
+        Assert.Empty((await b.ListMyServiceActionsAsync(attention, ct)).Items);
+        var checkedRow = await db.AgentVerifications.SingleAsync(x => x.OperationId == previous.Result.OperationId, ct);
+        checkedRow.Readiness = ServiceReadiness.Degraded;
+        await db.SaveChangesAsync(ct);
+        var issue = Assert.Single((await b.ListMyServiceActionsAsync(attention with { RequestId = Guid.NewGuid() }, ct)).Items);
+        Assert.Equal(previous.Result.OperationId, issue.OperationId);
+        Assert.Equal("Applied", issue.State);
+        Assert.Equal(ServiceReadiness.Degraded, issue.Readiness);
+        checkedRow.Readiness = ServiceReadiness.ProcessOnly;
+        await db.SaveChangesAsync(ct);
+
         engine.LoseResult = true;
         var last = await Preview("Start");
         var unknown = Guid.NewGuid();
         await b.ExecuteServiceActionAsync(new(Guid.NewGuid(), unknown, last.PlanId), ct);
         while ((await b.GetOperationAsync(unknown, ct)).State == "Accepted") await Task.Delay(150, ct);
         Assert.Equal("Unknown", (await b.GetOperationAsync(unknown, ct)).State);
-        while (Item().StatusCode != 4) await Task.Delay(100, ct);
+        // The snapshot and the live agent report arrive independently. A process state alone
+        // does not yet allow the client to request a preview and see the server reservation.
+        while (true)
+        {
+            var frame = b.ReadMonitoring();
+            if (frame.Services.TryGetValue(map, out var service) && service.StatusCode == 4 &&
+                service.Binding?.Supports("Restart") == true && frame.AgentFor(service) is { Link: AgentLink.Live } live &&
+                live.ControllableIdentity == service.Binding.ProcessIdentity && live.RegisteredId == service.Binding.RegisteredId)
+                break;
+            await Task.Delay(100, ct);
+        }
         Assert.Equal("ReviewRequired", (await Assert.ThrowsAsync<ControlException>(() => Preview("Restart"))).Code);
         var later = DateTimeOffset.UtcNow.AddMinutes(2);
         await Assert.ThrowsAsync<InvalidOperationException>(() =>

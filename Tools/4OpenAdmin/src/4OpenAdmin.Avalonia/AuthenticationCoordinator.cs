@@ -17,7 +17,7 @@ internal sealed class AuthenticationCoordinator(Action<Window> activate, Func<Lo
             if (!login.IsVisible || !workspace.SignedIn) throw new InvalidOperationException();
             var main = new MainWindow(workspace);
             if (node != null) main.Title = $"4OpenAdmin · {label}";
-            if (workspace.CanBrowse) workspace.StartHome();
+            if (workspace.CanMonitor) workspace.StartHome();
             else if (node != null) workspace.OpenAgentsCommand.Execute(null);
             workspace.SignedOut += () =>
             {

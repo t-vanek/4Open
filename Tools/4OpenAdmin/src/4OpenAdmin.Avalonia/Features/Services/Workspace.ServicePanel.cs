@@ -11,7 +11,8 @@ public sealed partial class Workspace
     [NotifyPropertyChangedFor(nameof(HasServiceScope))]
     private bool managingService;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(PanelOpen))]
-    private bool choosingService, submittingService;
+    private bool choosingService;
+    [ObservableProperty] private bool submittingService;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(PanelOpen)), NotifyPropertyChangedFor(nameof(ShowingReview))]
     private bool reviewExpired;
     [ObservableProperty] private bool hasServiceActions, showPolicyOptions, showProcessOptions, hasServiceNotice;
@@ -23,20 +24,22 @@ public sealed partial class Workspace
     public bool HasServiceScope => ManagingService || ServiceReview;
     [ObservableProperty] private string reviewQuestion = "";
     public bool ShowingReview => Reviewing || ReviewExpired;
-    public bool PanelOpen => ShowingReview || ManagingService || ChoosingService || SubmittingService;
+    public bool PanelOpen => ShowingReview || ManagingService || ChoosingService;
 
     [RelayCommand]
     private void ManageService()
     {
-        if (Busy || PanelOpen || Page != 0 || !HasServiceActions || Services.Selected == null) return;
+        if (Busy || PanelOpen || Page is not (0 or 8) || !HasServiceActions || ActionTarget == null) return;
+        if (Page == 8 && (!CanNavigate || !ActionTarget.Target.Matches(_session!.ReadMonitoring()))) return;
         Notifications.IsOpen = false;
+        ProgressOpen = false;
         ManagingService = true;
     }
 
     [RelayCommand]
     internal void CloseServicePanel()
     {
-        if (SubmittingService) return;
+        if (ProgressOpen && !PanelOpen) { HideProgress(); return; }
         // A late preview cannot reopen a sheet the operator already dismissed.
         _selectionRevision++;
         ManagingService = ChoosingService = false;
@@ -46,7 +49,7 @@ public sealed partial class Workspace
     [RelayCommand]
     internal void BackToManagement()
     {
-        var reopen = ShowingReview && ServiceReview && HasServiceActions && Page == 0;
+        var reopen = ShowingReview && ServiceReview && HasServiceActions && Page is 0 or 8;
         CloseServicePanel();
         if (reopen) ManagingService = true;
     }
@@ -60,13 +63,13 @@ public sealed partial class Workspace
 
     private void UpdateServicePanel(MonitoringFrame frame, Service? service, bool mayWrite)
     {
-        var row = Services.Selected;
+        var row = ActionTarget;
         var rule = service?.Automation;
         var live = frame.Source == MonitoringSource.Live;
         bool remote = service != null && ServiceBinding.Resolve(service).Source == ProcessSource.Agent;
         bool agentReady = !remote || frame.AgentFor(service!)?.Link == AgentLink.Live;
         var blocked = rule?.Hold == "ReviewRequired";
-        var world = Services.RelatedServices is [{ IsWorld: true } parent] ? parent : null;
+        var world = row?.IsMap == true && Services.RelatedTo(row) is [{ IsWorld: true } parent] ? parent : null;
         bool worldStopped = row?.IsMap == true && remote && world?.Health.Process == ServiceStatus.Stopped &&
             frame.Services.TryGetValue(world.Id, out var parentService) && world.Target.Matches(frame) &&
             frame.AgentFor(parentService)?.Link == AgentLink.Live;

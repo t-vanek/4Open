@@ -96,6 +96,7 @@ public partial class WorkspaceTests
         public int Reads;
         public ServiceActionReport? Saved;
         public bool Missing;
+        public bool VerificationPending;
         public ManagementSession()
         {
             Permissions = ["services.read", "services.start", "services.stop", "services.reconnect",
@@ -139,6 +140,17 @@ public partial class WorkspaceTests
             Saved = new(new(cmd.OperationId, partial ? "Partial" : "Applied", null, partial ? "RestartNotPersisted" : null),
                 Reviewed, now, now.AddSeconds(30), now,
                 partial ? [new(101, "Stop", true, null), new(103, "DisableRestart", true, false)] : []);
+            if (VerificationPending)
+            {
+                // A window timer may read this report before the test advances verification.
+                // The completion time of an already applied command must stay immutable.
+                var completed = now.AddSeconds(3);
+                Saved = Saved with
+                {
+                    CompletedUtc = completed,
+                    Verification = new(cmd.OperationId, Reviewed.ServiceId, ServiceReadiness.Pending, [], completed)
+                };
+            }
             if (LoseReply) throw new IOException();
             return Task.FromResult(Saved.Result);
         }
@@ -507,6 +519,8 @@ public partial class WorkspaceTests
         Assert.True(vm.SignedIn);
         Assert.Equal(1, calls);
         Assert.Equal(5, vm.Services.Rows.Count);
+        Assert.Equal(8, vm.Page);
+        vm.OpenModule(0);
         Render(window, "services");
         vm.Page = 1;
         vm.ItemGroup = vm.TargetGroups.First();
