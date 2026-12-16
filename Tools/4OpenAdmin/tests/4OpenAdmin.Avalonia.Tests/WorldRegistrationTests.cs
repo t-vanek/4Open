@@ -108,7 +108,7 @@ public partial class WorkspaceTests
         var session = new ManagementSession { Frame = f };
         var vm = new Workspace { EnvironmentName = "4Open • Test" };
         await vm.Attach(session);
-        var window = new MainWindow(vm) { Width = width, Height = height };
+        var window = new ModuleTestWindow(vm) { Width = width, Height = height };
         window.Show();
         var view = vm.Services;
         view.Selected = view.Rows.Single(x => x.Id == 101);

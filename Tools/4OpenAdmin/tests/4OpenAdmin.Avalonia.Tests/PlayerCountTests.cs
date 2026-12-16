@@ -26,7 +26,7 @@ public partial class WorkspaceTests
         var session = new ManagementSession { Frame = At(0) };
         var vm = new Workspace { EnvironmentName = "4Open Test" };
         await vm.Attach(session);
-        var window = new MainWindow(vm) { Width = width, Height = height };
+        var window = new ModuleTestWindow(vm) { Width = width, Height = height };
         window.Show();
         var row = vm.Services.Rows.Single(s => s.Id == 101);
         Assert.Null(row.Issue);

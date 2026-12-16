@@ -58,8 +58,7 @@ public sealed partial class Workspace
     private long _reviewGeneration;
     private long _selectionRevision;
 
-    // The console filter and the detail have independent selections. Only the visible
-    // surface supplies the target for a preview, its confirmation and progress.
+    // The command target is independent of the log filter and service list selection.
     public ServiceRowViewModel? ActionTarget => Page == 8
         ? Output.Selected is { } item && item.Target == item.Row.Target ? item.Row : null
         : Services.Selected;
@@ -90,6 +89,34 @@ public sealed partial class Workspace
         if (_session != null) UpdateServiceActions(_session.ReadMonitoring());
     }
 
+    private string ActionReason(IDesktopAdminSession session, MonitoringFrame frame, Service? selected,
+        string permission, string? action = null)
+    {
+        var management = session as IServiceManagement;
+        var binding = selected == null ? null : ServiceBinding.Resolve(selected);
+        if (management?.SupportsServicePlans != true)
+            return binding?.Source == ProcessSource.Agent ? "V této relaci je povolený pouze dohled." :
+                "Pro ovládání služeb aktualizujte Orchestrator.";
+        if (frame.Source != MonitoringSource.Live) return "Čekáme na aktuální data Orchestratoru.";
+        if (!CanReadServices || !session.Permissions.Contains("services.read") || !session.Permissions.Contains(permission))
+            return "Chybí oprávnění.";
+        if (permission == "services.autostart.write")
+            return management.AllowsServiceGroup(null) ? "" : "AutoStart vyžaduje oprávnění pro celé prostředí.";
+        if (binding?.Source == ProcessSource.Agent && (binding.Driver != ServiceDriver.Agent ||
+            management.ControlTarget?.NodeId != binding.NodeId || !session.Permissions.Contains("agents.control") ||
+            !session.Permissions.Contains("agents.read") ||
+            frame.AgentFor(selected!) is not { Link: AgentLink.Live } report ||
+            report.RegisteredId != binding.RegisteredId || report.ControllableIdentity != binding.ProcessIdentity))
+            return "Chybí ověřený stav procesu nebo oprávnění k zásahu přes agenta.";
+        if (selected != null && !management.AllowsServiceGroup(selected.GroupId)) return "Tuto skupinu můžete pouze sledovat.";
+        if (action == null) return "";
+        if (binding?.Supports(action) != true) return "Orchestrator tento zásah nepodporuje.";
+        if (action == "Start" && !(selected is { StatusCode: 1 } && (selected.LinkState == "Disconnected" ||
+            binding.Driver == ServiceDriver.Agent && selected.LinkState == "NotConfigured"))) return "Spustit lze jen zastavený proces.";
+        if (action == "Stop" && selected?.StatusCode != 4) return "Zastavit lze jen běžící proces.";
+        return "";
+    }
+
     private void UpdateServiceActions(MonitoringFrame frame)
     {
         if (_session is not { } session) return;
@@ -104,39 +131,18 @@ public sealed partial class Workspace
         var binding = selected == null ? null : ServiceBinding.Resolve(selected);
         ShowActions = selected != null;
         bool outsideGroup = selected != null && management?.AllowsServiceGroup(selected.GroupId) == false;
-        string Reason(string permission)
-        {
-            if (management?.SupportsServicePlans != true)
-                return binding?.Source == ProcessSource.Agent ? "V této relaci je povolený pouze dohled." :
-                    "Pro ovládání služeb aktualizujte Orchestrator.";
-            if (frame.Source != MonitoringSource.Live) return "Čekáme na aktuální data Orchestratoru.";
-            if (!CanReadServices || !session.Permissions.Contains("services.read") || !session.Permissions.Contains(permission))
-                return "Chybí oprávnění.";
-            if (permission == "services.autostart.write")
-                return management.AllowsServiceGroup(null) ? "" : "AutoStart vyžaduje oprávnění pro celé prostředí.";
-            if (binding?.Source == ProcessSource.Agent && (binding.Driver != ServiceDriver.Agent ||
-                management.ControlTarget?.NodeId != binding.NodeId || !session.Permissions.Contains("agents.control") ||
-                !session.Permissions.Contains("agents.read") ||
-                frame.AgentFor(selected!) is not { Link: AgentLink.Live } report ||
-                report.RegisteredId != binding.RegisteredId || report.ControllableIdentity != binding.ProcessIdentity))
-                return "Chybí ověřený stav procesu nebo oprávnění k zásahu přes agenta.";
-            return outsideGroup ? "Tuto skupinu můžete pouze sledovat." : "";
-        }
         bool remote = binding?.Driver == ServiceDriver.Agent;
         bool container = remote || binding?.Driver == ServiceDriver.Docker;
         bool dockerOnly = frame.Services.Count > 0 && frame.Services.Values.All(s =>
             ServiceBinding.Resolve(s).Source is ProcessSource.Docker or ProcessSource.Agent);
-        string Managed(string action, string permission) => Reason(permission) is { Length: > 0 } why ? why :
-            binding?.Supports(action) == true ? "" : "Orchestrator tento zásah nepodporuje.";
-        StartHint = Managed("Start", "services.start") is { Length: > 0 } a ? a :
-            selected is { StatusCode: 1 } && (selected.LinkState == "Disconnected" || remote && selected.LinkState == "NotConfigured") ? "" : "Spustit lze jen zastavený proces.";
-        StopHint = Managed("Stop", "services.stop") is { Length: > 0 } b ? b :
-            selected?.StatusCode == 4 ? "" : "Zastavit lze jen běžící proces.";
+        string Managed(string action, string permission) => ActionReason(session, frame, selected, permission, action);
+        StartHint = Managed("Start", "services.start");
+        StopHint = Managed("Stop", "services.stop");
         ReconnectHint = Managed("Reconnect", "services.reconnect") is { Length: > 0 } c ? c :
             selected is { LinkState: "Connected", LinkGeneration: > 0 } ? "" : "Chybí ověřené spojení.";
         RestartHint = Managed("RestartPolicy", "services.restart-policy.write") is { Length: > 0 } d ? d :
             selected?.RestartEnabled == null ? "Nastavení restartu není známé." : "";
-        AutoHint = dockerOnly ? "Spouštění kontejnerů řídí Docker." : Reason("services.autostart.write");
+        AutoHint = dockerOnly ? "Spouštění kontejnerů řídí Docker." : ActionReason(session, frame, selected, "services.autostart.write");
         CanStart = StartHint == "";
         CanManageAutomation = remote && selected?.Automation != null &&
             Managed("Recovery", "agents.automation") == "" && Managed("Maintenance", "services.start") == "";
@@ -172,11 +178,18 @@ public sealed partial class Workspace
             session.Permissions.Any(x => x is "services.start" or "services.stop" or "services.reconnect" or "services.restart-policy.write"));
 
         if (_review is not { } plan) return;
+        if (TerminalCode != null && _terminalRevision != Output.SessionRevision)
+        {
+            CancelService();
+            return;
+        }
+        if (TerminalCode != null) Output.Countdown = $"{Math.Max(0, Math.Ceiling((plan.ExpiresUtc - frame.ServerNow).TotalSeconds))}s";
         bool expired = plan.ServiceId != 0 && plan.ExpiresUtc <= frame.ServerNow;
         if (!Valid(frame, plan, allowExpired: expired))
         {
+            if (TerminalCode != null) Output.Answer("Preview invalidated. Service state or permissions changed. No action sent.", "CANCEL");
+            else Message = "Náhled už není aktuální. Zkontrolujte cíl a vytvořte nový náhled.";
             CancelService();
-            Message = "Náhled už není aktuální. Zkontrolujte cíl a vytvořte nový náhled.";
         }
         else if (expired)
         {
@@ -190,6 +203,12 @@ public sealed partial class Workspace
         {
             if (Destructive) UpdateImpact(frame, plan);
             if (!ImpactChanged) ReviewExpiry = $"Platí ještě {Math.Ceiling((plan.ExpiresUtc - frame.ServerNow).TotalSeconds)} s";
+        }
+        if (TerminalCode != null && (ReviewExpired || ImpactChanged))
+        {
+            Output.Answer((ReviewExpired ? "Preview expired." : "Impact changed. Preview cancelled.") +
+                " No action sent. Run the command again.", "CANCEL");
+            CancelService();
         }
     }
 
@@ -264,9 +283,11 @@ public sealed partial class Workspace
     }
 
     [RelayCommand]
-    private Task PreviewService(string action) => Run(async session =>
+    private Task PreviewService(string action) => PrepareService(action, terminal: false);
+
+    private Task PrepareService(string action, bool terminal) => Run(async session =>
     {
-        if (PanelOpen && !ManagingService || session is not IServiceManagement api || !CanReadServices ||
+        if (TerminalCode != null || PanelOpen && !ManagingService || session is not IServiceManagement api || !CanReadServices ||
             ManagingService && action == "AutoStart") return;
         var frame = _session!.ReadMonitoring();
         if (action != "AutoStart" && (ActionTarget is not { } row || !row.Target.Matches(frame) ||
@@ -340,6 +361,11 @@ public sealed partial class Workspace
             return;
         }
         _review = plan;
+        if (terminal)
+        {
+            TerminalCode = plan.PlanId.ToString("N")[..8];
+            _terminalRevision = Output.SessionRevision;
+        }
         ProgressOpen = false;
         ServiceReview = plan.ServiceId != 0;
         ReviewQuestion = plan.Action switch
@@ -495,6 +521,7 @@ public sealed partial class Workspace
     {
         Reviewing = ReviewExpired = ServiceReview = false;
         ReviewQuestion = "";
+        TerminalCode = null;
         _review = null;
         _displayTargets = [];
         ImpactChanged = false;

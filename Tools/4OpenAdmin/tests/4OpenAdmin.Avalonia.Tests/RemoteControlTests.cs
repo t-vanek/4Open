@@ -28,7 +28,7 @@ public partial class WorkspaceTests
             AgentServices = frame.AgentServices.SetItem(101, report) };
         var vm = new Workspace { EnvironmentName = "Praha-01", JournalRoot = Directory.CreateTempSubdirectory().FullName };
         await vm.Attach(session);
-        var window = new MainWindow(vm) { Width = 860, Height = 650 };
+        var window = new ModuleTestWindow(vm) { Width = 860, Height = 650 };
         window.Show();
         try
         {
@@ -93,7 +93,7 @@ public partial class WorkspaceTests
             AgentServices = frame.AgentServices.SetItem(101, report) };
         var vm = new Workspace { EnvironmentName = "Praha-01", JournalRoot = Directory.CreateTempSubdirectory().FullName };
         await vm.Attach(session);
-        var window = new MainWindow(vm) { Width = 860, Height = 650 };
+        var window = new ModuleTestWindow(vm) { Width = 860, Height = 650 };
         window.Show();
         try
         {

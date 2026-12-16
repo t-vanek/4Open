@@ -2,11 +2,15 @@
 
 [Stav vydané verze](README.md) · [Architektura](ARCHITECTURE.md) · [Rozhodnutí](DECISIONS.md)
 
+## Přejímka nového výpisu
+
+Na Windows ověřte systémovou schránku, uložení TXT a JSON přes dialog souborů a výběr při vysokém DPI. S živým hostitelem porovnejte výpis Mapy a Worldu po stejném zásahu, včetně odpojení během ověřování. Interní logy procesů nejsou součástí výpisu monitoringu.
+
 ## Přejímka 0.6.3
 
-Na Windows při škálování 100, 125 a 150 % ověřte pracovní plochu od přihlášení přes filtrování výpisu po otevření služby. Během příjmu zpráv označte a zkopírujte část výpisu. Ověřte dlouhé názvy a návrat přes F12.
+Na Windows při škálování 100, 125 a 150 % ověřte pracovní plochu od přihlášení přes filtrování výpisu po zobrazení stavu služby. Během příjmu zpráv označte a zkopírujte část výpisu. Ověřte dlouhé názvy a návrat z hledání přes Esc.
 
-Na izolované instanci s reálnými službami ověřte restart Worldu s postupným návratem Map, zpožděný seznam registrací, nedostupné CT a řízené zastavení. Během čekání zavřete desktop. Po přihlášení porovnejte historii, zvoneček a `progress GUID`. Na Windows ověřte čitelnost delších názvů a ovládání panelu při různých měřítkách.
+Na izolované instanci s reálnými službami ověřte restart Worldu s postupným návratem Map, zpožděný seznam registrací, nedostupné CT a řízené zastavení. Během čekání zavřete desktop. Po přihlášení porovnejte výstup příkazů `operations`, `verify <id>` a `progress GUID`. Na Windows ověřte čitelnost delších názvů a ovládání terminálu při různých měřítkách.
 
 ## Přejímka 0.6.2
 

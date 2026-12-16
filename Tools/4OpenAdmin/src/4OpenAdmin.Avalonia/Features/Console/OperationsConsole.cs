@@ -1,3 +1,5 @@
+using System.Collections.ObjectModel;
+using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using FourOpen.Admin.Client;
@@ -5,85 +7,158 @@ using FourOpen.Orchestrator.Contracts.V2;
 
 namespace FourOpen.Admin.Desktop;
 
-public sealed partial class ConsoleService(ServiceRowViewModel row, string? section) : ObservableObject
-{
-    public ServiceRowViewModel Row { get; } = row;
-    public string? Section { get; } = section;
-    internal ServiceTarget Target { get; } = row.Target;
-    [ObservableProperty] private bool selected;
-}
-
 // Shared by the authenticated workspace. Store only human-readable, scoped observations.
 // Repeated telemetry, timestamps and changing player counts are not events.
 public sealed partial class OperationsConsole : ObservableObject
 {
     internal const int Capacity = 1500;
-    private sealed record Line(uint Id, string Prefix, string Name, string Message, bool Attention);
     private sealed record State(ServiceTarget Target, Guid? Registration, Guid? Process, long? Link,
         ServiceHealth Health, string Status, string Issues, string Mode, string RegistrationText);
-    private readonly Queue<Line> _lines = new();
+    private readonly List<ConsoleEvent> _lines = [];
+    [ObservableProperty] private ObservableCollection<ConsoleEvent> events = [];
+    private long _sequence, _pausedAfter, _filterStart;
+    private readonly HashSet<long> _resolvedDuringPause = [];
+    private DateTimeOffset _pausedAt;
+    internal int SessionRevision { get; private set; }
     private readonly Dictionary<uint, State> _states = [];
     private MonitoringSource? _source;
     private AgentLink? _agent;
     private Guid _epoch;
     private string? _access;
-    private Line[]? _frozen;
-    private int _waiting;
-    private bool _dirty;
+    private ConsoleEvent[]? _frozen;
     private DateTimeOffset _time;
 
-    [ObservableProperty] private string text = "", search = "", count = "", pauseText = "", day = "";
-    [ObservableProperty] private bool paused, problemsOnly;
+    [ObservableProperty] private string search = "", count = "", pauseText = "", day = "";
+    [ObservableProperty] private bool paused, problemsOnly, hasEvents, hasHistory;
+    [ObservableProperty] private ConsoleEvent? selectedEvent;
+    public string Text => Format(Events);
+    internal static string Format(IEnumerable<ConsoleEvent> events) =>
+        string.Join(Environment.NewLine, events.Select(e => e.Format()));
+    internal string Export(bool json) => json ? JsonSerializer.Serialize(Events) : Text;
     [ObservableProperty] private ConsoleService[] services = [];
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(Heading), nameof(Title), nameof(HasSelection))]
-    private ConsoleService? selected;
-    public bool HasSelection => Selected != null;
-    public string Title => Selected?.Row.DisplayTitle ?? "Provozní konzole";
-    public string Heading => Selected == null ? "Celá instance" : $"{Selected.Row.ServiceGroup}  /  {Selected.Row.Name}";
+    // The target of a reviewed action is independent of the optional log filter.
+    [ObservableProperty] private ConsoleService? selected;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(Heading), nameof(HasFilter))]
+    private ConsoleService? logService;
+    public bool HasFilter => LogService != null || ProblemsOnly || _log != null;
+    public string Heading => (_log?.Component == true ? _log.Argument :
+        LogService == null ? "Instance" : $"{TerminalCommand.GroupName(LogService)} / {LogService.Row.Name}") +
+        (_log?.Level == "error" ? " · error" : "") + (_log?.Last is int n ? $" · last {n}" : "") +
+        (_log?.Since is { } span ? $" · {span.TotalMinutes}m" : "") + (_log?.Find is { } term ? $" · {term}" : "");
 
     private static string Clean(string value) =>
         new(value.Take(320).Select(c => char.IsControl(c) || c is '\u2028' or '\u2029' ||
             char.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.Format ? ' ' : c).ToArray());
 
-    private void Write(string kind, string message, uint id = 0, bool attention = false, DateTimeOffset? at = null)
+    private static string Name(ServiceRowViewModel row) =>
+        Clean(row.GroupId == 0 ? row.Name : $"{row.ServiceGroup} / {row.Name}");
+
+    private bool Visible(ConsoleEvent item)
     {
-        var row = id == 0 ? null : Services.FirstOrDefault(x => x.Target.Id == id)?.Row;
-        if (row == null && id != 0) return;
-        var name = row == null ? "4Open" : row.GroupId == 0 ? row.Name : $"{row.ServiceGroup} / {row.Name}";
-        var time = (at ?? _time).ToLocalTime();
-        if (_lines.Count == Capacity) _lines.Dequeue();
-        _lines.Enqueue(new(id, $"[{time:HH:mm:ss}]  {kind,-8}  ", Clean(name), Clean(message), attention));
-        if (Paused) PauseText = $"Pozastaveno  ·  Nové řádky {++_waiting}";
-        _dirty = true;
+        if (item.Sequence <= _clearedThrough || !item.Matches(LogService?.Target.Id, ProblemsOnly, Search.Trim())) return false;
+        if (item.Prompt || item.Response) return !HasFilter || item.Sequence > _filterStart;
+        if (_log == null) return true;
+        if (_log.Argument == "agent" && item.Kind != "AGENT" && !item.Kind.StartsWith("PROBE", StringComparison.Ordinal) ||
+            _log.Argument == "orchestrator" && (item.Kind != "CONNECTION" || item.ServiceId != 0) ||
+            _log.Level == "error" && !item.Error ||
+            _log.Since is { } span && (Paused ? _pausedAt : _time) - item.At > span) return false;
+        return _log.Find == null || item.Matches(null, false, _log.Find);
     }
 
-    private void Redraw()
+    private void Write(string kind, string message, uint id = 0, bool attention = false,
+        DateTimeOffset? at = null, Guid? operation = null, uint? subject = null, bool missingRegistration = false, string? prompt = null, string? highlight = null)
     {
-        if (!_dirty) return;
-        _dirty = false;
-        IEnumerable<Line> source = _frozen ?? (IEnumerable<Line>)_lines;
-        var query = Search.Trim();
-        var shown = source.Where(x => (Selected == null || x.Id == Selected.Target.Id) &&
-            (!ProblemsOnly || x.Attention))
-            .Select(x => x.Prefix + (Selected == null ? x.Name + "  ·  " : "") + x.Message)
-            .Where(x => query.Length == 0 || x.Contains(query, StringComparison.OrdinalIgnoreCase)).ToArray();
-        Text = string.Join(Environment.NewLine, shown);
-        Count = $"Řádků {shown.Length} / {_frozen?.Length ?? _lines.Count}";
+        var target = id == 0 ? null : Services.FirstOrDefault(x => x.Target.Id == id)?.Row;
+        if (target == null && id != 0) return;
+        var related = subject is > 0 && subject != id ? Services.FirstOrDefault(x => x.Target.Id == subject)?.Row : null;
+        var row = related ?? target;
+        var item = new ConsoleEvent(++_sequence, (at ?? _time).ToLocalTime(), kind, row?.Id ?? 0,
+            prompt ?? (row == null ? "4Open" : Name(row)), Clean(message), attention, operation,
+            operation != null ? id : null, related != null && target != null ? Name(target) : null, missingRegistration,
+            ShortName: row == null ? null : Clean(Address(row)), Highlight: highlight == null ? null : Clean(highlight));
+        if (_lines.Count == Capacity)
+        {
+            if (!Paused && Events.Count > 0 && Events[0] == _lines[0]) Events.RemoveAt(0);
+            _lines.RemoveAt(0);
+        }
+        _lines.Add(item);
+        if (!Paused && Visible(item))
+        {
+            Events.Add(item);
+            if (_log?.Last is int limit && !item.Prompt && !item.Response)
+            {
+                var rows = Events.Where(e => !e.Prompt && !e.Response);
+                if (rows.Count() > limit) Events.Remove(rows.First());
+            }
+        }
     }
 
-    private void Refresh() { _dirty = true; Redraw(); }
+    private bool ResolveRegistration(Guid operation, uint service, DateTimeOffset at)
+    {
+        var index = _lines.FindLastIndex(e => e.OperationId == operation && e.ServiceId == service &&
+            e.MissingRegistration && !e.Resolved);
+        if (index < 0) return false;
+        var old = _lines[index];
+        _lines[index] = old with { ResolvedAt = at.ToLocalTime() };
+        if (Paused)
+        {
+            if (old.Sequence <= _pausedAfter) _resolvedDuringPause.Add(old.Sequence);
+            return true;
+        }
+        var visible = Events.IndexOf(old);
+        if (visible >= 0 && Visible(_lines[index])) Events[visible] = _lines[index];
+        else if (visible >= 0 || Visible(_lines[index])) Refresh();
+        return true;
+    }
+
+    private void UpdateCount()
+    {
+        HasHistory = _lines.Count > 0;
+        ShowIntro = _clearedThrough == 0 && !HasFilter && Search.Length == 0 && Events.Count <= 18;
+        HasEvents = Events.Count > 0;
+        Count = $"Rows {Events.Count} / {_frozen?.Length ?? _lines.Count}";
+        if (Paused)
+        {
+            var waiting = _lines.Count(x => x.Sequence > _pausedAfter && Visible(x));
+            var changed = Events.Count(x => _resolvedDuringPause.Contains(x.Sequence));
+            ResumeLabel = $"Resume · {waiting} new";
+            PauseText = $"Paused {_pausedAt:HH:mm:ss}  ·  New {waiting}" +
+                (changed > 0 ? $"  ·  Resolved {changed}" : "");
+        }
+        else { PauseText = ""; ResumeLabel = "Resume"; }
+    }
+
+    private void Refresh()
+    {
+        SelectedEvent = null;
+        var source = _frozen ?? (IEnumerable<ConsoleEvent>)_lines;
+        var visible = source.Where(Visible);
+        if (_log?.Last is int limit)
+        {
+            var first = visible.Where(e => !e.Prompt && !e.Response).TakeLast(limit).FirstOrDefault();
+            if (first != null) visible = visible.Where(e => e.Prompt || e.Response || e.Sequence >= first.Sequence);
+        }
+        Events = new(visible);
+        UpdateCount();
+    }
+
     partial void OnSearchChanged(string value) => Refresh();
-    partial void OnProblemsOnlyChanged(bool value) => Refresh();
-    partial void OnSelectedChanged(ConsoleService? value)
+    partial void OnProblemsOnlyChanged(bool value)
     {
-        foreach (var item in Services) item.Selected = item == value;
+        if (_log?.Level == "error")
+        {
+            _log = null;
+            OnPropertyChanged(nameof(Heading));
+        }
+        _filterStart = _sequence;
+        OnPropertyChanged(nameof(HasFilter));
         Refresh();
     }
 
-    [RelayCommand]
-    private void Filter(ConsoleService? item)
+    partial void OnLogServiceChanged(ConsoleService? value)
     {
-        if (item == null || Services.Contains(item)) Selected = item;
+        _filterStart = _sequence;
+        Refresh();
     }
 
     [RelayCommand]
@@ -91,30 +166,44 @@ public sealed partial class OperationsConsole : ObservableObject
     {
         Paused = !Paused;
         _frozen = Paused ? _lines.ToArray() : null;
-        _waiting = 0;
-        PauseText = Paused ? "Výpis pozastaven" : "";
-        Refresh();
+        _resolvedDuringPause.Clear();
+        _pausedAfter = _sequence;
+        _pausedAt = _time.ToLocalTime();
+        if (Paused) UpdateCount();
+        else Refresh();
     }
 
     [RelayCommand]
     private void Clear()
     {
+        _resolvedDuringPause.Clear();
         _lines.Clear();
-        if (Paused) TogglePause();
+        _clearedThrough = 0;
+        ResetInput();
+        Paused = false;
+        _frozen = null;
         Refresh();
     }
 
     internal void Reset()
     {
+        SessionRevision++;
         _source = null;
+        _lastLive = null;
+        Reconnecting = false;
+        ConnectionLabel = ReadySummary = "";
         _agent = null;
         _access = null;
         _epoch = default;
         _states.Clear();
         Services = [];
+        _log = null;
         Clear();
         Selected = null;
-        Search = Day = "";
+        LogService = null;
+        ServiceSummary = PlayerSummary = WarningSummary = Countdown = "";
+        HasWarnings = false;
+        Search = Day = Started = "";
         ProblemsOnly = false;
     }
 
@@ -123,37 +212,59 @@ public sealed partial class OperationsConsole : ObservableObject
         if (_access != null && _access != access) Reset();
         _access = access;
         _time = frame.ServerNow;
+        if (Started == "") Started = _time.ToLocalTime().ToString("d. M. yyyy  ·  HH:mm:ss");
         var day = _time.ToLocalTime().ToString("d. M. yyyy");
-        if (Day.Length != 0 && Day != day) Write("DATUM", day);
+        if (Day.Length != 0 && Day != day) Write("DATE", day);
         Day = day;
         if (_epoch != default && _epoch != frame.Cursor.ServerEpoch)
         {
             _states.Clear();
-            Write("SPOJENÍ", "Orchestrátor zahájil novou relaci.");
+            _lastLive = null;
+            foreach (var item in Services) { item.PendingAction = null; item.Registration = null; item.StoppedAt = null; item.ProcessMeasured = null; }
+            Write("CONNECTION", "New Orchestrator session.");
         }
         _epoch = frame.Cursor.ServerEpoch;
         if (_source != frame.Source)
         {
-            Write("SPOJENÍ", frame.Source switch
+            Write("CONNECTION", frame.Source switch
             {
-                MonitoringSource.Live => _source == null ? "Připojeno k Orchestrátoru." : "Příjem aktuálních dat obnoven.",
-                MonitoringSource.Delayed => "Data přicházejí se zpožděním.",
-                MonitoringSource.Synchronizing => "Probíhá synchronizace služeb.",
-                _ => "Spojení přerušeno. Čekáme na obnovení."
+                MonitoringSource.Live => _source == null ? "Connected to Orchestrator." : "Live monitoring resumed.",
+                MonitoringSource.Delayed => "Monitoring data delayed.",
+                MonitoringSource.Synchronizing => "Synchronizing services.",
+                _ => "Connection lost. Waiting to reconnect."
             }, attention: frame.Source is MonitoringSource.Offline or MonitoringSource.Delayed);
             _source = frame.Source;
         }
         var sorted = rows.OrderBy(r => r.GroupId == 0).ThenBy(r => r.GroupId).ThenBy(r => r.Target.Type)
             .ThenBy(r => r.Target.Number).ToArray();
-        if (Services.Length != sorted.Length || Services.Where((s, i) => s.Row != sorted[i] || s.Target != sorted[i].Target ||
-            s.Section != Section(i)).Any())
+        if (Services.Length != sorted.Length || Services.Where((s, i) => s.Row != sorted[i] || s.Target != sorted[i].Target).Any())
         {
             var original = Selected?.Target;
-            Services = sorted.Select((row, i) => new ConsoleService(row, Section(i))).ToArray();
+            var filter = LogService?.Target;
+            var existing = Services.ToDictionary(s => s.Target);
+            Services = sorted.Select(row => new ConsoleService(row)
+            {
+                Registration = existing.GetValueOrDefault(row.Target)?.Registration,
+                StoppedAt = existing.GetValueOrDefault(row.Target)?.StoppedAt,
+                PendingAction = existing.GetValueOrDefault(row.Target)?.PendingAction
+            }).ToArray();
             Selected = Services.FirstOrDefault(s => s.Target == original);
+            LogService = Services.FirstOrDefault(s => s.Target == filter);
             foreach (var key in _states.Keys.Where(id => Services.All(r => r.Target.Id != id)).ToArray()) _states.Remove(key);
         }
-        string? Section(int i) => i == 0 || sorted[i - 1].GroupId != sorted[i].GroupId ? sorted[i].ServiceGroup : null;
+        foreach (var service in Services)
+        {
+            service.Live = frame.Source == MonitoringSource.Live;
+            if (!service.Live) continue;
+            if (service.Row.IsPatch && frame.Services.TryGetValue(service.Target.Id, out var patch) &&
+                frame.AgentFor(patch) is { Link: AgentLink.Live, LastReportUtc: { } at, Process: not AgentProcess.Unknown } report)
+            {
+                service.ProcessMeasured = at.AddMilliseconds(-report.SampleAgeMs);
+                if (service.StoppedAt < service.ProcessMeasured) service.StoppedAt = null;
+            }
+            ObserveRegistration(frame, service);
+        }
+        UpdateSummary(frame);
         if (frame.Source == MonitoringSource.Live)
         {
             var agent = frame.Agent?.Link ?? frame.AgentServices.Values.FirstOrDefault()?.Link;
@@ -161,95 +272,119 @@ public sealed partial class OperationsConsole : ObservableObject
             {
                 Write("AGENT", agent switch
                 {
-                    AgentLink.Live => "Agent je připojený.", AgentLink.Delayed => "Hlášení agenta mají zpoždění.",
-                    AgentLink.Synchronizing => "Agent synchronizuje služby.", AgentLink.Offline => "Agent je odpojený.",
-                    _ => "Spojení agenta nelze ověřit."
+                    AgentLink.Live => "Agent connected.", AgentLink.Delayed => "Agent reports delayed.",
+                    AgentLink.Synchronizing => "Agent synchronizing services.", AgentLink.Offline => "Agent offline.",
+                    _ => "Agent connection unverified."
                 }, attention: agent is not (AgentLink.Live or AgentLink.Synchronizing));
                 _agent = agent;
             }
+            var initial = _states.Count == 0;
+            if (initial && Services.Length != 0) InitialStatus();
             foreach (var row in sorted)
-                if (frame.Services.TryGetValue(row.Id, out var service)) ObserveService(frame, row, service);
+                if (frame.Services.TryGetValue(row.Id, out var service)) ObserveService(frame, row, service, initial);
         }
-        if (!Paused) Redraw();
+        if (!Paused && _log?.Since != null && Events.Any(e => !Visible(e))) Refresh();
+        UpdateCount();
     }
 
-    private void ObserveService(MonitoringFrame frame, ServiceRowViewModel row, Service service)
+    private void ObserveService(MonitoringFrame frame, ServiceRowViewModel row, Service service, bool initial)
     {
-        var registration = "";
-        if (row.IsMap)
-        {
-            var worlds = frame.Services.Values.Where(x => x.GroupId == service.GroupId && x.TypeId == (byte)InstanceServiceKind.World).Take(2).ToArray();
-            if (worlds is [var world] && frame.Samples.TryGetValue(world.Id, out var sample) &&
-                WorldRegistration.IsCurrent(world, sample, frame.ServerNow, service.ConnectedAtUtc))
-                registration = sample.RegisteredMaps!.Any(m => m.InstanceId == service.InstanceId)
-                    ? "Registrace ve Worldu potvrzena" : "Registrace ve Worldu chybí";
-        }
-        var issues = string.Join(". ", row.Issues.Select(i => i.Title));
-        var mode = row.HasAutomation ? row.Restart : "";
+        var item = Services.First(s => s.Target.Id == row.Id);
+        var registration = item.Registration == null ? "" : item.Missing ? "World registration missing" : "World registration confirmed";
+        var issues = string.Join(". ", row.Issues.Select(i => TerminalHealth.Issue(i.Problem.Code)));
+        var mode = service.Automation is { } rule
+            ? $"Recovery {(rule.Recovery ? "on" : "off")} · Maintenance {(rule.Maintenance ? "on" : "off")}" : "";
         var state = new State(row.Target, service.Binding?.RegisteredId, service.Binding?.ProcessIdentity, service.LinkGeneration,
             row.Health, row.NavigationStatus, issues, mode, registration);
         var last = _states.GetValueOrDefault(service.Id);
         if (last == state) return;
         _states[service.Id] = state;
-        var warning = row.HasIssue || row.Outage || row.Caution;
-        if (last == null || last.Target != row.Target || last.Registration != state.Registration ||
-            last.Status != state.Status || last.Issues != issues || last.Health != row.Health)
+        var warning = item.NeedsAttention;
+        if (!initial && (last == null || last.Target != row.Target || last.Registration != state.Registration ||
+            last.Status != state.Status || last.Issues != issues || last.Health != row.Health))
         {
-            var detail = issues.Length > 0 ? issues : row.StateLabel;
-            if (issues.Length == 0 && service.LinkState == "NotConfigured") detail += " · CT nenastaveno";
-            Write(warning ? "POZOR" : "STAV", detail, row.Id, warning);
+            var detail = issues.Length > 0 ? issues : item.Status;
+            if (issues.Length == 0 && service.LinkState == "NotConfigured") detail += " · Control channel not configured";
+            Write(row.Outage ? "FAILURE" : warning ? "WARNING" : "STATE", detail, row.Id, warning);
         }
-        else if (last.Process != null && state.Process != null && last.Process != state.Process)
-            Write("PROCES", "Změnila se identita procesu.", row.Id);
+        else if (last?.Process != null && state.Process != null && last.Process != state.Process)
+            Write("PROCESS", "Process identity changed.", row.Id);
         if (last != null && state.Link > last.Link && service.LinkState == "Connected")
-            Write("SPOJENÍ", "Navázáno nové spojení CT.", row.Id);
-        if (last != null && last.Mode != mode && mode.Length > 0) Write("REŽIM", mode, row.Id);
-        if (last?.RegistrationText != registration && registration.Length > 0)
-            Write("WORLD", registration, row.Id, registration.EndsWith("chybí", StringComparison.Ordinal));
+            Write("CONNECTION", "Control channel reconnected.", row.Id);
+        if (last != null && last.Mode != mode && mode.Length > 0) Write("MODE", mode, row.Id);
+        if (item.Registration?.Operation == null && last?.RegistrationText != registration && registration.Length > 0)
+            Write("WORLD", registration, row.Id, item.Missing);
     }
 
-    internal void Submit(ServiceActionPlan plan, string action, DateTimeOffset now)
+    internal void Submit(Guid operation, ServiceActionPlan plan, DateTimeOffset now)
     {
         if (_access == null) return;
         _time = now;
-        Write("POKYN", $"Odesíláme pokyn „{action}“.", plan.ServiceId);
-        if (!Paused) Redraw();
+        // Keep the entire operation visible, even when the previous query was for another service.
+        if (_log != null || ProblemsOnly || LogService != null && LogService.Target.Id != plan.ServiceId) ResetFilter();
+        foreach (var target in Services.Where(s => s.Target.Id == plan.ServiceId)) target.PendingAction = operation;
+        UpdateWarnings();
+        Write("SUBMIT", $"{plan.Action} requested.", plan.ServiceId, operation: operation);
+        UpdateCount();
     }
 
-    internal void Report(HistoryRow row, HistoryRow? previous, uint serviceId, DateTimeOffset now)
+    internal void Report(HistoryRow row, HistoryRow? previous, uint serviceId, DateTimeOffset now, ServiceVerificationScope? scope = null)
     {
         if (_access == null) return;
         _time = now;
+        void Log(string kind, string message, bool attention = false, DateTimeOffset? at = null) =>
+            Write(kind, message, serviceId, attention, at, row.Id);
         var p = row.Progress;
         var old = previous?.Progress;
+        foreach (var item in Services)
+        {
+            if (row.Pending && item.Target.Id == serviceId) item.PendingAction = row.Id;
+            else if (!row.Pending && item.PendingAction == row.Id) item.PendingAction = null;
+            if (p?.Verification is { } result && result.Checks.FirstOrDefault(s => s.ServiceId == item.Target.Id &&
+                s.Kind == VerificationKind.Registration && s.State is VerificationState.Confirmed or VerificationState.Missing) is { } step)
+            {
+                var generation = scope?.Maps.FirstOrDefault(m => m.Id == item.Target.Id)?.PreviousGeneration;
+                UpdateRegistration(item, new(result.EvaluatedAt, step.State == VerificationState.Missing, row.Id,
+                    result.Readiness == ServiceReadiness.Pending, scope?.WorldLink, generation));
+            }
+            else if (!row.Pending && item.Registration is { Pending: true } evidence && evidence.Operation == row.Id)
+                item.Registration = evidence with { Pending = false };
+        }
+        UpdateWarnings();
         if (p == null)
         {
             if (row.Status == "Ověřuji výsledek" || !row.Pending)
-                Write(row.Pending ? "ČEKÁNÍ" : "POZOR", row.Detail, serviceId, !row.Pending);
+                Log(row.Pending ? "WAIT" : row.Status is "Failed" or "Rejected" ? "FAILURE" : "WARNING", row.TerminalDetail ?? (row.Pending ? "No reply. Checking by ID without resubmitting." : row.Detail), !row.Pending);
         }
         else
         {
-            if (old == null) Write("PŘIJATO", "Orchestrátor přijal požadavek.", serviceId, at: p.AcceptedUtc);
+            if (old == null) Log("ACCEPTED", "Orchestrator accepted the request.", at: p.AcceptedUtc);
             if (old?.StartedUtc == null && p.StartedUtc != null && p.ServiceId != 0)
-                Write("ZÁSAH", "Zahájeno provádění příkazu.", serviceId, at: p.StartedUtc);
+                Log("EXEC", "Execution started.", at: p.StartedUtc);
             if (old?.CommandState != p.CommandState && p.CommandState != "Accepted")
-                Write(p.CommandState == "Applied" ? "ZÁSAH" : "POZOR",
-                    p.CommandState == "Applied" ? "Příkaz proveden." : row.Caption + " · " + row.Summary.Split('\n').Last(),
-                    serviceId, p.CommandState != "Applied", p.CompletedUtc);
+                Log(p.CommandState == "Applied" ? "EXEC" : p.CommandState is "Failed" or "Rejected" ? "FAILURE" : "WARNING",
+                    p.CommandState == "Applied" ? "Execution completed." : row.TerminalDetail ?? TerminalHealth.Execution(p.CommandState),
+                    p.CommandState != "Applied", p.CompletedUtc);
             if (p.Verification is { } check)
             {
                 foreach (var step in check.Checks)
                 {
                     if (old?.Verification?.Checks.Any(s => s.Kind == step.Kind && s.ServiceId == step.ServiceId && s.State == step.State) == true) continue;
                     var warning = step.State is VerificationState.Changed or VerificationState.Missing;
-                    Write(warning ? "POZOR" : "KONTROLA", VerificationText.Check(step), serviceId, warning, step.MeasuredUtc);
+                    var recovered = step.Kind == VerificationKind.Registration && step.State == VerificationState.Confirmed &&
+                        old?.Verification?.Checks.Any(s => s.ServiceId == step.ServiceId && s.Kind == step.Kind &&
+                            s.State == VerificationState.Missing) == true;
+                    var message = TerminalHealth.Check(step);
+                    Write(warning ? "WARNING" : recovered ? "RESTORED" : step.State == VerificationState.Confirmed ? "CHECK" : "INFO", message,
+                        serviceId, warning, step.MeasuredUtc, row.Id, step.ServiceId,
+                        step.Kind == VerificationKind.Registration && step.State == VerificationState.Missing);
                 }
                 if (old?.Verification?.Readiness != check.Readiness)
-                    Write(p.RequiresAttention ? "POZOR" : p.Pending ? "ČEKÁNÍ" : "HOTOVO",
-                        VerificationText.Summary(check), serviceId, p.RequiresAttention, check.EvaluatedAt);
+                    Log(check.Readiness == ServiceReadiness.Failed ? "FAILURE" : p.RequiresAttention ? "WARNING" : p.Pending ? "WAIT" : check.Readiness == ServiceReadiness.ProcessOnly ? "INFO" : "DONE",
+                        TerminalHealth.Summary(check.Readiness), p.RequiresAttention, check.EvaluatedAt);
             }
         }
-        if (!Paused) Redraw();
+        UpdateCount();
     }
 }
 
@@ -257,13 +392,5 @@ public sealed partial class Workspace
 {
     public OperationsConsole Output { get; } = new();
 
-    [RelayCommand]
     private void OpenConsole() => OpenModule(8);
-
-    [RelayCommand]
-    private void ConsoleDetail()
-    {
-        if (Output.Selected is { } item && !InspectTarget(item.Target.Id, expected: item.Target))
-            Message = "Vybraná služba už není dostupná.";
-    }
 }

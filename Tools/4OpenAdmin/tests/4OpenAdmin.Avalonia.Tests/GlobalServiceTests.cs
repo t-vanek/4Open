@@ -30,7 +30,7 @@ public partial class WorkspaceTests
         Assert.Equal(1, session.Submissions);
         Assert.Equal(0, session.Reads);
         Assert.Contains("uvolnit rezervaci", vm.OperationWarning!.Context);
-        var window = new MainWindow(vm) { Width = 860, Height = 650 };
+        var window = new ModuleTestWindow(vm) { Width = 860, Height = 650 };
         window.Show();
         Render(window, "reservation-review-860");
         window.Close();
@@ -86,7 +86,7 @@ public partial class WorkspaceTests
         session.Frame = GlobalFrame();
         var vm = new Workspace { EnvironmentName = "4Open Docker", JournalRoot = Directory.CreateTempSubdirectory().FullName };
         await vm.Attach(session);
-        var window = new MainWindow(vm) { Width = width, Height = height };
+        var window = new ModuleTestWindow(vm) { Width = width, Height = height };
         window.Show();
         var view = vm.Services;
         Assert.Equal(3, session.Frame.GlobalServices.Count());
@@ -134,7 +134,7 @@ public partial class WorkspaceTests
         session.Frame = f with { Services = f.Services.SetItem(patch.Id, patch), Agent = agent };
         var vm = new Workspace { EnvironmentName = "4Open Lab", JournalRoot = Directory.CreateTempSubdirectory().FullName };
         await vm.Attach(session);
-        var window = new MainWindow(vm) { Width = width, Height = height };
+        var window = new ModuleTestWindow(vm) { Width = width, Height = height };
         window.Show();
         var view = vm.Services;
         view.Query = "P01";

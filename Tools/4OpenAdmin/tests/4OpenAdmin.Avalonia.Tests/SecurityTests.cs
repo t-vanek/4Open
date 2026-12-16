@@ -68,7 +68,7 @@ public partial class WorkspaceTests
     public async Task SecurityPanelSeparatesPersonalAndAdminActions()
     {
         var vm=new Workspace();
-        var w=new MainWindow(vm){Width=860,Height=650};
+        var w=new ModuleTestWindow(vm){Width=860,Height=650};
         w.Show();
         await vm.Attach(new SecuritySession());
         vm.Page=5;

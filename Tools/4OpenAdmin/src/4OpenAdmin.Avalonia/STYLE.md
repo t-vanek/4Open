@@ -10,9 +10,13 @@ Na přehledu služby odlišujte údržbu od výpadku. Uveďte skutečný stav pr
 
 V náhledu ponechte viditelný název instance, službu, skupinu, známé počty hráčů nebo spojení a konkrétní důsledek akce. Rozlišujte přímý zásah od možného dopadu na ostatní služby. Při ztrátě ověřeného cíle zrušte možnost potvrzení.
 
-## Jednotná navigace
+## Okno po přihlášení
 
-Ve všech modulech ponechte horní lištu o výšce 64 bodů. Zleva následuje logo, historie a drobečková cesta. Cesta začíná provozní konzolí a pokračuje názvem instance. Na úzké liště zastupuje konzoli ikona s nápovědou. V samotné konzoli je název připojené instance vpravo nahoře. Aktuální položku zvýrazněte zlatě. Předchozí položky otevírají rodiče. Pokud se cesta nevejde, skryjte kolekce do nabídky **···**. Přednost mají instance, název serveru a celé číslo služby. Vpravo ponechte stav spojení, Nástroje a zvoneček. Minimální velikost okna je 860 × 650 bodů.
+Minimální velikost je 860 × 650 bodů. Horní lišta obsahuje logo, název prostředí a odhlášení. Pod ní zabírá celou plochu jeden terminál. Stav připojení a upozornění patří na spodní lištu. Při ztrátě oprávnění skryjte konzoli a zobrazte stručný důvod s možností odhlásit se.
+
+## Dřívější moduly v testovacím projektu
+
+Následující pravidla až po oddíl **Provozní konzole** popisují starší rozhraní v testovacích scénářích.
 
 ## Instance, server a infrastruktura
 
@@ -166,8 +170,10 @@ Horní karta zobrazuje stav z posledního hlášení. Historie používá minul�
 
 ## Provozní konzole
 
-Na pracovní ploše relace patří levý sloupec ovládacímu panelu se službami a střed živému výpisu. Výběr služby nahradí nadpis konzole názvem služby. U názvu musí zůstat dostupný detail a podle oprávnění tlačítko **Spravovat** nebo informace o omezení. Ověřte snímky `console-selected`, `console-review`, `console-pending` a `console-control` i při šířce 860 bodů. Stejná ikona, název a stav služby se použijí v detailu. Název skupiny se v celkovém výpisu uvádí u každé služby herního serveru. Po výběru služby jej ponechte v záhlaví. Použijte písmo s pevnou šířkou a čas na začátku řádku. Zachovejte výběr textu, čitelné zalomení a nápovědy ovládacích prvků. Vykreslete stavy `console-home`, `console-paused` a `console-events` pro šířky 860 a 1 200 bodů.
+Jedna instance má jednu konzoli přes celou šířku okna. Při připojení vypište služby ve skupinách podle herního serveru. Trvale ponechte viditelný jediný příkazový řádek a spodní lištu se stavem spojení, počty služeb, hráčů a upozornění. Cíl zásahu je součástí příkazu. Název služby ve výpisu zkraťte jen tehdy, když je jednoznačný.
+
+Terminál používá tmavé pozadí, písmo s pevnou šířkou a souvislý výpis bez čar. Čas a značky jako `[EXEC]`, `[WARN]` a `[DONE]` odlište barvou. Zprávu zalomte, celý zdroj a ID ponechte v detailu. Zelená příkazová výzva navazuje na poslední řádek. Spodní lišta má výšku 32 bodů. Vlevo jsou spojení, připravené služby a hráči. Vpravo mají klávesy samostatné rámečky o výšce 20 bodů s výraznějším spodním okrajem. Mezi Ctrl a F ponechte samostatné plus. V běžném stavu zobrazte F8 Pause, Ctrl+F Search a F1 Help. Při výpadku nebo problému mají přednost čas posledního snímku a počet dotčených služeb. Pauzu označte F8 Resume s počtem nových řádků. Esc Close zavře aktivní prvek, Esc Cancel zruší náhled. U příkazu zobrazte kód a platnost ve výpisu, zbývající sekundy ve spodní liště. Názvy služeb v tabulce odlište azurovou barvou. Zelená potvrzuje ověřený stav. Varování a chyby rozlište i textem `[WARN]` a `[ERROR]`. Příkazy a výstup terminálu jsou anglicky. Pro kontrolu výjimek použijte také `console-degraded`, `console-verification`, `console-invalid` a `console-empty`. Zkontrolujte `console-terminal`, `console-preview`, `console-running`, `console-help`, `console-warning`, `console-paused`, `console-clear` a `console-home` při šířkách 860 i 1 200 bodů.
 
 ## Průběh zásahu
 
-Při potvrzení v detailu se výběr změní na nemodální panel vpravo pod navigací. Na konzoli ponechte živý výpis čitelný a panel otevírejte přes **Průběh** pod výpisem. Zachovejte označení původní instance, skupiny a služby. Pod výsledkem zobrazte kroky a čas každého pozorování. Odkazy na závislosti, historii a skrytí musí zůstat dostupné i při dlouhém seznamu Map. Během zobrazení panelu neopakujte stejný výsledek v liště přehledu. Po skrytí nabídněte návrat k průběhu. Ve stavech `verification-wait-1200`, `verification-result-1200`, `verification-wait-860` a `verification-result-860` zkontrolujte klávesu Esc, čas, stav registrace a přechod do závislostí původního cíle.
+Průběh zapisujte přímo do výpisu. Zachovejte označení původní instance, skupiny a služby. Oddělte výsledek příkazu od ověření dostupnosti služby. Kontrolujte také snímky `console-restricted-860` a `console-readonly-860`.

@@ -32,7 +32,7 @@ public partial class WorkspaceTests
         var vm = new Workspace { EnvironmentName = "4Open Docker", Endpoint = "sensitive-host" };
         var session = new LinkSession();
         await vm.Attach(session);
-        var window = new MainWindow(vm) { Width = width, Height = height };
+        var window = new ModuleTestWindow(vm) { Width = width, Height = height };
         window.Show();
         vm.Page = 4;
         await vm.Tick();

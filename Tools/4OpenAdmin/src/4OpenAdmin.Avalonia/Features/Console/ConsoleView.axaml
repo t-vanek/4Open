@@ -1,134 +1,187 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="using:FourOpen.Admin.Desktop" x:Class="FourOpen.Admin.Desktop.ConsoleView" x:DataType="d:Workspace">
   <UserControl.Styles>
-    <Style Selector="Button.source">
-      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+    <Style Selector="Button.bar"><Setter Property="MinHeight" Value="36"/><Setter Property="Padding" Value="11,7"/><Setter Property="FontSize" Value="13"/></Style>
+    <Style Selector="ListBoxItem">
       <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="Margin" Value="0"/>
+      <Setter Property="MinHeight" Value="0"/>
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Background="{TemplateBinding Background}">
+            <Grid>
+              <ContentPresenter Background="Transparent" Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}" HorizontalContentAlignment="Stretch"/>
+              <Border Width="3" HorizontalAlignment="Left" Background="{DynamicResource Gold}" IsVisible="{TemplateBinding IsSelected}"/>
+            </Grid>
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="ListBoxItem:pointerover"><Setter Property="Background" Value="{DynamicResource Raised}"/></Style>
+    <Style Selector="ListBoxItem:selected"><Setter Property="Background" Value="#30445A"/></Style>
+    <Style Selector="Button.tool">
       <Setter Property="Background" Value="Transparent"/>
       <Setter Property="BorderThickness" Value="0"/>
-      <Setter Property="Padding" Value="12,9"/>
-      <Setter Property="Margin" Value="0,1"/>
+      <Setter Property="Foreground" Value="#ABC1D9"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="Padding" Value="7,4"/>
+      <Setter Property="MinHeight" Value="30"/>
     </Style>
-    <Style Selector="Button.source.chosen"><Setter Property="Background" Value="{DynamicResource Selection}"/></Style>
-    <Style Selector="Button.source.chosen TextBlock.name"><Setter Property="Foreground" Value="{DynamicResource Gold}"/></Style>
-    <Style Selector="Ellipse.led"><Setter Property="Width" Value="7"/><Setter Property="Height" Value="7"/><Setter Property="Fill" Value="{DynamicResource Muted}"/></Style>
-    <Style Selector="Ellipse.led.up"><Setter Property="Fill" Value="{DynamicResource Jade}"/></Style>
-    <Style Selector="Ellipse.led.warn"><Setter Property="Fill" Value="{DynamicResource Amber}"/></Style>
-    <Style Selector="Ellipse.led.down"><Setter Property="Fill" Value="{DynamicResource Danger}"/></Style>
-    <Style Selector="Button.bar"><Setter Property="MinHeight" Value="36"/><Setter Property="Padding" Value="11,7"/><Setter Property="FontSize" Value="13"/></Style>
-    <Style Selector="TextBox.output /template/ Border#PART_BorderElement">
-      <Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0"/>
+    <Style Selector="TextBlock.kind"><Setter Property="Foreground" Value="#58D8FF"/></Style>
+    <Style Selector="TextBlock.action"><Setter Property="Foreground" Value="#B899FA"/></Style>
+    <Style Selector="TextBlock.waiting, TextBlock.warning"><Setter Property="Foreground" Value="#FFB355"/></Style>
+    <Style Selector="TextBlock.resolved, TextBlock.success"><Setter Property="Foreground" Value="#61EBAD"/></Style>
+    <Style Selector="TextBlock.error"><Setter Property="Foreground" Value="#FF8077"/></Style>
+    <Style Selector="TextBlock.note"><Setter Property="Foreground" Value="#9CB4CE"/></Style>
+    <Style Selector="TextBlock.prompt"><Setter Property="Foreground" Value="#69E6AE"/><Setter Property="FontWeight" Value="Bold"/></Style>
+    <Style Selector="TextBox#CommandLine:focus /template/ Border#PART_BorderElement, TextBox#CommandLine:pointerover /template/ Border#PART_BorderElement">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
     </Style>
+    <Style Selector="Border.divider">
+      <Setter Property="VerticalAlignment" Value="Center"/>
+      <Setter Property="BorderBrush" Value="#354459"/>
+      <Setter Property="BorderThickness" Value="1,0,0,0"/>
+      <Setter Property="Margin" Value="10,0,0,0"/>
+      <Setter Property="Padding" Value="10,0,0,0"/>
+    </Style>
+    <Style Selector="Button.keyAction">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="MinHeight" Value="30"/>
+      <Setter Property="Padding" Value="6,0"/>
+      <Setter Property="FontWeight" Value="Normal"/>
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Foreground" Value="#A4BAD0"/>
+    </Style>
+    <Style Selector="StackPanel.keys">
+      <Setter Property="Orientation" Value="Horizontal"/>
+      <Setter Property="Spacing" Value="6"/>
+    </Style>
+    <Style Selector="StackPanel.keys TextBlock"><Setter Property="VerticalAlignment" Value="Center"/></Style>
+    <Style Selector="Border.keycap">
+      <Setter Property="Background">
+        <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+          <GradientStop Offset="0" Color="#304055"/>
+          <GradientStop Offset="1" Color="#253345"/>
+        </LinearGradientBrush>
+      </Setter>
+      <Setter Property="BorderBrush" Value="#53667D"/>
+      <Setter Property="BorderThickness" Value="1,1,1,2"/>
+      <Setter Property="CornerRadius" Value="4"/>
+      <Setter Property="Height" Value="20"/>
+      <Setter Property="MinWidth" Value="20"/>
+      <Setter Property="Padding" Value="5,0"/>
+    </Style>
+    <Style Selector="Border.keycap TextBlock">
+      <Setter Property="HorizontalAlignment" Value="Center"/>
+      <Setter Property="FontFamily" Value="avares://Avalonia.Fonts.Inter/Assets#Inter"/>
+      <Setter Property="FontSize" Value="11"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Foreground" Value="#D4EAFF"/>
+    </Style>
+    <Style Selector="Button.keyAction.emphasis TextBlock"><Setter Property="Foreground" Value="#FFBD69"/></Style>
+    <Style Selector="Button.keyAction.emphasis Border.keycap"><Setter Property="BorderBrush" Value="#BD9158"/></Style>
+    <Style Selector="Button.keyAction:pointerover Border.keycap"><Setter Property="BorderBrush" Value="#63D6FF"/></Style>
+    <Style Selector="Button.keyAction:pressed Border.keycap"><Setter Property="BorderThickness" Value="1,2,1,1"/></Style>
   </UserControl.Styles>
-  <Grid ColumnDefinitions="230,*">
-    <Border BorderBrush="{DynamicResource Stroke}" BorderThickness="0,0,1,0" Background="#0F1B2A" Padding="12,16,12,10">
-      <Grid RowDefinitions="Auto,Auto,*,Auto">
-        <TextBlock Classes="heading" Text="Ovládací panel" FontSize="22" Margin="11,0,0,12"/>
-        <Button Grid.Row="1" Name="ConsoleAll" Classes="source" Classes.chosen="{Binding !Output.HasSelection}"
-                Command="{Binding Output.FilterCommand}" ToolTip.Tip="Zobrazit události celé instance." AutomationProperties.Name="Celá instance">
-          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="11">
-            <Path Classes="panelIcon" Data="{DynamicResource OverviewIcon}" Width="16" Height="16"/>
-            <TextBlock Grid.Column="1" Classes="name" Text="Celá instance" FontSize="14"/>
-            <TextBlock Grid.Column="2" Classes="caption" Text="{Binding Output.Services.Length}"/>
+  <Grid RowDefinitions="*,Auto" Background="#0B0F15"
+        TextElement.FontFamily="Consolas, Cascadia Mono, DejaVu Sans Mono, Liberation Mono" TextElement.FontSize="14">
+    <Grid RowDefinitions="Auto,*,Auto,Auto" Margin="20,12,14,8">
+      <StackPanel Spacing="6">
+        <Grid IsVisible="{Binding Output.HasFilter}" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
+          <TextBlock Text="Filter" Classes="note" VerticalAlignment="Center"/>
+          <TextBlock Grid.Column="1" Text="{Binding Output.Heading}" Foreground="#FFD078" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+          <TextBlock Grid.Column="2" Text="Warnings only" Classes="warning" IsVisible="{Binding Output.ProblemsOnly}" VerticalAlignment="Center"/>
+          <Button Grid.Column="3" Name="ConsoleAll" Classes="tool" Content="× Reset filter" Click="ClearFilter"/>
+        </Grid>
+        <Grid Name="SearchBar" IsVisible="False" ColumnDefinitions="*,Auto,Auto" Margin="0,0,0,6">
+          <TextBox Name="ConsoleSearch" IsUndoEnabled="False" MaxLength="120" Text="{Binding Output.Search}" Watermark="Hledat ve výpisu"
+                   MinHeight="30" Padding="9,4" FontSize="13" AutomationProperties.Name="Hledat ve výpisu"/>
+          <Button Grid.Column="1" Name="WarningFilter" Classes="tool" Content="Warnings only" Click="Warnings"/>
+          <Button Grid.Column="2" Name="MoreOutput" Classes="tool" Content="Output…" Click="ToggleOptions"
+                  ToolTip.Tip="Ctrl+Shift+E · Kopírovat, uložit nebo vyčistit výpis"/>
+        </Grid>
+        <StackPanel Name="OutputOptions" IsVisible="False" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+          <Button Name="CopyOutput" Classes="bar" Content="Kopírovat" IsEnabled="{Binding Output.HasEvents}" Click="CopyOutputText"/>
+          <Button Classes="bar" Click="ExportText" IsEnabled="{Binding Output.HasEvents}" Content="Uložit TXT" ToolTip.Tip="Uložit všechny zobrazené události do textového souboru"/>
+          <Button Classes="bar" Click="ExportJson" IsEnabled="{Binding Output.HasEvents}" Content="Uložit JSON" ToolTip.Tip="Uložit zobrazené události včetně identifikátorů"/>
+          <Button Classes="bar" Name="ClearOutput" Click="AskClear" IsEnabled="{Binding Output.HasHistory}" Content="Vyčistit výpis…" ContentTemplate="{d:IconLabel ClearIcon}"/>
+        </StackPanel>
+        <Grid Name="ClearReview" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8" IsVisible="False">
+          <TextBlock Text="Smazat výpis všech služeb včetně skrytých řádků? Historie zásahů zůstane." TextWrapping="Wrap" FontSize="13" VerticalAlignment="Center"/>
+          <Button Grid.Column="1" Name="CancelClear" Classes="bar" Click="CloseOptions" Content="Zrušit"/>
+          <Button Grid.Column="2" Classes="bar danger" Name="ConfirmClear" Click="ClearSession" Content="Vyčistit vše"/>
+        </Grid>
+      </StackPanel>
+      <Grid Grid.Row="1" RowDefinitions="Auto,*,Auto" VerticalAlignment="Top">
+        <Grid IsVisible="{Binding Output.ShowIntro}" ColumnDefinitions="Auto,*" Margin="0,6,0,15" ColumnSpacing="22">
+          <TextBlock Foreground="#FFCB70" FontFamily="Consolas" FontSize="11" LineHeight="11" Text="██╗  ██╗ ██████╗ ██████╗ ███████╗███╗   ██╗&#10;██║  ██║██╔═══██╗██╔══██╗██╔════╝████╗  ██║&#10;███████║██║   ██║██████╔╝█████╗  ██╔██╗ ██║&#10;╚════██║██║   ██║██╔═══╝ ██╔══╝  ██║╚██╗██║&#10;     ██║╚██████╔╝██║     ███████╗██║ ╚████║&#10;     ╚═╝ ╚═════╝ ╚═╝     ╚══════╝╚═╝  ╚═══╝"/>
+          <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+            <TextBlock Text="{Binding EnvironmentLabel, StringFormat='4OpenAdmin  /  {0}'}" TextTrimming="CharacterEllipsis" Foreground="#E8F0FB"/>
+            <TextBlock Text="{Binding Output.Started}" Classes="note" FontSize="13"/>
+            <TextBlock Text="Tab / Shift+Tab complete  ·  Ctrl+R history" Classes="note" FontSize="13"/>
+          </StackPanel>
+        </Grid>
+        <ListBox Grid.Row="1" Name="LogEvents" ItemsSource="{Binding Output.Events}" SelectedItem="{Binding Output.SelectedEvent, Mode=TwoWay}"
+                 Background="Transparent" BorderThickness="0" Padding="0" SelectionMode="Multiple"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                 AutomationProperties.Name="Živý výpis událostí">
+          <ListBox.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel/></ItemsPanelTemplate></ListBox.ItemsPanel>
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="d:ConsoleEvent">
+              <Grid ToolTip.Tip="{Binding Detail}" Margin="0,2,6,2">
+                <Grid ColumnDefinitions="Auto,Auto,Auto,*" ColumnSpacing="8" IsVisible="{Binding Log}">
+                  <TextBlock Text="{Binding Time}" Classes="note"/>
+                  <TextBlock Grid.Column="1" Width="58" Text="{Binding Label}" Classes="kind" Classes.error="{Binding Error}" Classes.warning="{Binding Warning}"
+                             Classes.action="{Binding Action}" Classes.success="{Binding Success}" Classes.waiting="{Binding Waiting}"/>
+                  <TextBlock Grid.Column="2" Text="{Binding SourceLabel}" Foreground="#5ED9FD" MinWidth="70" MaxWidth="154" TextTrimming="CharacterEllipsis"/>
+                  <TextBlock Grid.Column="3" TextWrapping="Wrap" Classes.warning="{Binding Warning}" Classes.error="{Binding Error}" Classes.resolved="{Binding Resolved}"><Run Text="{Binding Operation}" Foreground="#97BFE7"/><Run Text="{Binding Description}"/></TextBlock>
+                </Grid>
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" Margin="0,9,0,2" IsVisible="{Binding Prompt}">
+                  <TextBlock Text="{Binding Service}" Classes="prompt" MaxWidth="260" TextTrimming="CharacterEllipsis"/>
+                  <TextBlock Grid.Column="1" Text="{Binding Message}" FontWeight="Bold" TextWrapping="Wrap"/>
+                </Grid>
+                <TextBlock TextWrapping="Wrap" IsVisible="{Binding PlainText}" Classes.note="{Binding Note}"
+                           Classes.success="{Binding Success}" Classes.warning="{Binding Warning}" Classes.error="{Binding Error}" Classes.action="{Binding Action}" Classes.waiting="{Binding Waiting}"><Run Text="{Binding Highlight}" Foreground="#5ED9FD"/><Run Text="{Binding Body}"/></TextBlock>
+              </Grid>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+        <StackPanel Grid.Row="2" Margin="0,5,0,0">
+          <StackPanel IsVisible="{Binding !Output.HasEvents}">
+            <TextBlock Text="No matching events." Classes="note" IsVisible="{Binding Output.HasFilter}"/>
+          </StackPanel>
+          <TextBlock Name="QuickHelp" Text="{Binding QuickHelpText}" Classes="note" IsVisible="False"
+                     FontSize="13" TextWrapping="Wrap" Margin="0,6"/>
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+            <TextBlock Text="{Binding Prompt}" Classes="prompt" VerticalAlignment="Center" MaxWidth="260" TextTrimming="CharacterEllipsis"/>
+            <Grid Grid.Column="1">
+              <TextBox Name="CommandLine" FocusAdorner="{x:Null}" IsUndoEnabled="False" Text="{Binding Output.Input, Mode=TwoWay}" FontSize="14" CaretBrush="#66E3AD"
+                       Background="Transparent" BorderThickness="0" Padding="0" MinHeight="26" Height="26"
+                       AutomationProperties.Name="Příkaz terminálu" ToolTip.Tip="F1 help · Tab / Shift+Tab complete · Ctrl+R history · Enter run"/>
+              <Border Background="#73DEAE" Width="8" Height="16" HorizontalAlignment="Left" IsHitTestVisible="False"
+                      IsVisible="{Binding Output.Input, Converter={x:Static StringConverters.IsNullOrEmpty}}"/>
+            </Grid>
           </Grid>
-        </Button>
-        <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled">
-          <ItemsControl ItemsSource="{Binding Output.Services}">
-            <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
-            <ItemsControl.ItemTemplate>
-              <DataTemplate x:DataType="d:ConsoleService">
-                <StackPanel>
-                  <TextBlock Classes="kicker" Text="{Binding Section}" Foreground="{DynamicResource Muted}" Margin="12,18,0,6"
-                             IsVisible="{Binding Section, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" ToolTip.Tip="{Binding Section}" TextTrimming="CharacterEllipsis"/>
-                  <Button Classes="source" Classes.chosen="{Binding Selected}" CommandParameter="{Binding}"
-                          Command="{Binding $parent[d:ConsoleView].((d:Workspace)DataContext).Output.FilterCommand}"
-                          AutomationProperties.Name="{Binding Row.DisplayTitle}" ToolTip.Tip="{Binding Row.Name, StringFormat='Zobrazit výpis a možnosti správy služby {0}'}">
-                    <Grid ColumnDefinitions="18,*,Auto" ColumnSpacing="10">
-                      <Grid>
-                        <Path Classes="panelIcon" Data="{DynamicResource CastleIcon}" IsVisible="{Binding Row.IsWorld}"/>
-                        <Path Classes="panelIcon" Data="{DynamicResource MapIcon}" IsVisible="{Binding Row.IsMap}"/>
-                        <Path Classes="panelIcon" Data="{DynamicResource RelayIcon}" IsVisible="{Binding Row.IsRelay}"/>
-                        <Path Classes="panelIcon" Data="{DynamicResource KeyIcon}" IsVisible="{Binding Row.IsLogin}"/>
-                        <Path Classes="panelIcon" Data="{DynamicResource ExportIcon}" IsVisible="{Binding Row.IsPatch}"/>
-                        <Path Classes="panelIcon" Data="{DynamicResource BookIcon}" IsVisible="{Binding Row.IsLog}"/>
-                        <Path Classes="panelIcon" Data="{DynamicResource ServerIcon}" IsVisible="{Binding Row.GenericIcon}"/>
-                      </Grid>
-                      <StackPanel Grid.Column="1" Spacing="4">
-                        <TextBlock Classes="name" Text="{Binding Row.DisplayTitle}" FontSize="14" TextTrimming="CharacterEllipsis"/>
-                        <StackPanel Orientation="Horizontal" Spacing="7">
-                          <Ellipse Classes="led" Classes.up="{Binding Row.Operational}" Classes.warn="{Binding Row.HasIssue}" Classes.down="{Binding Row.Outage}"/>
-                          <TextBlock Classes="caption" FontWeight="Normal" Text="{Binding Row.NavigationStatus}" FontSize="12"/>
-                        </StackPanel>
-                      </StackPanel>
-                      <TextBlock Grid.Column="2" Text="›" Foreground="{DynamicResource Gold}" VerticalAlignment="Center" IsVisible="{Binding Selected}"/>
-                    </Grid>
-                  </Button>
-                </StackPanel>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
-        </ScrollViewer>
-        <Button Grid.Row="3" Name="ConsoleServiceList" Content="Přehled služeb" ContentTemplate="{d:IconLabel ListIcon}"
-                ToolTip.Tip="Otevřít přehled služeb s řazením a topologií." Classes="link" Command="{Binding AllServicesCommand}"/>
-      </Grid>
-    </Border>
-    <Grid Grid.Column="1" RowDefinitions="90,Auto,*,Auto,Auto" Background="#080F19">
-      <Border Background="{DynamicResource Citadel}"/>
-      <Border>
-        <Border.Background>
-          <LinearGradientBrush StartPoint="0%,50%" EndPoint="100%,50%">
-            <GradientStop Color="#FF101D2D" Offset="0"/>
-            <GradientStop Color="#ED101D2D" Offset="0.35"/>
-            <GradientStop Color="#64101D2D" Offset="1"/>
-          </LinearGradientBrush>
-        </Border.Background>
-      </Border>
-      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="20,0">
-        <StackPanel VerticalAlignment="Center" Spacing="5">
-          <TextBlock Name="ConsoleTitle" Classes="heading" FontSize="26" Text="{Binding Output.Title}"
-                     TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Output.Title}"/>
-          <TextBlock Text="{Binding Output.Heading}" ToolTip.Tip="{Binding Output.Heading}" TextTrimming="CharacterEllipsis" FontSize="14"/>
-        </StackPanel>
-        <Grid Grid.Column="1" IsVisible="{Binding !Output.HasSelection}">
-          <Button Name="ConsoleHistory" Content="Historie zásahů" ContentTemplate="{d:IconLabel HistoryIcon}"
-                  IsVisible="{Binding CanReadServices}" Command="{Binding ShowTabCommand}" CommandParameter="services"
-                  ToolTip.Tip="Otevřít záznamy o zásazích do služeb."/>
-        </Grid>
-        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center" IsVisible="{Binding Output.HasSelection}">
-          <Button Name="ConsoleDetail" Content="Detail služby" ContentTemplate="{d:IconLabel ArrowIcon}"
-                  Command="{Binding ConsoleDetailCommand}" ToolTip.Tip="Zobrazit výkon, závislosti a historii služby."/>
-          <Button Name="ConsoleManage" Classes="primary" Content="Spravovat" ContentTemplate="{d:IconLabel FilterIcon}"
-                  Command="{Binding ManageServiceCommand}" IsEnabled="{Binding !Busy}" IsVisible="{Binding HasServiceActions}"
-                  ToolTip.Tip="Vybrat zásah a zkontrolovat jeho dopad přímo v konzoli."/>
-          <Border Background="#E6101D2D" CornerRadius="7" Padding="12,9" VerticalAlignment="Center" IsVisible="{Binding !HasServiceActions}">
-            <TextBlock Name="ConsoleAccess" Text="{Binding ServiceAccess}" Classes="caption" ToolTip.Tip="{Binding ActionNotice}"/>
-          </Border>
+          <TextBlock Text="{Binding Output.Completion}" Classes="note" FontSize="13" TextWrapping="Wrap" MaxLines="2"
+                     IsVisible="{Binding Output.Completion, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
         </StackPanel>
       </Grid>
-      <Border Grid.Row="1" Background="{DynamicResource Surface}" BorderThickness="0,1" BorderBrush="{DynamicResource Stroke}" Padding="14,10">
-        <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" ColumnSpacing="8">
-          <TextBox Name="ConsoleSearch" MaxLength="120" Text="{Binding Output.Search}" Watermark="Hledat ve výpisu"
-                   MinHeight="36" Padding="10,6" FontSize="13" AutomationProperties.Name="Hledat ve výpisu" ToolTip.Tip="Filtrovat zobrazené řádky (Ctrl+F)."/>
-          <CheckBox Grid.Column="1" Content="Jen potíže" IsChecked="{Binding Output.ProblemsOnly}" FontSize="13"
-                    ToolTip.Tip="Zobrazit upozornění a chyby."/>
-          <Button Grid.Column="2" Name="PauseOutput" Classes="bar" Content="Pozastavit" ContentTemplate="{d:IconLabel PauseIcon}"
-                  Command="{Binding Output.TogglePauseCommand}" IsVisible="{Binding !Output.Paused}" ToolTip.Tip="Zastavit posun výpisu. Nové zprávy se dál ukládají."/>
-          <Button Grid.Column="2" Name="ResumeOutput" Classes="bar primary" Content="Pokračovat" ContentTemplate="{d:IconLabel PlayIcon}"
-                  Command="{Binding Output.TogglePauseCommand}" IsVisible="{Binding Output.Paused}" ToolTip.Tip="Doplnit nové zprávy a sledovat konec výpisu."/>
-          <Button Grid.Column="3" Name="CopyOutput" Classes="bar" Content="Kopírovat" ContentTemplate="{d:IconLabel CopyIcon}"
-                  IsEnabled="{Binding !!Output.Text.Length}" Click="CopyOutputText" ToolTip.Tip="Kopírovat výběr nebo celý viditelný výpis."/>
-          <Button Grid.Column="4" Name="ClearOutput" Classes="bar" Width="36" Padding="0" Command="{Binding Output.ClearCommand}"
-                  AutomationProperties.Name="Vyčistit výpis" ToolTip.Tip="Vyčistit celý výpis této relace. Historie zásahů zůstane zachovaná.">
-            <Path Classes="panelIcon" Data="{DynamicResource ClearIcon}" Width="16" Height="16"/>
-          </Button>
-        </Grid>
-      </Border>
-      <TextBox Grid.Row="2" Name="LogText" Classes="output" Text="{Binding Output.Text, Mode=OneWay}" IsReadOnly="True" IsUndoEnabled="False"
-               AcceptsReturn="True" FontFamily="Cascadia Mono, Consolas, DejaVu Sans Mono, Liberation Mono" FontSize="14" LineHeight="23"
-               Foreground="#C5E7DB" Background="Transparent" BorderThickness="0" VerticalAlignment="Stretch" VerticalContentAlignment="Top"
-               TextWrapping="Wrap" Padding="18,14" ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Živý výpis událostí"/>
-      <TextBlock Grid.Row="2" Classes="caption" IsHitTestVisible="False" VerticalAlignment="Center" HorizontalAlignment="Center"
-                 IsVisible="{Binding !Output.Text.Length}" Text="Ve výpisu zatím nejsou žádné odpovídající události."/>
+        <Border Grid.Row="2" IsVisible="{Binding Output.SelectedEvent, Converter={x:Static ObjectConverters.IsNotNull}}" Background="{DynamicResource Raised}" Padding="12,7">
+          <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+            <ScrollViewer MaxHeight="88">
+              <StackPanel Spacing="3">
+                <SelectableTextBlock Name="EventInfo" Text="{Binding Output.SelectedEvent.Detail}" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource Muted}"/>
+                <SelectableTextBlock Name="EventMessage" Text="{Binding Output.SelectedEvent.Description}" TextWrapping="Wrap" FontSize="13"/>
+              </StackPanel>
+            </ScrollViewer>
+            <Button Grid.Column="1" Name="OnlyOperation" IsVisible="{Binding Output.SelectedEvent.HasOperation, FallbackValue=False}" Classes="bar" Click="FilterOperation" Content="Celý zásah" ToolTip.Tip="Zobrazit všechny události tohoto zásahu"/>
+            <Button Grid.Column="2" Classes="bar" Click="ClearSelection" Content="×" AutomationProperties.Name="Zavřít detail události"/>
+          </Grid>
+        </Border>
+
       <StackPanel Grid.Row="3">
         <Border Background="#302C29" Padding="16,5" IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
           <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
@@ -138,34 +191,80 @@
                     ContentTemplate="{d:IconLabel CloseIcon}" ToolTip.Tip="Skrýt zprávu o poslední akci."/>
           </Grid>
         </Border>
-        <Grid IsVisible="{Binding !ProgressOpen}">
-          <Border Background="{DynamicResource Surface}" Padding="16,6"
-                  IsVisible="{Binding ProgressTitle, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
-              <Path Classes="panelIcon" Data="{DynamicResource PulseIcon}"/>
-              <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="3">
-                <TextBlock FontWeight="SemiBold" Text="{Binding ProgressTitle}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ProgressScope}"/>
-                <TextBlock Classes="caption" Text="{Binding ProgressStatus}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ProgressDetail}"/>
-              </StackPanel>
-              <Button Grid.Column="2" Name="ConsoleProgress" Classes="bar" Command="{Binding ShowProgressCommand}" Content="Průběh"
-                      ContentTemplate="{d:IconLabel ArrowIcon}" ToolTip.Tip="Zobrazit jednotlivé kroky a výsledek posledního zásahu."/>
-            </Grid>
-          </Border>
-        </Grid>
+        <TextBlock Name="CopyStatus" IsVisible="False" Classes="note" FontSize="13"/>
       </StackPanel>
-      <Border Grid.Row="4" Background="#101D2D" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource Stroke}" Padding="18,11">
-        <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="14">
-          <StackPanel Orientation="Horizontal" Spacing="8">
-            <Ellipse Classes="led" Classes.up="{Binding Live}" Classes.warn="{Binding !Live}"/>
-            <TextBlock Classes="caption" Text="Připojeno" IsVisible="{Binding Live}"/>
-            <TextBlock Classes="caption" Text="Čekáme na data" IsVisible="{Binding !Live}"/>
-          </StackPanel>
-          <TextBlock Grid.Column="1" Classes="caption" Text="{Binding Output.PauseText}" Foreground="{DynamicResource Amber}" TextTrimming="CharacterEllipsis"/>
-          <TextBlock Grid.Column="1" Classes="caption" Name="CopyStatus" IsVisible="False" Background="#101D2D"/>
-          <TextBlock Grid.Column="2" Classes="caption" Text="{Binding Output.Count}"/>
-          <TextBlock Grid.Column="3" Classes="caption" Text="{Binding Output.Day}" ToolTip.Tip="Datum a čas na tomto počítači."/>
-        </Grid>
-      </Border>
     </Grid>
+    <Border Grid.Row="1" Name="StatusBar" Background="#161D27" BorderBrush="#293747" BorderThickness="0,1,0,0"
+            MinHeight="32" Padding="14,0,8,0" TextElement.FontSize="12" TextElement.Foreground="#A4BAD0">
+      <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto,Auto" VerticalAlignment="Center">
+        <TextBlock Name="ConnectionStatus" Classes.warning="{Binding !Live}" Text="{Binding Output.ConnectionLabel}" Classes.success="{Binding Live}"
+                   Classes.error="{Binding Output.Reconnecting}" VerticalAlignment="Center"/>
+        <Border Grid.Column="1" Classes="divider">
+          <TextBlock Name="ReadyStatus" Text="{Binding Output.ReadySummary}" Classes.warning="{Binding Output.HasWarnings}"
+                     ToolTip.Tip="Služby v provozu z celkového počtu sledovaných"/>
+        </Border>
+        <Border Grid.Column="2" Classes="divider">
+          <TextBlock Text="{Binding Output.PlayerSummary}" ToolTip.Tip="Součet hráčů z aktuálních měření Worldů"/>
+        </Border>
+        <TextBlock Grid.Column="3" Name="ServiceNotice" Classes="warning" Text="{Binding Output.WarningSummary}"
+                   Margin="10,0" TextTrimming="CharacterEllipsis" HorizontalAlignment="Right" VerticalAlignment="Center"
+                   ToolTip.Tip="{Binding Output.WarningSummary}"/>
+        <TextBlock Grid.Column="4" Classes="warning" Text="{Binding Output.Countdown, StringFormat='Preview {0}'}"
+                   IsVisible="{Binding Output.Confirming}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+        <StackPanel Grid.Column="5" Orientation="Horizontal" Spacing="4">
+          <Button Name="ResumeOutput" Classes="keyAction emphasis" Click="PauseOrResume" IsVisible="{Binding Output.Paused}"
+                  AutomationProperties.Name="F8 Resume" ToolTip.Tip="{Binding Output.PauseText}">
+            <StackPanel Classes="keys"><Border Classes="keycap"><TextBlock Text="F8"/></Border><TextBlock Text="{Binding Output.ResumeLabel}"/></StackPanel>
+          </Button>
+          <Button Name="FooterClose" Classes="keyAction emphasis" Click="Dismiss" AutomationProperties.Name="Esc Close">
+            <Button.IsVisible>
+              <MultiBinding Converter="{x:Static BoolConverters.Or}">
+                <Binding ElementName="SearchBar" Path="IsVisible"/>
+                <Binding ElementName="QuickHelp" Path="IsVisible"/>
+                <Binding ElementName="OutputOptions" Path="IsVisible"/>
+                <Binding ElementName="ClearReview" Path="IsVisible"/>
+                <Binding Path="Output.SelectedEvent" Converter="{x:Static ObjectConverters.IsNotNull}"/>
+              </MultiBinding>
+            </Button.IsVisible>
+            <StackPanel Classes="keys"><Border Classes="keycap"><TextBlock Text="Esc"/></Border><TextBlock Text="Close"/></StackPanel>
+          </Button>
+          <Grid IsVisible="{Binding !#FooterClose.IsVisible}">
+            <Button Name="CancelPreview" Classes="keyAction emphasis" Click="Dismiss" IsVisible="{Binding Output.Confirming}"
+                    AutomationProperties.Name="Esc Cancel">
+              <StackPanel Classes="keys"><Border Classes="keycap"><TextBlock Text="Esc"/></Border><TextBlock Text="Cancel"/></StackPanel>
+            </Button>
+            <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding !Output.Confirming}">
+              <Button Name="PauseOutput" Classes="keyAction" Click="PauseOrResume" IsVisible="{Binding !Output.Paused}"
+                      AutomationProperties.Name="F8 Pause" ToolTip.Tip="Pozastavit výpis. Sledování služeb pokračuje.">
+                <StackPanel Classes="keys"><Border Classes="keycap"><TextBlock Text="F8"/></Border><TextBlock Text="Pause"/></StackPanel>
+              </Button>
+              <StackPanel Orientation="Horizontal" Spacing="4">
+                <StackPanel.IsVisible>
+                  <MultiBinding Converter="{x:Static BoolConverters.And}">
+                    <Binding Path="Live"/>
+                    <Binding Path="!Output.Paused"/>
+                    <Binding Path="!Output.HasWarnings"/>
+                  </MultiBinding>
+                </StackPanel.IsVisible>
+                <Button Name="SearchOutput" Classes="keyAction" Click="ShowSearch" AutomationProperties.Name="Ctrl+F Search"
+                        ToolTip.Tip="Hledání a možnosti výpisu">
+                  <StackPanel Classes="keys">
+                    <StackPanel Orientation="Horizontal" Spacing="3">
+                      <Border Classes="keycap"><TextBlock Text="Ctrl"/></Border>
+                      <TextBlock Text="+" VerticalAlignment="Center"/>
+                      <Border Classes="keycap"><TextBlock Text="F"/></Border>
+                    </StackPanel>
+                    <TextBlock Text="Search"/>
+                  </StackPanel>
+                </Button>
+                <Button Name="HelpOutput" Classes="keyAction" Click="Help" AutomationProperties.Name="F1 Help">
+                  <StackPanel Classes="keys"><Border Classes="keycap"><TextBlock Text="F1"/></Border><TextBlock Text="Help"/></StackPanel>
+                </Button>
+              </StackPanel>
+            </StackPanel>
+          </Grid>
+        </StackPanel>
+      </Grid>
+    </Border>
   </Grid>
 </UserControl>

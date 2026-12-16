@@ -136,7 +136,7 @@ public partial class WorkspaceTests
             if (i == 60) await vm.Attach(session);
             else await vm.Tick();
         }
-        var window = new MainWindow(vm) { Width = width, Height = height };
+        var window = new ModuleTestWindow(vm) { Width = width, Height = height };
         window.Show();
         try
         {
@@ -242,7 +242,7 @@ public partial class WorkspaceTests
         var vm = PanelWorkspace();
         var session = PanelSession();
         await vm.Attach(session);
-        var window = new MainWindow(vm) { Width = 860, Height = 650 };
+        var window = new ModuleTestWindow(vm) { Width = 860, Height = 650 };
         window.Show();
         try
         {
@@ -293,7 +293,7 @@ public partial class WorkspaceTests
                 .SetItem(103, frame.AgentServices[103] with { Process = AgentProcess.Stopped })
         };
         await vm.Attach(session);
-        var window = new MainWindow(vm) { Width = 860, Height = 650 };
+        var window = new ModuleTestWindow(vm) { Width = 860, Height = 650 };
         window.Show();
         try
         {

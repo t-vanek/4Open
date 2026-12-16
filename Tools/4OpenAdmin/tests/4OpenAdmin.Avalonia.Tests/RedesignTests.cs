@@ -22,7 +22,7 @@ public partial class WorkspaceTests
         var session = new ManagementSession { Permissions = rights };
         var model = new Workspace { EnvironmentName = "4Open • Test" };
         await model.Attach(session);
-        var window = new MainWindow(model) { Width = 860, Height = 650 };
+        var window = new ModuleTestWindow(model) { Width = 860, Height = 650 };
         window.Show();
         model.Services.Selected = model.Services.Rows.First();
         await model.PreviewServiceCommand.ExecuteAsync("Stop");
@@ -148,7 +148,7 @@ public partial class WorkspaceTests
             Machines = ImmutableDictionary<byte, string>.Empty.Add(1, "SRV-01") };
         var vm = new Workspace { EnvironmentName = "4Open • Test" };
         await vm.Attach(session);
-        var window = new MainWindow(vm) { Width = 1440, Height = 900 };
+        var window = new ModuleTestWindow(vm) { Width = 1440, Height = 900 };
         window.Show();
         var model = vm.Services;
         model.ShowUnverifiedCommand.Execute(null);

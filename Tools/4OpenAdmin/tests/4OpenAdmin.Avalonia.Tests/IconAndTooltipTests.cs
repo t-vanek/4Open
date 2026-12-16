@@ -69,7 +69,7 @@ public partial class WorkspaceTests
     {
         var vm = new Workspace();
         await vm.Attach(new FakeSession());
-        var window = new MainWindow(vm) { Width = 860, Height = 650 };
+        var window = new ModuleTestWindow(vm) { Width = 860, Height = 650 };
         window.Show();
         try
         {
@@ -95,7 +95,7 @@ public partial class WorkspaceTests
     {
         var vm = new Workspace();
         await vm.Attach(new FakeSession { Frame = OrderedExample() });
-        var window = new MainWindow(vm) { Width = 1200, Height = 800 };
+        var window = new ModuleTestWindow(vm) { Width = 1200, Height = 800 };
         window.Show();
         try
         {

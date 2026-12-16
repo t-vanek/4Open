@@ -4,12 +4,11 @@ V jednom okně 4OpenAdmin ovládáte jednu [instanci](INSTANCES.md). Můžete sp
 
 ## Práce správce
 
-1. V [provozní konzoli](DOMAINS.md) zkontrolujte název instance vpravo nahoře. V levém ovládacím panelu vyberte službu. Ve výpisu uvidíte její události. Podrobnosti, výkon a závislosti najdete přes **Detail služby**. Zpět k výpisu se dostanete přes F12.
-2. Vedle názvu služby na konzoli nebo v detailu zvolte **Spravovat**. V pravém panelu vyberte změnu provozního režimu nebo ruční zásah. Zkratky **Spustit** a **Ukončit údržbu** na přehledu otevřou stejný náhled. **Otevřít herní svět** pouze změní zobrazenou službu.
-3. Zkontrolujte skupinu a přesný cíl příkazu, dotčené služby a čas měření. Pomlčka znamená neznámou hodnotu. Další řádky dopadu zobrazíte posunem. Esc se vrátí o krok, **Zrušit** zavře náhled. Změnu provede až výslovné potvrzení. Náhled platí nejvýše 30 sekund. Pokud čas vyprší, počet hráčů či spojení vzroste z nuly nebo se známý počet stane neznámým, použijte **Obnovit náhled** a znovu ho zkontrolujte. Změna identity procesu nebo odebrání přístupu náhled zruší.
-4. Na konzoli sledujte stav zásahu pod výpisem. Tlačítkem **Průběh** rozbalíte podrobnosti. Při zásahu z detailu se panel otevře automaticky. V panelu **Průběh zásahu** sledujte přijetí, provedení a jednotlivé kontroly. Panel lze skrýt klávesou Esc, přejít na jinou službu a vrátit se přes **Průběh**. **Detail zásahu** otevře záznam původního příkazu. Po 15 sekundách čekání se průběh objeví ve zvonečku. Výsledek aktualizuje stejnou položku.
+Z terminálu si příkazem `services` vypište dostupné cíle. Příkazy `start map 02`, `stop map 02` a `restart world 01` otevřou náhled ve výpisu. Zkontrolujte dopad a čas platnosti. Příkazem `confirm <code>` schválíte plán, příkazem `cancel` ho zahodíte. Při ztrátě odpovědi použijte `operations --pending` a `verify <id>`. Novou kontrolu procesu Patch si můžete vyžádat přes `check patch`.
 
-V detailu lze levý seznam omezit na **K řešení**. V okně užším než 1 060 bodů ho otevřete přes **Služby** v horní cestě. Pro řazení, seskupování a topologii použijte na konzoli **Přehled služeb**. Klávesy Ctrl+F zaměří hledání v aktuálním pohledu.
+V [provozní konzoli](DOMAINS.md) si zkontrolujte název instance, skupinu, cíl, dotčené služby a čas měření. Příkaz `log world 01` omezí výpis na vybranou službu. Cíl zásahu zadejte vždy přímo v příkazu. Při vypršení platnosti nebo změně dopadu si vyžádejte nový náhled a znovu ho zkontrolujte.
+
+Průběh i výsledek najdete ve výpisu. Podrobnosti o zásahu zobrazíte přes `operations <id>`. Hledání ve výpisu otevřete pomocí Ctrl+F.
 
 ## Co ověřuje Orchestrátor od 0.6.3
 
@@ -20,17 +19,17 @@ Po provedení vzdáleného příkazu sleduje Orchestrátor službu přibližně 
 | **V provozu** | Agent potvrdil nový proces, služba odpověděla přes nové spojení CT a prošly kontroly registrací podle druhu služby. Herní přihlášení se tím netestuje. |
 | **Proces běží** | CT není pro službu nastavené. Agent ověřil běh procesu. Dostupnost ověřte samostatně. |
 | **Zastaveno** | Agent potvrdil zastavený proces odpovídající výsledku příkazu. |
-| **Omezený provoz** | Služba odpovídá, v aktuálním seznamu Worldu chybí očekávaná nová registrace. Zvolte **Zobrazit závislosti** a zkontrolujte uvedenou Mapu. |
+| **Omezený provoz** | Služba odpovídá, v aktuálním seznamu Worldu chybí očekávaná nová registrace. Použijte `verify <id>` a zkontrolujte uvedenou Mapu. |
 | **Provoz neověřen** | Příkaz se provedl, ale podklady nestačí k ověření. Zkontrolujte poslední měření, spojení a identitu služby. |
 | **Vyžaduje kontrolu** | Samotný výsledek příkazu je nejistý a instance zůstává rezervovaná. Postupujte podle pokynů pro ruční ověření níže. Přečtení oznámení rezervaci neuvolní. |
 
-U Login, Patch a TLog stačí po spuštění nebo restartu vedle procesu čerstvá odpověď CT. U Mapy se ověřuje také registrace ve Worldu stejné skupiny. Při zásahu do Worldu se očekávané Mapy zaznamenají před odesláním pokynu. Zastavené Mapy a Mapy se známou aktivní údržbou se vynechají. Při chybějícím seznamu nelze rozhodnout, která registrace chybí. Historie zachová stav v okamžiku kontroly i po pozdějším zotavení. Ve filtru **Vyžaduje kontrolu** najdete také záznamy o omezeném a neověřeném provozu.
+U Login, Patch a TLog stačí po spuštění nebo restartu vedle procesu čerstvá odpověď CT. U Mapy se ověřuje také registrace ve Worldu stejné skupiny. Při zásahu do Worldu se očekávané Mapy zaznamenají před odesláním pokynu. Zastavené Mapy a Mapy se známou aktivní údržbou se vynechají. Při chybějícím seznamu nelze rozhodnout, která registrace chybí. Historie zachová stav v okamžiku kontroly i po pozdějším zotavení. Podrobnosti jsou v `operations <id>`.
 
 Pro spuštění a restart Mapy musí běžet příslušný World. Přerušení Worldu může ovlivnit celou skupinu. V náhledu uvidíte také závislé Mapy, příkaz dostane jen World. Chcete-li službu zastavit, musí agent znát její běžící proces. Při chybném spojení ověřte také deník a čas posledního hlášení.
 
 ## Automatická obnova a údržba
 
-V panelu **Spravovat** najdete v části **Provozní režim** nastavení automatické obnovy a údržby. Každá změna má náhled s instancí, skupinou a službou. Potvrzením se zapíše nové nastavení a jeho historie do databáze Orchestrátoru. Provozní pravidla fungují i po zavření 4OpenAdmin.
+Vestavěný terminál zatím nemá příkazy pro změnu automatické obnovy a údržby. Následující volby popisují chování Orchestrátoru. Každá změna má náhled s instancí, skupinou a službou. Potvrzením se zapíše nové nastavení a jeho historie do databáze Orchestrátoru. Provozní pravidla fungují i po zavření 4OpenAdmin.
 
 | Volba | Důsledek |
 |---|---|
@@ -48,7 +47,7 @@ V panelu **Spravovat** najdete v části **Provozní režim** nastavení automat
 
 Když služba běží a pouze přestane odpovídat, automatika ji nezastaví. V historii vlastních zásahů rozlišíte **Nastavení obnovy**, **Údržbu** a **Automatickou obnovu**. Automatická spuštění se zaznamenávají u operátora, který obnovu povolil. Po změně identity agenta, revize inventáře nebo bezpečnostních údajů operátora ověřte službu a obnovu vypněte a opět zapněte. Odebrání oprávnění blokuje další automatické spuštění. Po vrácení oprávnění může platné nastavení pokračovat.
 
-### Konzole a API
+### Samostatný klient CLI a API
 
 V konzoli V2 použijte `services` a vyberte číselné ID ze zvolené instance. Příkazy `start ID`, `stop ID` a `restart ID` vytvoří náhled. Po kontrole použijte `confirm PLAN_GUID` a poznamenejte si vypsané OperationId. Výsledek získáte přes `operation GUID`, `report GUID` nebo `history ID`. Pro jednorázové načtení průběhu zadejte `progress GUID`. Pole `CommandState` popisuje příkaz, `Verification` obsahuje uložené kontroly a `Reserved` oznamuje známou rezervaci. Při přerušení spojení hledejte původní operaci podle ID.
 

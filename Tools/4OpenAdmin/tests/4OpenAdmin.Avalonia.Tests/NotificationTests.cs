@@ -207,7 +207,7 @@ public partial class WorkspaceTests
         var session = new ManagementSession { Frame = frame };
         var vm = new Workspace { EnvironmentName = "4Open • Test", JournalRoot = Directory.CreateTempSubdirectory().FullName };
         await vm.Attach(session);
-        var window = new MainWindow(vm) { Width = 1380, Height = 850 };
+        var window = new ModuleTestWindow(vm) { Width = 1380, Height = 850 };
         window.Show();
         var bell = window.FindControl<Button>("Bell")!;
         var panel = window.FindControl<NotificationFlyout>("Alerts")!;
@@ -300,7 +300,7 @@ public partial class WorkspaceTests
         var session = new ManagementSession { Frame = frame, Permissions = rights };
         var vm = new Workspace();
         await vm.Attach(session);
-        var window = new MainWindow(vm) { Width = 860, Height = 650 };
+        var window = new ModuleTestWindow(vm) { Width = 860, Height = 650 };
         window.Show();
         session.Frame = frame with { Services = frame.Services.ToImmutableDictionary(x => x.Key,
             x => x.Value with { Name = new string('W', 160), LinkState = "Disconnected" }) };

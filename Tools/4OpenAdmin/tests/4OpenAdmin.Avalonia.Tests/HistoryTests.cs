@@ -58,7 +58,7 @@ public partial class WorkspaceTests
         var vm = new Workspace { JournalRoot = Directory.CreateTempSubdirectory().FullName, EnvironmentName = "4Open • Test" };
         await vm.Attach(session);
         Assert.Empty(session.Queries);
-        var window = new MainWindow(vm) { Width = 1260, Height = 820 };
+        var window = new ModuleTestWindow(vm) { Width = 1260, Height = 820 };
         window.Show();
         vm.Services.Selected = vm.Services.Rows.Single(s => s.Id == 103);
         vm.ServiceHistoryCommand.Execute(null);

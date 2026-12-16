@@ -23,41 +23,49 @@ public partial class WorkspaceTests
         return vm;
     }
 
+    [Fact]
+    public void OperationsConsoleShipsWithoutTheRetiredViews()
+    {
+        var desktop = typeof(MainWindow).Assembly;
+        Type[] retired = [typeof(ApplicationShell), typeof(DomainView), typeof(ServicesView), typeof(ServiceRail),
+            typeof(AgentView), typeof(ConnectionView), typeof(OperationsView), typeof(SecurityView), typeof(NotificationFlyout)];
+        foreach (var view in retired) Assert.Null(desktop.GetType(view.FullName!));
+    }
+
     [AvaloniaTheory]
     [InlineData(1200, 800)]
     [InlineData(860, 650)]
-    public async Task ConsoleIsAboveInstanceAndRetainsItsFilterWhenReturning(int width, int height)
+    public async Task OperationsConsoleIsTheOnlyWorkspaceAndNavigationShortcutsAreRetired(int width, int height)
     {
         var session = new DomainSession();
-        var vm = new Workspace { EnvironmentName = "Praha-01" };
+        var vm = new Workspace { Page = Workspace.TerminalPage, EnvironmentName = "Praha-01" };
         await vm.Attach(session);
-        vm.StartHome();
         await vm.Tick();
+        Assert.Equal(0, session.DirectoryReads);
+        Assert.Equal(0, session.Inventories);
+        Assert.Equal(0, session.Measurements);
         var window = new MainWindow(vm) { Width = width, Height = height };
         window.Show();
         try
         {
-            Assert.Equal(["Provozní konzole"], vm.Trail().Select(c => c.Label));
-            vm.Parent();
-            Assert.False(vm.CanGoBack);
             Render(window, $"console-root-{width}");
             vm.Output.Search = "Lapiris";
-            ClickDomain(window, "instance");
-            Assert.Equal(7, vm.Page);
-            Assert.Equal(["Provozní konzole", "Praha-01"], vm.Trail().Select(c => c.Label));
-            Render(window, $"console-instance-{width}");
-            window.KeyPressQwerty(PhysicalKey.ArrowUp, RawInputModifiers.Alt);
-            window.KeyReleaseQwerty(PhysicalKey.ArrowUp, RawInputModifiers.Alt);
-            Assert.Equal(8, vm.Page);
-            Assert.Equal("Lapiris", vm.Output.Search);
-            ClickDomain(window, "goBack");
-            Assert.Equal(7, vm.Page);
-            ClickDomain(window, "openConsole");
-            Assert.Equal(8, vm.Page);
-            ClickDomain(window, "instance");
-            ClickDomain(window, "world1");
-            Assert.Equal(["console", "instance", "servers", "server"], vm.Trail().Select(c => c.Name));
-            ClickDomain(window, "logo");
+            Press(window, PhysicalKey.F2);
+            Press(window, PhysicalKey.F12);
+            foreach (var key in new[] { PhysicalKey.ArrowLeft, PhysicalKey.ArrowRight, PhysicalKey.ArrowUp, PhysicalKey.Home })
+            {
+                window.KeyPressQwerty(key, RawInputModifiers.Alt);
+                window.KeyReleaseQwerty(key, RawInputModifiers.Alt);
+            }
+            ClickDomain(window, "SearchOutput");
+            ClickDomain(window, "MoreOutput");
+            var controls = window.GetVisualDescendants().OfType<Control>().ToArray();
+            Assert.Single(controls.OfType<ConsoleView>());
+            Assert.DoesNotContain(controls, c => c.Name is "Bell" or "NavigationBar" or "ServicesView" or "ItemsView"
+                or "AnnouncementView" or "HistoryView" or "LinkView" or "SecurityView" or "AgentsView"
+                or "TerminalShortcut" or "ServicePicker" or "ConsoleManage" or "ConsoleHistory" or "ConsoleServiceList" or "ConsoleProgress");
+            Assert.True(window.FindControl<Button>("Logout")!.IsEffectivelyEnabled);
+            Assert.False(vm.PanelOpen || vm.ProgressOpen || vm.Notifications.IsOpen);
             Assert.Equal(8, vm.Page);
             Assert.Equal("Lapiris", vm.Output.Search);
             Assert.Equal(0, session.Submissions);
@@ -124,7 +132,7 @@ public partial class WorkspaceTests
         var f = session.Frame!;
         vm.Navigate(new(DomainArea.Realm, 3, 1));
         Assert.True(vm.InspectTarget(103));
-        var window = new MainWindow(vm) { Width = 860, Height = 650 };
+        var window = new ModuleTestWindow(vm) { Width = 860, Height = 650 };
         window.Show();
         session.Frame = f with { Services = f.Services.Remove(103), Samples = f.Samples.Remove(103),
             Advice = f.Advice.Remove(103), SampleSequence = f.SampleSequence + 1 };
@@ -177,7 +185,7 @@ public partial class WorkspaceTests
         Assert.Equal(1, first.Group);
         Assert.Equal(3, first.Channel);
         vm.Notifications.Center.Read();
-        var window = new MainWindow(vm) { Width = 860, Height = 650 };
+        var window = new ModuleTestWindow(vm) { Width = 860, Height = 650 };
         window.Show();
         Render(window, "domain-active-860");
         Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(),
@@ -215,7 +223,7 @@ public partial class WorkspaceTests
         vm.StartHome();
         vm.OpenModule(7);
         Assert.True(vm.InspectTarget(103));
-        var window = new MainWindow(vm) { Width = 860, Height = 650 };
+        var window = new ModuleTestWindow(vm) { Width = 860, Height = 650 };
         window.Show();
         Render(window, "domain-long-860");
         var controls = window.GetVisualDescendants().ToArray();
@@ -304,7 +312,7 @@ public partial class WorkspaceTests
         session.Frame = Disconnect(Disconnect(session.Frame!, 11), 103);
         await vm.Tick();
         vm.Notifications.Center.Read();
-        var window = new MainWindow(vm) { Width = 860, Height = 650 };
+        var window = new ModuleTestWindow(vm) { Width = 860, Height = 650 };
         window.Show();
         Render(window, "domain-multiple-860");
         Assert.Contains(window.GetVisualDescendants().OfType<TextBlock>(), x => x.IsEffectivelyVisible && x.Text == "2 problémy");

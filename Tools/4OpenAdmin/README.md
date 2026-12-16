@@ -4,9 +4,9 @@
 
 [Remote control through 4OpenAgent](docs/REMOTE-CONTROL.md) adds reviewed Start, Stop and Restart actions for existing Docker containers. Upgrade the host, run `--init-db` and enable control separately for the instance, agent and operator role. The API, desktop and console use the same service plans and per-instance history.
 
-The desktop keeps one navigation history per signed-in instance. A service has the same path from a channel, a process or an alert. Use Alt+Up for the parent and Alt+Left to return to the previous selection.
+The [desktop terminal](docs/DOMAINS.md) is the only workspace after sign-in. Service operations, confirmations and results appear in the same feed. Item search, announcements and account management have no desktop commands yet.
 
-Open the [instance overview or infrastructure view](docs/DOMAINS.md) in Avalonia or run `overview` and `infrastructure` in the V2 console. The corresponding client methods are `IInstanceReader.GetInstanceOverviewAsync()` and `IInfrastructureReader.GetInfrastructureAsync()`.
+Run `overview` and `infrastructure` in the separate V2 command-line client. The corresponding client methods are `IInstanceReader.GetInstanceOverviewAsync()` and `IInfrastructureReader.GetInfrastructureAsync()`.
 
 Read the current instance using `IInstanceReader.GetInstanceAsync()` or the V2 console command `instance`. See [infrastructure metrics and upgrade notes](docs/INFRASTRUCTURE.md).
 
@@ -17,7 +17,7 @@ Use [the deployment guide](DISCOVERY.md) to install a profile for LAN or VPN use
 Without an installed profile the only default is https://localhost:7443/.
 The operator signs in directly in Avalonia, including MFA, without a browser or local listener.
 With [instance selection](docs/INSTANCES.md) enabled, choose **Instance** above the username.
-The [server overview](docs/HERNI-SERVER.md) displays World activity, channel occupancy, map assignments and service health.
+Use `status` for instance and service health and `players` for player counts.
 Each window has one session. The same operator can open another window for a different agent.
 The console shares the limit of one session per operator and instance. The original configuration
 still allows one session per account. Instance sessions show the registered service inventory. Each registered service has independent process and CT status. On-demand journalled checks are available for Patch.
@@ -39,57 +39,34 @@ When upgrading a deployment with agents from 0.4.2, back up the control database
 
 [4OpenAgent](../../Servers/4OpenAgent/README.md) monitors Login, Patch, TLog, World and each Map in the selected instance. The Instance page also shows Map registration and player counts from fresh World reports. The service view separates the node report from the direct CT response. Search for the configured node name to see its current status. Remote actions are disabled by default. The local Compose profile remains unchanged.
 
-Open **Nástroje → Dohled agenta** from the overview or the remote Patch details to inspect the last report, journal health and the last 20 checks. Use **Najít podle ID** to look up an older check. **Ověřit Patch** requests a single observation and records the result. It cannot change the remote process.
+In the desktop terminal, use `status agent` for connectivity and `check patch` to request a single observation through Orchestrator. Use `operations` to review available records.
 
 For library clients, check `IAgentDiagnostics.SupportsAgentDiagnostics` after opening the session. Call `GetAgentDiagnosticsAsync` with a fresh request ID and an optional operation ID. To request a check, pass a fresh request ID, a unique operation ID, the returned node ID and binding revision to `RequestAgentProbeAsync`. Keep the operation ID to recover the outcome after a lost reply. The server requires `services.read`, group 0 and `agents.read` for both calls, plus `agents.probe` to queue a check.
 
-## Service dependencies and charts
+## Desktop terminal and service dependencies
 
-The Dependencies tab shows individual Map registrations reported by an updated TWorld.Server. Each entry includes an instance number, a count of main characters and the time Orchestrator received the report. An older World or Orchestrator still provides aggregate counts. No Map server update is required.
+An updated TWorld.Server reports individual Map registrations. Each entry includes an instance number, a count of main characters and the time Orchestrator received the report. An older World or Orchestrator still provides aggregate counts. No Map server update is required.
 
 The local admin profile includes Login, Patch and TLog in group 0. Run the setup script with -Admin again before rebuilding the Compose profile. The V2 console command "global" prints host metadata and group 0 telemetry. Stop and restart still require review and confirmation.
 
-With `services.read`, the desktop opens the [operations console](docs/DOMAINS.md). Select a service in **Ovládací panel** to filter the output. Choose **Spravovat** to review and confirm a command directly from the console. Follow the live output, open **Průběh** for individual steps or use **Detail služby** to inspect dependencies. The console is the root of the navigation tree. Click the instance name in the top bar to open its overview. F12, Alt+Home and the logo return to the console. The read-only display keeps the last 1,500 events in session memory.
+With `services.read`, the desktop opens a single full-width [operations console](docs/DOMAINS.md). Use `help` to print all 16 commands or F1 for temporary help. F8 pauses and resumes the feed. Ctrl+F opens search and Ctrl+Shift+E opens copy and export options. Type `services` to find a target, `log world 01` to filter the feed, and `operations <id>` to inspect a recorded operation. The console keeps the last 1,500 events in session memory. The header shows the environment and a sign-out button. Accounts without monitoring access can sign out without seeing service data.
 
-Use desktop and 4OpenOrchestrator 0.6.3 with 4OpenAgent 0.6.1. Stop the host, back up the control database and run `dotnet FourOpen.Orchestrator.Host.dll --init-db` to add `AgentVerifications`. The console command `progress GUID` reads the saved verification for a single command. `ServiceReadinessEvaluator.Evaluate` separates the command receipt from the operational checks. Open **Spravovat** on any service tab to preview a command, review its impact and confirm it. See [the operator guide](docs/REMOTE-CONTROL.md).
+Use desktop and 4OpenOrchestrator 0.6.3 with 4OpenAgent 0.6.1. Stop the host, back up the control database and run `dotnet FourOpen.Orchestrator.Host.dll --init-db` to add `AgentVerifications`. The console command `progress GUID` reads the saved verification for a single command. `ServiceReadinessEvaluator.Evaluate` separates the command receipt from the operational checks. In the desktop, review the impact of a service command in the terminal and use `confirm <code>` or `cancel`. See [the operator guide](docs/REMOTE-CONTROL.md).
 
 Both components check the impact of a stop or restart. A transition from zero players to a positive count or loss of a known count requires a new preview. The server checks every target again before dispatch. Ordinary changes in a positive count update the display without invalidating the plan. Drain the queue, stop the old host and back up the control database. On a new installation or upgrade from 0.5.0 run `--init-db` before startup to install the permanent registry. The 0.5.1 schema is unchanged.
 
 The accepted report includes `Plan.PlannedSteps` and each reported effect carries the corresponding `StepId`. Older reports may lack these fields. A lost response must be reconciled by operation ID. A conflicting request returns `Busy` while the operation runs or `ReviewRequired` after an uncertain result. Follow the [host recovery procedure](../../Servers/4OpenOrchestrator/FourOpen.Orchestrator.Host/README.md) before allowing automatic restarts.
 
-The four counters filter the whole environment. Outages can also require action, so the counts overlap.
-A stale snapshot hides live counts and disables management actions. The priority banner remains visible across
-searches and filters. Affected rows show the problem and the detail recommends a next step.
-The **Historie** tab keeps the last 30 observed changes per service in memory during the session.
-It resets on logout or a new server epoch. Use **Moje zásahy** for the operator’s recorded actions.
-Confirmed actions stay on the services page. Open the operation from the result banner to review individual steps.
-Only unread exceptional results from the operator’s own submissions or restored journal appear here.
-Live service issues remain visible independently of read status.
+A stale snapshot hides live counts and disables management actions. The status bar shows warnings while the feed is paused. Use `log --level warn` to filter events and `verify <id>` to check a service operation.
 
-Open **Služby → Topologie** to follow dependencies on the left and inspect affected services on the right.
-Selecting a node opens its detail. The service sidebar switches targets without changing the table filters.
 Unverified Map registration by itself does not indicate an outage.
 See the [host configuration](../../Servers/4OpenOrchestrator/FourOpen.Orchestrator.Host/README.md) for rule types and examples.
 The report is advisory only. Existing AutoStart, restart settings and confirmed actions operate independently.
 The same SignalR session carries optional policy telemetry. Preview.8 still supports the monitoring view.
 
-The **Výkon** tab shows 5, 15 or 60 minutes of users, sessions and latency.
 Each service retains up to 720 samples in memory, at most one every five seconds.
 Missing data and replaced connections break the line. Logout and a new server epoch clear the history.
 Platform measurements require fresh local host telemetry.
-
-## Desktop notifications
-
-The bell collects monitoring incidents and exceptional outcomes of the signed-in operator’s commands.
-Opening the panel leaves unread counts unchanged. Opening a detail or marking all as read clears
-the corresponding badges. The first live snapshot seeds existing problems as read. Each subsequent
-outage stays open until two distinct healthy replies from the same service connection arrive.
-Delayed or offline monitoring produces one shared incident and suspends service evaluation.
-
-The panel retains active incidents and the latest 100 closed entries in memory until logout.
-Brief changes between snapshots and events while the application is closed can be missed.
-Operation history, the pending operation journal and audit remain separate. No extra connection,
-server upgrade or database migration is required for the bell.
 
 ## 4OpenOrchestrator · API v2
 
@@ -124,17 +101,7 @@ over 60 seconds from the last reply or initial connection. The server epoch, log
 and individual service link generation are independent. Refreshing an old sample cannot
 make it recent. With preview.5 the desktop marks unverifiable replies and processes explicitly.
 
-The Services view offers group, type and status filters, search by service, ID, machine and
-localized state, and a virtualized list. Select a row to inspect the last known measurements.
-Click a column header to cycle through ascending, descending and default group/ID order.
-Ascending reply age shows the newest replies first. Monitoring puts disconnected services
-and timeouts first. Missing measurements sort last in both directions. Use the grouping
-selector to split results by group (default), operational state, type, host or response status. The selected
-order applies within each section. Clearing filters preserves sorting and grouping.
-
-A dash indicates missing or stale data. The full services view offers environment-wide AutoStart for supported local processes.
-The management panel shows commands supported by the selected service and the operator’s permissions. Review the
-impact, including other managed services in the same group when stopping a World process.
+Use `status` and `health` in the desktop console. A dash indicates missing or stale data. Check the impact on other services in the same group before confirming a World stop.
 
 ### Service history and audit in preview.8
 

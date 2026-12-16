@@ -23,7 +23,7 @@ public sealed partial class Workspace
     [ObservableProperty] private string panelTarget = "", recoveryDescription = "", maintenanceDescription = "", stopDescription = "";
     public bool HasServiceScope => ManagingService || ServiceReview;
     [ObservableProperty] private string reviewQuestion = "";
-    public bool ShowingReview => Reviewing || ReviewExpired;
+    public bool ShowingReview => (Reviewing || ReviewExpired) && TerminalCode == null;
     public bool PanelOpen => ShowingReview || ManagingService || ChoosingService;
 
     [RelayCommand]
@@ -31,6 +31,7 @@ public sealed partial class Workspace
     {
         if (Busy || PanelOpen || Page is not (0 or 8) || !HasServiceActions || ActionTarget == null) return;
         if (Page == 8 && (!CanNavigate || !ActionTarget.Target.Matches(_session!.ReadMonitoring()))) return;
+        if (TerminalCode != null) CancelService();
         Notifications.IsOpen = false;
         ProgressOpen = false;
         ManagingService = true;
@@ -61,6 +62,13 @@ public sealed partial class Workspace
             SelectService(world);
     }
 
+    private ServiceRowViewModel? ParentWorld(ServiceRowViewModel? row) =>
+        row?.IsMap == true && Services.RelatedTo(row) is [{ IsWorld: true } world] ? world : null;
+
+    private static bool WorldStopped(MonitoringFrame frame, ServiceRowViewModel? world) =>
+        world?.Health.Process == ServiceStatus.Stopped && frame.Services.TryGetValue(world.Id, out var parentService) &&
+        world.Target.Matches(frame) && frame.AgentFor(parentService)?.Link == AgentLink.Live;
+
     private void UpdateServicePanel(MonitoringFrame frame, Service? service, bool mayWrite)
     {
         var row = ActionTarget;
@@ -69,10 +77,8 @@ public sealed partial class Workspace
         bool remote = service != null && ServiceBinding.Resolve(service).Source == ProcessSource.Agent;
         bool agentReady = !remote || frame.AgentFor(service!)?.Link == AgentLink.Live;
         var blocked = rule?.Hold == "ReviewRequired";
-        var world = row?.IsMap == true && Services.RelatedTo(row) is [{ IsWorld: true } parent] ? parent : null;
-        bool worldStopped = row?.IsMap == true && remote && world?.Health.Process == ServiceStatus.Stopped &&
-            frame.Services.TryGetValue(world.Id, out var parentService) && world.Target.Matches(frame) &&
-            frame.AgentFor(parentService)?.Link == AgentLink.Live;
+        var world = ParentWorld(row);
+        bool worldStopped = remote && WorldStopped(frame, world);
         if (worldStopped) CanStart = DockerRestart = false;
         ShowPolicyOptions = CanManageAutomation || ShowRestartOption || RepairRestart;
         ShowProcessOptions = CanStart || CanStop || CanReconnect || DockerRestart;

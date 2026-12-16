@@ -28,7 +28,7 @@ public partial class WorkspaceTests
         var session = DockerSession("services.start","services.stop","services.reconnect","services.restart-policy.write","services.autostart.write");
         var vm = new Workspace { EnvironmentName = "4Open Docker", JournalRoot = Directory.CreateTempSubdirectory().FullName };
         await vm.Attach(session);
-        var window = new MainWindow(vm) { Width = width, Height = height };
+        var window = new ModuleTestWindow(vm) { Width = width, Height = height };
         window.Show();
         vm.Services.Selected = vm.Services.Rows.Single(row => row.Id == 101);
         Assert.True(vm.DockerRestart && vm.DockerStop && vm.CanReconnect);

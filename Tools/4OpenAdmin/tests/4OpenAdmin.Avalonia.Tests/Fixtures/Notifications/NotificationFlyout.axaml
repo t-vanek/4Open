@@ -103,7 +103,7 @@
           </ItemsControl>
         </ScrollViewer>
         <TextBlock Grid.Row="3" Margin="18,12" IsVisible="{Binding ShowingConnection}" TextWrapping="Wrap"
-                   Text="{Binding $parent[d:MainWindow].((d:Workspace)DataContext).Services.Message}" Foreground="{DynamicResource Ivory}"/>
+                   Text="{Binding $parent[d:ModuleTestWindow].((d:Workspace)DataContext).Services.Message}" Foreground="{DynamicResource Ivory}"/>
         <TextBlock Grid.Row="3" Margin="18,12" Foreground="{DynamicResource Ivory}" TextWrapping="Wrap" Text="{Binding Notice}"
                    IsVisible="{Binding Notice, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
         <Grid Grid.Row="4" ColumnDefinitions="*,Auto" Margin="20,10,14,10">

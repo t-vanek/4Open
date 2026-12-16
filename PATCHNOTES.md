@@ -242,6 +242,14 @@ Na třetí trase trvalo načtení mapy **78 ms**. Celý první interval po telep
 
 ## 4OpenAdmin · připravované změny
 
+### Terminál instance
+
+- `verify` rozlišuje provedení pokynu a připravenost služby. Chybějící registrace Mapy zůstane viditelná i po dokončení restartu. Tab a Shift+Tab procházejí návrhy, Ctrl+R vyhledá dřívější příkaz.
+- Terminál nabízí 16 anglických příkazů. Vyzkoušejte `status`, `players`, `log --level warn` nebo `operations`. F1 zobrazí nápovědu, Tab doplní příkaz. Příkazy `start`, `stop` a `restart` nejprve zobrazí dopad. Plán schválíte přes `confirm <code>` nebo zrušíte přes `cancel`.
+- Jedna konzole přes celou šířku ukazuje stav služeb i průběh zásahů. Z desktopu jsme odebrali nabídku Nástroje, navigaci, zvoneček, přehledy a formuláře správy. Odhlášení zůstává vedle názvu prostředí. Ve spodní liště vidíte počet hráčů a služeb k prověření. Registraci Mapy po restartu Worldu najdete pod oběma službami. Kliknutím na řádek otevřete podrobnosti a přes **Celý zásah** zobrazíte související události.
+- Spodní lišta zobrazuje klávesové zkratky. F8 pozastaví nebo obnoví výpis, Ctrl+F otevře hledání a F1 dočasnou nápovědu. Esc zavře otevřený prvek nebo zruší náhled.
+- Pomocí Ctrl+Shift+E otevřete kopírování a export filtrovaného výpisu do TXT nebo JSON. Vyčištění výpisu celé relace vyžaduje potvrzení.
+
 <a name="4openadmin-063"></a>
 
 ### 4OpenAdmin 0.6.3 · Provozní konzole a ověření zásahu

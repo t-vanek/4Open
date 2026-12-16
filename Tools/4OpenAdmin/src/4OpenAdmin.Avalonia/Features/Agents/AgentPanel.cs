@@ -132,12 +132,39 @@ public sealed partial class AgentPanel : ObservableObject
         InventoryTitle = $"Služby instance · {rows.Length}";
     }
 
-    internal void Synchronize(IDesktopAdminSession? session, SessionContext context, bool selected)
+    private Action<TerminalProbe>? _terminalResult;
+
+    internal async Task CheckPatch(IDesktopAdminSession session, SessionContext context, Guid expectedNode,
+        Func<bool> current, Action<TerminalProbe> result)
+    {
+        if (Busy || _tracking != null || _terminalResult != null)
+        {
+            result(new(null, "ERROR", "Patch check in progress. Wait for the result."));
+            return;
+        }
+        _terminalResult = result;
+        Synchronize(session, context, false, refresh: false);
+        var source = _active;
+        if (source != null) await Refresh();
+        if (_terminalResult != result) return;
+        if (!current() || source == null || !Current(source) || !CanProbe || !session.Permissions.Contains("agents.probe") ||
+            _page?.Node.NodeId != expectedNode)
+        {
+            _terminalResult = null;
+            result(new(null, "ERROR", _page?.Pending == true ? "Another Patch check is pending." :
+                "Patch check unavailable. Check instance, permissions and agent journal."));
+            return;
+        }
+        await Probe();
+    }
+
+    internal void Synchronize(IDesktopAdminSession? session, SessionContext context, bool selected, bool refresh = true)
     {
         var supported = session is IAgentDiagnostics { SupportsAgentDiagnostics: true } &&
             session.Permissions.Contains("agents.read") && session.Permissions.Contains("services.read") &&
             (session is not IServiceManagement manager || manager.AllowsServiceGroup(0));
-        var active = selected && supported && context.DataIsFresh;
+        if (session != _session || !supported) _terminalResult = null;
+        var active = (selected || _terminalResult != null) && supported && context.DataIsFresh;
         if (_session != session || context != _context || Supported != supported || active != (_active != null))
         {
             _active?.Cancel();
@@ -167,7 +194,7 @@ public sealed partial class AgentPanel : ObservableObject
             _refreshAt = 0;
         }
         CanRequest = supported && session!.Permissions.Contains("agents.probe");
-        if (active && !Busy && Environment.TickCount64 >= _refreshAt) _ = Refresh();
+        if (refresh && active && !Busy && Environment.TickCount64 >= _refreshAt) _ = Refresh();
     }
 
     private bool Current(CancellationTokenSource source) =>
@@ -210,6 +237,8 @@ public sealed partial class AgentPanel : ObservableObject
         Busy = true;
         CanSearch = CanProbe = false;
         var sending = submit;
+        var tracking = _tracking;
+        string? failure = null;
         try
         {
             if (submit)
@@ -220,7 +249,8 @@ public sealed partial class AgentPanel : ObservableObject
                 Lookup = "";
                 var request = new AgentProbeRequest(Guid.NewGuid(), Guid.NewGuid(), _page!.Node.NodeId, _page.BindingRevision);
                 _missing = 0;
-                _tracking = request.OperationId;
+                tracking = _tracking = request.OperationId;
+                _terminalResult?.Invoke(new(tracking, "PROBE", "Checking Patch process."));
                 Message = "Odesílám žádost o kontrolu Patch…";
                 var accepted = await api.RequestAgentProbeAsync(request, source.Token);
                 if (!Current(source)) return;
@@ -230,7 +260,8 @@ public sealed partial class AgentPanel : ObservableObject
             var query = new AgentDiagnosticsQuery(Guid.NewGuid(), _filter ?? _tracking);
             var page = await api.GetAgentDiagnosticsAsync(query, source.Token);
             if (!Current(source)) return;
-            if (page.Instance is { } inventory && inventory.InstanceId != page.Node.NodeId)
+            if (page.Match != null && page.Match.OperationId != query.OperationId ||
+                page.Instance is { } inventory && inventory.InstanceId != page.Node.NodeId)
                 throw new InvalidDataException("Mismatched instance.");
             _page = page;
             Show(page);
@@ -238,7 +269,7 @@ public sealed partial class AgentPanel : ObservableObject
         catch (Exception ex)
         {
             if (!Current(source)) return;
-            var code = (ex as ControlException)?.Code;
+            var code = failure = (ex as ControlException)?.Code;
             if (sending && code is "Busy" or "AgentUnavailable" or "JournalChanged" or "Forbidden" or "TargetChanged" or "OperationConflict")
                 _tracking = null;
             Message = code switch
@@ -265,10 +296,31 @@ public sealed partial class AgentPanel : ObservableObject
             {
                 Busy = false;
                 CanSearch = _tracking == null;
+                if (tracking is Guid id && _terminalResult is { } result)
+                {
+                    if (_tracking == null)
+                    {
+                        _terminalResult = null;
+                        var item = _page?.Match ?? _page?.History.FirstOrDefault(x => x.OperationId == id);
+                        if (item != null)
+                        {
+                            result(TerminalProbe.From(item));
+                        }
+                        else result(new(id, "PROBE_ERROR", failure ?? "Result unavailable. Check the agent journal by ID."));
+                    }
+                    else if (submit) result(new(id, "PROBE_WAIT", sending ? "No reply. Checking by ID without resubmitting." :
+                        "Waiting for agent."));
+                }
                 _refreshAt = Environment.TickCount64 + (ShowingInventory || _tracking != null || _page?.Pending == true ? 2000 : 10000);
             }
         }
     }
+
+    internal static string DescribeLink(AgentLink link) => link switch
+    {
+        AgentLink.Live => "Připojen", AgentLink.Delayed => "Zpoždění", AgentLink.Revoked => "Neschválen",
+        AgentLink.Offline => "Odpojen", AgentLink.Synchronizing => "Připojuje se", _ => "Neověřeno"
+    };
 
     private void Show(AgentDiagnosticsPage page)
     {
@@ -276,11 +328,7 @@ public sealed partial class AgentPanel : ObservableObject
         Name = node.NodeName;
         Version = page.Version is { } v ? $"4OpenAgent {v}" : "4OpenAgent";
         Connected = node.Link == AgentLink.Live;
-        Link = node.Link switch
-        {
-            AgentLink.Live => "Připojen", AgentLink.Delayed => "Zpoždění", AgentLink.Revoked => "Neschválen",
-            AgentLink.Offline => "Odpojen", AgentLink.Synchronizing => "Připojuje se", _ => "Neověřeno"
-        };
+        Link = DescribeLink(node.Link);
         LastReport = node.LastReportUtc?.ToLocalTime().ToString("dd.MM.   HH:mm:ss") ?? "Dosud žádné";
         Process = node.Process switch { AgentProcess.Running => "Běží", AgentProcess.Stopped => "Zastaven", _ => "Neověřeno" };
         ShowInventory(page);

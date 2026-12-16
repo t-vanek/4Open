@@ -75,7 +75,7 @@ public partial class WorkspaceTests
         };
         var vm = new Workspace { EnvironmentName = "Praha-01 · 4Open Lab" };
         await vm.Attach(session);
-        var window = new MainWindow(vm) { Width = width, Height = height };
+        var window = new ModuleTestWindow(vm) { Width = width, Height = height };
         window.Show();
         try
         {
@@ -136,7 +136,7 @@ public partial class WorkspaceTests
         await vm.Attach(session);
         Assert.True(vm.Agents.Supported);
         Assert.Equal(0, session.Loads);
-        var window = new MainWindow(vm) { Width = width, Height = height };
+        var window = new ModuleTestWindow(vm) { Width = width, Height = height };
         window.Show();
         vm.Services.Selected = vm.Services.Rows.Single(r => r.Id == 1281);
         vm.OpenAgentsCommand.Execute(null);

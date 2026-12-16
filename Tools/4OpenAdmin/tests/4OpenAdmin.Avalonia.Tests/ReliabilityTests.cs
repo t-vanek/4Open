@@ -28,7 +28,7 @@ public partial class WorkspaceTests
     {
         var vm = new Workspace();
         var session = new AuditSession();
-        var window = new MainWindow(vm) { Width = 860, Height = 650 };
+        var window = new ModuleTestWindow(vm) { Width = 860, Height = 650 };
         window.Show();
         await vm.Attach(session);
         vm.Page = 5;
@@ -83,7 +83,7 @@ public partial class WorkspaceTests
         var f = HealthyFrame();
         session.Frame = f with { Services = f.Services.SetItem(101, f.Services[101] with { LinkState = "Disconnected", RestartPersisted = false }) };
         await vm.Attach(session);
-        var win = new MainWindow(vm) { Width = width, Height = height };
+        var win = new ModuleTestWindow(vm) { Width = width, Height = height };
         win.Show();
         Render(win, $"simultaneous-{width}");
         var row = vm.Services.Rows.Single(row => row.Id == 101);
@@ -198,7 +198,7 @@ public partial class WorkspaceTests
         var session = DockerSession("services.start", "services.stop");
         var vm = new Workspace { JournalRoot = Directory.CreateTempSubdirectory().FullName };
         await vm.Attach(session);
-        var win = new MainWindow(vm) { Width = width, Height = width == 860 ? 650 : 800 };
+        var win = new ModuleTestWindow(vm) { Width = width, Height = width == 860 ? 650 : 800 };
         win.Show();
         vm.Services.Selected = vm.Services.Rows.First(row => row.Id == 101);
         var f = session.Frame!;
@@ -369,7 +369,7 @@ public partial class WorkspaceTests
         var row = vm.Services.PriorityService!;
         Assert.Equal(101u, row.Issue!.Problem.RelatedServiceId);
         Assert.Equal(102u, Assert.Single(row.AdditionalIssues).Problem.RelatedServiceId);
-        var win = new MainWindow(vm) { Width = width, Height = height };
+        var win = new ModuleTestWindow(vm) { Width = width, Height = height };
         win.Show();
         vm.Notifications.IsOpen = true;
         Render(win, $"dependencies-bell-{width}");

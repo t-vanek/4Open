@@ -46,7 +46,7 @@ public partial class WorkspaceTests
         var vm = new Workspace { EnvironmentName = "4Open • Test" };
         await vm.Attach(session);
         var view = vm.Services;
-        var window = new MainWindow(vm) { Width = 1380, Height = 850 };
+        var window = new ModuleTestWindow(vm) { Width = 1380, Height = 850 };
         window.Show();
         void PressButton(string name)
         {
@@ -159,7 +159,7 @@ public partial class WorkspaceTests
         view.DetailTab = "performance";
         Assert.Contains(view.UsersSeries!.Points, p => p.Gap);
         Assert.Contains("36 %", view.HostMetrics);
-        var window = new MainWindow(vm) { Width = 1380, Height = 900 };
+        var window = new ModuleTestWindow(vm) { Width = 1380, Height = 900 };
         window.Show();
         Render(window, "performance");
         view.PeriodIndex = 2;

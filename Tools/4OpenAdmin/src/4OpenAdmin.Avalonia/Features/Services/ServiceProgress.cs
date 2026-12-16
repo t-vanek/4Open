@@ -11,7 +11,7 @@ internal static class VerificationText
 {
     internal static string Time(DateTimeOffset? at) => at == null ? "" : $"   ·   {at.Value.ToLocalTime():HH:mm:ss}";
 
-    internal static string Check(ServiceVerificationCheck check)
+    internal static string Check(ServiceVerificationCheck check, bool includeName = true)
     {
         bool ok = check.State == VerificationState.Confirmed;
         return check.Kind switch
@@ -20,7 +20,7 @@ internal static class VerificationText
             VerificationKind.Process => ok ? "Agent potvrdil stav procesu" : "Ověření procesu u agenta",
             VerificationKind.Response when check.State == VerificationState.Unavailable => "Kontrola odezvy CT není nastavená",
             VerificationKind.Response => ok ? "Nové spojení odpovědělo" : "Odpověď služby z nového spojení",
-            _ => check.Name + "   ·   " + (ok ? "registrace potvrzena" :
+            _ => (includeName ? check.Name + "   ·   " : "") + (ok ? "registrace potvrzena" :
                 check.State == VerificationState.Missing ? "chybí nová registrace" : "ověření registrace ve světě")
         };
     }

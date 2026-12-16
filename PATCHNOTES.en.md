@@ -242,6 +242,14 @@ The **original 524 ms stall** occurred in version 4.7.1. It did not recur on ret
 
 ## 4OpenAdmin · upcoming changes
 
+### Instance terminal
+
+- `verify` separates execution from service readiness. A missing Map registration stays visible after a restart completes. Tab and Shift+Tab cycle through suggestions. Ctrl+R searches command history.
+- The terminal accepts 16 English commands. Try `status`, `players`, `log --level warn` or `operations`. Press F1 for help and Tab for completion. `start`, `stop` and `restart` show an impact preview. Use `confirm <code>` to approve the plan or `cancel` to discard it.
+- One full-width terminal shows service status and operation progress. The desktop no longer shows the Tools menu, navigation, notification bell, dashboards or administration forms. Sign out from the header. The status bar shows player counts and how many services need attention. A Map registration check after a World restart appears under both services. Select a row to inspect its details and show related events for the same operation.
+- The status bar shows keyboard shortcuts as keycaps. F8 pauses or resumes the feed, Ctrl+F opens search and F1 shows temporary help. Esc closes the active view or cancels a preview.
+- Press Ctrl+Shift+E to copy the filtered feed or export it as TXT or JSON. Clearing the entire session feed now requires confirmation.
+
 <a name="4openadmin-063"></a>
 
 ### 4OpenAdmin 0.6.3 · Operations console and service readiness

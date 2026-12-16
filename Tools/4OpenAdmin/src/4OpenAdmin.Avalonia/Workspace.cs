@@ -10,6 +10,9 @@ public sealed record HistoryEffect(string Service, string Outcome, bool Attentio
 
 public sealed record HistoryRow(Guid Id, string Status, string Detail, bool Pending, bool ServiceAction = false)
 {
+    internal string? TerminalAction { get; init; }
+    internal string? TerminalDetail { get; init; }
+    internal ServiceActionStep[] TerminalSteps { get; init; } = [];
     internal uint TargetId { get; init; }
     internal uint? FailedRestartId { get; init; }
     internal ServiceActionTarget[]? Targets { get; init; }
@@ -81,6 +84,8 @@ public sealed partial class Workspace : ObservableObject
     private bool _refreshPending;
     internal event Action? SignedOut;
 
+    internal const int TerminalPage = 8;
+    [ObservableProperty] private bool terminalAvailable;
     public string? EnvironmentName { get; init; }
     public string EnvironmentLabel => string.IsNullOrWhiteSpace(EnvironmentName) ? "4Open" : EnvironmentName;
     [ObservableProperty] private string endpoint = "";
@@ -184,8 +189,12 @@ public sealed partial class Workspace : ObservableObject
             group => monitoring && CanSee(session, group));
         if (monitoring)
         {
-            Realms.Update(session, frame, this);
-            UpdateDomains(session, frame);
+            // The console uses the monitoring frame directly and needs no realm directory requests.
+            if (Page != TerminalPage)
+            {
+                Realms.Update(session, frame, this);
+                UpdateDomains(session, frame);
+            }
         }
         else
         {
@@ -210,14 +219,14 @@ public sealed partial class Workspace : ObservableObject
             var view = string.Join(",", frame.Groups.Keys.Where(g => CanSee(session, g)).Order());
             Output.Observe(frame, Services.AllServices, $"{groups}/{view}/{CanReadServices}/{session.Permissions.Contains("agents.read")}");
         }
-        else if (Output.Services.Length > 0 || Output.Day.Length > 0 || Page == 8)
-        {
-            Output.Reset();
-            if (Page == 8) Page = 4;
-        }
+        else if (TerminalAvailable) Output.Reset();
+        TerminalAvailable = monitoring;
         BindHistory(session);
-        Notifications.Center.Update(frame, monitoring, monitoring && CanReadServices, CanReadGame, Services.AllServices);
-        Notifications.Center.UpdateChannels(Realms);
+        if (Page != TerminalPage)
+        {
+            Notifications.Center.Update(frame, monitoring, monitoring && CanReadServices, CanReadGame, Services.AllServices);
+            Notifications.Center.UpdateChannels(Realms);
+        }
         if (!monitoring) Notifications.ShowingConnection = false;
         if (!monitoring && Services.Inspecting) Services.CloseDetailCommand.Execute(null);
         LastSeen = $"Poslední snímek  {frame.CapturedAt.ToLocalTime():HH:mm:ss}";
@@ -413,7 +422,7 @@ public sealed partial class Workspace : ObservableObject
         Output.PropertyChanged -= SelectionChanged;
         Output.Reset();
         ResetManagement();
-        SignedIn = Live = false;
+        TerminalAvailable = SignedIn = Live = false;
         Page = 0;
         History.Clear();
         Services.Clear();

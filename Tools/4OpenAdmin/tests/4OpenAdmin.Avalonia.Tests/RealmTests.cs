@@ -17,6 +17,10 @@ public partial class WorkspaceTests
     private static void ClickDomain(Window window, string id)
     {
         Dispatcher.UIThread.RunJobs();
+        // Page and size changes can rebuild the toolbar during layout. Hit-test the settled frame.
+        window.UpdateLayout();
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick(1);
+        Dispatcher.UIThread.RunJobs();
         using var frame = window.CaptureRenderedFrame();
         var b = Assert.Single(window.GetVisualDescendants().OfType<Button>(), x => x.Name == id && x.IsEffectivelyVisible);
         window.UpdateLayout();
@@ -27,6 +31,7 @@ public partial class WorkspaceTests
         window.MouseMove(point);
         window.MouseDown(point, MouseButton.Left);
         window.MouseUp(point, MouseButton.Left);
+        if (!window.IsVisible) return; // Logging out closes this window during MouseUp.
         window.MouseMove(new Point(2, 2));
         Dispatcher.UIThread.RunJobs();
         window.UpdateLayout();
@@ -39,8 +44,12 @@ public partial class WorkspaceTests
             VisibleGroups?.Contains(group) ?? ((IServiceManagement)this).AllowsServiceGroup(group);
         public bool SupportsRealms { get; set; } = true;
         public TaskCompletionSource<RealmDirectory>? Pending;
-        public Task<RealmDirectory> GetRealmAsync(byte group, CancellationToken token) =>
-            Pending?.Task ?? Task.FromResult(DirectoryFor(group));
+        public int DirectoryReads;
+        public Task<RealmDirectory> GetRealmAsync(byte group, CancellationToken token)
+        {
+            DirectoryReads++;
+            return Pending?.Task ?? Task.FromResult(DirectoryFor(group));
+        }
         internal RealmDirectory DirectoryFor(byte group) => new(group, group == 1 ? "Lapiris" : "Jih", Frame!.ServerNow,
             DirectoryState.Current, [new(1, "Kanál 1", 1, 200, 150, 164), new(2, "Kanál 2", 1, 200, 150, 108), new(3, "Kanál 3", 1, 200, 150, 56)],
             DirectoryState.Current, [new(18,1,1),new(103,1,1),new(106,1,1),new(109,1,1),new(110,1,1),new(605,1,1),
@@ -164,7 +173,7 @@ public partial class WorkspaceTests
         Assert.Equal(3, vm.Realms.Channels.Length);
         Assert.Equal(328u, vm.Realms.Players);
         Assert.Equal("Lapiris", vm.Realms.Name(1));
-        var window = new MainWindow(vm);
+        var window = new ModuleTestWindow(vm);
         window.Show();
         void Click(string id) => ClickDomain(window, id);
         foreach (var (width, height) in new[] { (1380, 880), (1200, 800), (860, 650) })

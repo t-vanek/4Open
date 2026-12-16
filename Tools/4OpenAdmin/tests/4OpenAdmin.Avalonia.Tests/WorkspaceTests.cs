@@ -180,7 +180,7 @@ public partial class WorkspaceTests
         var vm = new Workspace { JournalRoot = Directory.CreateTempSubdirectory().FullName };
         await vm.Attach(session);
         vm.Endpoint = "https://control.example.org";
-        var window = new MainWindow(vm) { Width = 1200, Height = 820 };
+        var window = new ModuleTestWindow(vm) { Width = 1200, Height = 820 };
         window.Show();
         vm.Services.Selected = vm.Services.Rows.First();
         Assert.True(vm.CanStop);
@@ -259,7 +259,7 @@ public partial class WorkspaceTests
         Assert.Equal(0, next.LegacyReads);
         Assert.Empty(new ServiceJournal(root, next).Read());
         recovered.Page = 3;
-        var window = new MainWindow(recovered);
+        var window = new ModuleTestWindow(recovered);
         window.Show();
         Render(window, "monitor-partial");
         window.Close();
@@ -347,7 +347,7 @@ public partial class WorkspaceTests
     public async Task MonitoringKeepsSelectionFiltersAndHistoricalValues()
     {
         var vm = new Workspace { EnvironmentName = "4Open • Test", Endpoint = "https://control.example.org" };
-        var window = new MainWindow(vm) { Width = 1260, Height = 850 };
+        var window = new ModuleTestWindow(vm) { Width = 1260, Height = 850 };
         window.Show();
         var session = new FakeSession();
         var now = DateTimeOffset.UtcNow;
@@ -430,7 +430,7 @@ public partial class WorkspaceTests
     public async Task LargeListOnlyRealizesTheViewport()
     {
         var vm = new Workspace();
-        var window = new MainWindow(vm);
+        var window = new ModuleTestWindow(vm);
         window.Show();
         var session = new FakeSession();
         var frame = session.ReadMonitoring();
@@ -520,27 +520,22 @@ public partial class WorkspaceTests
         Assert.Equal(1, calls);
         Assert.Equal(5, vm.Services.Rows.Count);
         Assert.Equal(8, vm.Page);
-        vm.OpenModule(0);
-        Render(window, "services");
-        vm.Page = 1;
+        Render(window, "console-after-login");
+        Assert.Single(window.GetVisualDescendants().OfType<ConsoleView>());
+        // Exercise the underlying commands independently of the retired forms.
         vm.ItemGroup = vm.TargetGroups.First();
         vm.ItemId = "77";
         await vm.FindCommand.ExecuteAsync(null);
         Assert.Equal("Café", Assert.Single(vm.Matches).Name);
-        Render(window, "items");
         vm.ItemId = "12080";
         await vm.FindCommand.ExecuteAsync(null);
         var unnamed = Assert.Single(vm.Matches);
         Assert.Equal("12080", unnamed.Id);
         Assert.Equal("Bez názvu", unnamed.Name);
-        Render(window, "items-unnamed");
-        vm.Page = 2;
         vm.AllGroups = true;
         vm.Text = "Restart serveru za 15 minut.";
         await vm.PreviewCommand.ExecuteAsync(null);
         Assert.True(vm.Ready);
-        Render(window, "preview");
-        Assert.True(window.FindControl<Button>("Confirm")!.IsEffectivelyEnabled);
         vm.Text = "Restart";
         Assert.False(vm.Ready);
         await vm.ConfirmCommand.ExecuteAsync(null);
@@ -553,8 +548,8 @@ public partial class WorkspaceTests
         await vm.PreviewCommand.ExecuteAsync(null);
         await vm.ConfirmCommand.ExecuteAsync(null);
         Assert.Equal(1, session.Writes);
-        Render(window, "operations");
-        await vm.LogoutCommand.ExecuteAsync(null);
+        ClickDomain(window, "Logout");
+        await vm.LogoutCommand.ExecutionTask!;
         Assert.Empty(vm.Services.Rows);
         var next = Assert.IsType<LoginWindow>(active);
         Assert.NotSame(login, next);
@@ -570,7 +565,7 @@ public partial class WorkspaceTests
     public async Task CompactWindowKeepsNavigationAndReadOnlyState()
     {
         var vm = new Workspace();
-        var window = new MainWindow(vm) { Width = 860, Height = 650 };
+        var window = new ModuleTestWindow(vm) { Width = 860, Height = 650 };
         window.Show();
         var session = new FakeSession();
         await vm.Attach(session);

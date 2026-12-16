@@ -24,7 +24,15 @@ public sealed partial class Workspace
     }
 
     private void AddResult(Guid id, string status, string detail, bool pending) =>
-        AddResult(new HistoryRow(id, status, detail, pending, true));
+        AddResult(new HistoryRow(id, status, detail, pending, true)
+        {
+            TerminalDetail = status switch
+            {
+                "Rejected" => "Command rejected. Check permissions and service state.",
+                "Unverified" => "Unable to verify. Use verify with the operation ID.",
+                _ => null
+            }
+        });
 
     private void AddResult(HistoryRow row)
     {
@@ -32,7 +40,7 @@ public sealed partial class Workspace
         var index = History.ToList().FindIndex(h => h.ServiceAction && h.Id == row.Id);
         if (_tracker?.IsTracking(row.Id) == true && _session != null)
             Output.Report(row, index < 0 ? null : History[index], row.TargetId != 0 ? row.TargetId :
-                row.Id == _submission ? _progressTarget?.Id ?? 0 : 0, _session.ReadMonitoring().ServerNow);
+                row.Id == _submission ? _progressTarget?.Id ?? 0 : 0, _session.ReadMonitoring().ServerNow, _tracker.Scope(row.Id));
         if (index < 0) { History.Insert(0, row); return; }
         var old = History[index];
         if (old.Detail != row.Detail || old.Status != row.Status || old.Pending != row.Pending) History[index] = row;
@@ -48,9 +56,11 @@ public sealed partial class Workspace
     }
 
     [RelayCommand]
-    private Task ConfirmService() => Run(async session =>
+    private Task ConfirmService() => SubmitService(null);
+
+    private Task SubmitService(string? terminalCode) => Run(async session =>
     {
-        if (!Reviewing || ImpactChanged || _review is not { } plan || session is not IServiceManagement api) return;
+        if (terminalCode != TerminalCode || !Reviewing || ImpactChanged || _review is not { } plan || session is not IServiceManagement api) return;
         var current = _session!.ReadMonitoring();
         bool valid = Valid(current, plan);
         if (valid && Destructive)
@@ -60,7 +70,12 @@ public sealed partial class Workspace
         }
         SubmittingService = valid;
         CancelService();
-        if (!valid) { Message = "Náhled již není platný."; return; }
+        if (!valid)
+        {
+            if (terminalCode != null) Output.Answer("Preview invalidated. No action sent. Preview the command again.", "CANCEL");
+            else Message = "Náhled již není platný.";
+            return;
+        }
         var id = Guid.NewGuid();
         try
         {
@@ -71,7 +86,8 @@ public sealed partial class Workspace
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             SubmittingService = false;
-            Message = "Nelze uložit identifikátor operace pro případ výpadku. Příkaz nebyl odeslán.";
+            if (terminalCode != null) Output.Answer("Cannot save the operation ID. No action sent.", "ERROR");
+            else Message = "Nelze uložit identifikátor operace pro případ výpadku. Příkaz nebyl odeslán.";
             return;
         }
         // Keep the current workspace open. Prepare the local detail without racing the submission with a history query.
@@ -82,7 +98,7 @@ public sealed partial class Workspace
         Operations.Lookup = id.ToString();
         Operations.Select(id);
         BeginProgress(id, plan, current.ServerNow);
-        Output.Submit(plan, ActionName(plan), current.ServerNow);
+        Output.Submit(id, plan, current.ServerNow);
         AddResult(id, "Odesílám", ActionName(plan), true);
         try
         {
@@ -212,7 +228,8 @@ public sealed partial class Workspace
         lines.AddRange(effects.Select(e => $"{e.Service}   ·   {e.Outcome}"));
         var affected = report.Steps.Where(x => x.Persisted == false).Select(x => x.ServiceId).Distinct().ToArray();
         var row = new HistoryRow(id, result.State, string.Join("\n", lines), pending, true)
-            { Summary = summary, Effects = effects.ToArray(), TargetId = plan.ServiceId, Targets = plan.Targets, Progress = progress,
+            { TerminalAction = plan.Action, TerminalDetail = result.ReasonCode, TerminalSteps = report.Steps,
+                Summary = summary, Effects = effects.ToArray(), TargetId = plan.ServiceId, Targets = plan.Targets, Progress = progress,
                 FailedRestartId = affected.Length == 1 ? affected[0] : null };
         if (id == _submission)
         {

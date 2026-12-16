@@ -96,7 +96,7 @@ public partial class WorkspaceTests
         var session = new ManagementSession();
         var vm = new Workspace();
         await vm.Attach(session);
-        var window = new MainWindow(vm);
+        var window = new ModuleTestWindow(vm);
         window.Show();
         var model = vm.Services;
         model.Selected = model.Rows.First();
@@ -122,7 +122,7 @@ public partial class WorkspaceTests
         var session = new ManagementSession { Frame = frame };
         var vm = new Workspace();
         await vm.Attach(session);
-        var window = new MainWindow(vm) { Width = 1200, Height = 800 };
+        var window = new ModuleTestWindow(vm) { Width = 1200, Height = 800 };
         window.Show();
         var view = vm.Services;
         var world = view.Selected = view.Rows.Single(r => r.Id == 101);
@@ -167,7 +167,7 @@ public partial class WorkspaceTests
     {
         var vm = new Workspace();
         await vm.Attach(new FakeSession { Frame = OrderedExample() });
-        var window = new MainWindow(vm) { Width = 860, Height = 650 };
+        var window = new ModuleTestWindow(vm) { Width = 860, Height = 650 };
         window.Show();
         var list = window.GetVisualDescendants().OfType<ListBox>().Single(x => x.Name == "ServiceList");
         var close = window.GetVisualDescendants().OfType<Button>().Single(x => x.Name == "BackToList");
@@ -200,7 +200,7 @@ public partial class WorkspaceTests
     public async Task HeaderClickMovesTheSelectedServiceWithoutChangingTheTarget()
     {
         var vm = new Workspace();
-        var window = new MainWindow(vm) { Width = 1440, Height = 900 };
+        var window = new ModuleTestWindow(vm) { Width = 1440, Height = 900 };
         window.Show();
         var session = new FakeSession { Frame = OrderedExample() };
         await vm.Attach(session);

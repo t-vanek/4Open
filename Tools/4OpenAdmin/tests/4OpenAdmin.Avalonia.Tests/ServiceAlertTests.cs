@@ -34,7 +34,7 @@ public partial class WorkspaceTests
         Assert.Equal(103u, view.PriorityService!.Id);
         Assert.Equal("Ke kontrole", view.PriorityService.VisibleStatus);
         Assert.Contains("Opravit uložení", view.PriorityService.Issue!.Next);
-        var window = new MainWindow(vm) { Width = 1380, Height = 850 };
+        var window = new ModuleTestWindow(vm) { Width = 1380, Height = 850 };
         window.Show();
         Render(window, "attention");
         view.Query = "World 01";
@@ -73,7 +73,7 @@ public partial class WorkspaceTests
         var session = new ManagementSession { Frame = Disconnect(frame, 103) };
         var vm = new Workspace { EnvironmentName = "4Open • Test" };
         await vm.Attach(session);
-        var window = new MainWindow(vm) { Width = 860, Height = 650 };
+        var window = new ModuleTestWindow(vm) { Width = 860, Height = 650 };
         window.Show();
         var view = vm.Services;
         view.ScopeCommand.Execute("attention");
@@ -176,7 +176,7 @@ public partial class WorkspaceTests
         Assert.False(vm.Services.ShowPriority);
         Assert.Equal("Zastaveno", vm.Services.Selected!.Process);
         Assert.Equal(103u, vm.Services.PriorityService!.Id);
-        var window = new MainWindow(vm) { Width = 1380, Height = 850 };
+        var window = new ModuleTestWindow(vm) { Width = 1380, Height = 850 };
         window.Show();
         Render(window, loseReply ? "action-result-lost" : "action-result");
         session.AllowedServiceGroups = [2];
@@ -240,7 +240,7 @@ public partial class WorkspaceTests
         };
         var vm = new Workspace { EnvironmentName = "4Open • Test" };
         await vm.Attach(session);
-        var window = new MainWindow(vm) { Width = 1200, Height = 800 };
+        var window = new ModuleTestWindow(vm) { Width = 1200, Height = 800 };
         window.Show();
         var view = vm.Services;
         Assert.Equal(f.Services.Count, view.Rows.Count);
@@ -283,7 +283,7 @@ public partial class WorkspaceTests
         Assert.True(vm.RepairRestart);
         Assert.Empty(vm.ActionNotice);
         Assert.Equal("Přejít k opravě", vm.Services.PriorityAction);
-        var window = new MainWindow(vm) { Width = 860, Height = 650 };
+        var window = new ModuleTestWindow(vm) { Width = 860, Height = 650 };
         window.Show();
         Render(window, "group-repair-only");
         window.Close();

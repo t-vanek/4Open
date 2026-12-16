@@ -52,7 +52,7 @@ public partial class WorkspaceTests
         var session = new ManagementSession { Frame = f };
         var vm = new Workspace { EnvironmentName = "4Open • Test" };
         await vm.Attach(session);
-        var window = new MainWindow(vm) { Width = 1440, Height = 920 };
+        var window = new ModuleTestWindow(vm) { Width = 1440, Height = 920 };
         window.Show();
         var view = vm.Services;
         Render(window, "overview");
@@ -132,7 +132,7 @@ public partial class WorkspaceTests
         var session = new ManagementSession { Frame = f };
         var vm = new Workspace { EnvironmentName = "4Open • Test" };
         await vm.Attach(session);
-        var window = new MainWindow(vm) { Width = 1380, Height = 850 };
+        var window = new ModuleTestWindow(vm) { Width = 1380, Height = 850 };
         window.Show();
         var view = vm.Services;
         view.Selected = view.Rows.First();

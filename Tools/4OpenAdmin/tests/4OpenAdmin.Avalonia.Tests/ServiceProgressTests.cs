@@ -45,7 +45,7 @@ public partial class WorkspaceTests
         var session = PanelSession();
         session.VerificationPending = true;
         await vm.Attach(session);
-        var window = new MainWindow(vm) { Width = width, Height = height };
+        var window = new ModuleTestWindow(vm) { Width = width, Height = height };
         window.Show();
         try
         {

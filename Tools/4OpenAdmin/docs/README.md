@@ -13,9 +13,9 @@
 
 ## Aktuální vývoj 0.6.3
 
-Po přihlášení s oprávněním sledovat služby se otevře [provozní konzole](DOMAINS.md). Konzole je výchozí úroveň navigace. Přehled instance otevřete jejím názvem vpravo nahoře. V ovládacím panelu vlevo vyberte službu. Výpis se omezí na její události a podle oprávnění se vedle názvu objeví **Spravovat**. Z detailu se vrátíte přes F12 nebo Alt+Home. [Testy výpisu](../tests/4OpenAdmin.Avalonia.Tests/OperationsConsoleTests.cs) pokrývají navigaci, ztrátu oprávnění, pozastavení a limit paměti.
+Po přihlášení s oprávněním sledovat služby se otevře [provozní konzole](DOMAINS.md). Jde o jedinou pracovní plochu. Horní lišta zobrazuje prostředí a tlačítko pro odhlášení. Bez `services.read` se zobrazí důvod omezení přístupu. Příkaz `help` vypíše všech 16 anglických příkazů, `help log` vysvětlí filtry. [Testy příkazů](../tests/4OpenAdmin.Avalonia.Tests/OperationsConsoleCommandTests.cs) pokrývají syntaxi, výběr cíle, kontrolu Patch i potvrzování. [Scénáře terminálu](../tests/4OpenAdmin.Avalonia.Tests/OperationsConsoleUxTests.cs) ověřují i chybějící registraci, čerstvost hlášení a klávesové zkratky. [Testy výpisu](../tests/4OpenAdmin.Avalonia.Tests/OperationsConsoleTests.cs) pokrývají práci s výpisem, ztrátu oprávnění, pozastavení a limit paměti.
 
-[Průběh zásahu](REMOTE-CONTROL.md) odděluje výsledek příkazu od ověření provozu. Klient a Orchestrátor mají verzi 0.6.3, agent zůstává na 0.6.1. Po záloze databáze správy proveďte před spuštěním hostitele `--init-db`. Zkontrolujte [pravidla ověřování](../tests/4OpenAdmin.Client.Tests/ServiceReadinessTests.cs) i [testy panelu](../tests/4OpenAdmin.Avalonia.Tests/ServiceProgressTests.cs).
+[Průběh zásahu](REMOTE-CONTROL.md) odděluje výsledek příkazu od ověření provozu. Klient a Orchestrátor mají verzi 0.6.3, agent zůstává na 0.6.1. Po záloze databáze správy proveďte před spuštěním hostitele `--init-db`. Zkontrolujte [pravidla ověřování](../tests/4OpenAdmin.Client.Tests/ServiceReadinessTests.cs) i [testy průběhu v terminálu](../tests/4OpenAdmin.Avalonia.Tests/OperationsConsoleTests.cs).
 
 ## Předchozí vývoj 0.6.2
 

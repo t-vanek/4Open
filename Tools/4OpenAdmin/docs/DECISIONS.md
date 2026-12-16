@@ -4,6 +4,16 @@
 
 Tato rozhodnutí zachycují vývoj od verze 0.1.10. U každého je uveden důvod a důsledek, který je užitečné při změnách ověřit. Pokud se rozhodnutí změní, uveďte novou verzi, důvod a dopad na kompatibilitu.
 
+## Jedna konzole po přihlášení
+
+Správce pracuje s jedinou instancí v jednom terminálu. Odstranili jsme navigaci, nabídku nástrojů, zvoneček a samostatné panely včetně výběru služby na F2. Upozornění lze filtrovat ve výpisu. Přihlášení, MFA a odhlášení zůstávají dostupné přímo v aplikaci. Starší obrazovky slouží jen regresním testům modulů. Převod zbývajících nástrojů na příkazy je další krok.
+
+## Kontroly ve výpisu
+
+Při restartu Worldu dříve patřil řádek s chybějící registrací pouze Worldu. Filtr Mapy ho skryl a hledání jména vybrané služby záviselo na formátu řádku. Nyní se jedna událost najde podle kontrolované služby i cíle zásahu. Potvrzení registrace označí původní upozornění jako vyřešené jen pro stejnou službu a operaci. Pozastavený výpis si ponechá původní stav až do pokračování. Při psaní příkazů zůstává náhled i výsledek ve výpisu. Samostatný seznam služeb vyvolával dojem několika konzolí. Výpis proto využívá celou šířku a začíná stavem všech dostupných služeb. Spodní lišta ukazuje počet služeb k prověření i během pauzy. Příkazy běží v kontextu jedné instance. Filtr služeb nikdy nedoplňuje chybějící cíl zásahu.
+
+Příkazy, volby i provozní výstup terminálu jsou anglicky, aby nápověda, doplňování a postupy pro správce používaly jedinou syntaxi. Dřívější české názvy již terminál nepřijímá. Příkaz `history` ukazuje zadávané příkazy, `operations` evidované zásahy. Správce zadává cíl služby. Orchestrátor ověřuje plán a zajišťuje jeho provedení. Pro agenta lze zobrazit stav a zprávy, kontrola Patch prochází přes Orchestrátor. Příkazy `status`, `services`, `health` a spodní lišta vycházejí ze stejného stavu služeb. Dokončení pokynu a připravenost služby se vyhodnocují odděleně. Stručný `verify` vypíše hlavně nedořešené kroky, úplný rozpis je dostupný pod `operations <id>`.
+
 ## 0.6.3 · Výchozí pracovní plocha
 
 Správce po přihlášení vidí stav všech dostupných služeb a výpis změn v jedné instanci. Výběr v ovládacím panelu nastaví filtr a cíl správy. Přímo z konzole nebo z detailu otevře správce stejný náhled. Příkaz vyžaduje výslovné potvrzení. Konzole uchovává zprávy jen v paměti relace. Trvalé výsledky vzdálených zásahů spravuje Orchestrátor. Kořenem navigace je provozní konzole. Pod ní je přehled přihlášené instance, odkud vedou cesty k herním serverům, společným službám a infrastruktuře. Logo a Alt+Home otevírají konzoli. Přehled instance otevřete přes její název. Každé okno nadále pracuje s jedinou instancí.

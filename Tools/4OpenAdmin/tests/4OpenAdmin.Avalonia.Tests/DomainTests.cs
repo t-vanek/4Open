@@ -92,7 +92,7 @@ public partial class WorkspaceTests
         Assert.Equal("Praha-01", vm.Home.Name);
         Assert.Equal(3, vm.Home.Shared.Count());
         Assert.True(session.Inventories < session.Measurements);
-        var window = new MainWindow(vm);
+        var window = new ModuleTestWindow(vm);
         window.Show();
         void Click(string id) => ClickDomain(window, id);
         void Shot(string name) => Render(window, "domain-" + name + "-" + window.Width);
