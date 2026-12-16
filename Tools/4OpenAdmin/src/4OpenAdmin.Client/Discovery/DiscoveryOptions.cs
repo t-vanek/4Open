@@ -1,9 +1,13 @@
+using FourOpen.Orchestrator.Contracts.V2;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace FourOpen.Admin.Client.Discovery;
 
-public sealed record ServerProfile(string Name, string[] Issuers, string? SrvDomain = null);
+public sealed record ServerProfile(string Name, string[] Issuers, string? SrvDomain = null)
+{
+    public AgentChoice[] Instances { get; init; } = [];
+}
 public sealed record DiscoveryOptions(ServerProfile[] Profiles, string? DefaultProfile = null)
 {
     public const string FileName = "4openadmin.profiles.json";
@@ -28,7 +32,7 @@ public sealed record DiscoveryOptions(ServerProfile[] Profiles, string? DefaultP
         }
         catch (FileNotFoundException) when (!managed)
         {
-            return new([new("Místní TControl", ["https://localhost:7443/"])]);
+            return new([new("Místní Orchestrator", ["https://localhost:7443/"])]);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
@@ -44,7 +48,10 @@ public sealed class DiscoveryException(DiscoveryError reason) : Exception(reason
     public DiscoveryError Reason { get; } = reason;
 }
 
-public sealed record DiscoveredServer(string Name, Uri Issuer);
+public sealed record DiscoveredServer(string Name, Uri Issuer)
+{
+    public IReadOnlyList<AgentChoice> Instances { get; init; } = [];
+}
 public sealed record DiscoveryResult(IReadOnlyList<string> Profiles, DiscoveredServer? Server);
 
 public interface IControlServerResolver

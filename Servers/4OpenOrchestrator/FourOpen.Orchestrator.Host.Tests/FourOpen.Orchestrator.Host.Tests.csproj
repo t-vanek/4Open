@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>FourOpen.Orchestrator.Host.Tests</RootNamespace>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../4OpenAgent/FourOpen.Agent.Worker/FourOpen.Agent.Worker.csproj" />
+    <ProjectReference Include="../../../Tools/4OpenAdmin/src/4OpenAdmin.Client/4OpenAdmin.Client.csproj" />
+    <ProjectReference Include="../FourOpen.Orchestrator.Host/FourOpen.Orchestrator.Host.csproj" />
+    <ProjectReference Include="../FourOpen.Orchestrator.Docker/FourOpen.Orchestrator.Docker.csproj" Aliases="DockerHelper" />
+    <ProjectReference Include="../FourOpen.Orchestrator.TestProcess/FourOpen.Orchestrator.TestProcess.csproj" ReferenceOutputAssembly="false" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" PrivateAssets="all" />
+    <Using Include="Xunit" />
+  </ItemGroup>
+</Project>

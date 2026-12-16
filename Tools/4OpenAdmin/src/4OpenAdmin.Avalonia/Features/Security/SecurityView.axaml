@@ -2,11 +2,14 @@
  xmlns:d="using:FourOpen.Admin.Desktop" x:Class="FourOpen.Admin.Desktop.SecurityView" x:DataType="d:SecurityPanel">
   <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10" Margin="16" IsEnabled="{Binding !Busy}">
     <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
-      <ComboBox ItemsSource="{Binding Filters}" SelectedIndex="{Binding Filter}" HorizontalAlignment="Stretch" AutomationProperties.Name="Filtrovat operátory"/>
-      <Button Content="Události / účty" Grid.Column="1" Command="{Binding ToggleEventsCommand}"/>
-      <Button Content="Obnovit" Grid.Column="2" Command="{Binding RefreshCommand}"/>
+      <ComboBox ToolTip.Tip="Omezit výběr operátorů podle stavu účtu."
+          ItemsSource="{Binding Filters}" SelectedIndex="{Binding Filter}" HorizontalAlignment="Stretch" AutomationProperties.Name="Filtrovat operátory"/>
+      <Button ContentTemplate="{d:IconLabel HistoryIcon}" ToolTip.Tip="Přepnout mezi účty operátorů a bezpečnostními událostmi."
+          Content="Události / účty" Grid.Column="1" Command="{Binding ToggleEventsCommand}"/>
+      <Button ContentTemplate="{d:IconLabel RefreshIcon}" ToolTip.Tip="Načíst aktuální údaje o účtech a událostech."
+          Content="Obnovit" IsEnabled="{Binding Online}" Grid.Column="2" Command="{Binding RefreshCommand}"/>
     </Grid>
-    <Grid Grid.Row="1" ColumnDefinitions="210,*" ColumnSpacing="12" IsVisible="{Binding !ShowEvents}">
+    <Grid Grid.Row="1" IsEnabled="{Binding Current}" ColumnDefinitions="210,*" ColumnSpacing="12" IsVisible="{Binding !ShowEvents}">
       <ListBox ItemsSource="{Binding Users}" SelectedItem="{Binding Selected,Mode=TwoWay}" AutomationProperties.Name="Operátoři" Background="{StaticResource Rail}">
         <ListBox.ItemTemplate>
           <DataTemplate x:DataType="d:SecurityUser">
@@ -24,53 +27,68 @@
             <TextBlock Classes="heading" Text="{Binding Selected.Name}" TextWrapping="Wrap"/>
             <TextBlock Text="{Binding Selected.Details}" Classes="caption" TextWrapping="Wrap"/>
             <Border Height="1" Background="{StaticResource PanelLine}"/>
-            <ComboBox ItemsSource="{Binding Actions}" SelectedItem="{Binding Action,Mode=TwoWay}" HorizontalAlignment="Stretch" AutomationProperties.Name="Akce"/>
+            <ComboBox ToolTip.Tip="Vybrat akci pro označený účet."
+                ItemsSource="{Binding Actions}" SelectedItem="{Binding Action,Mode=TwoWay}" HorizontalAlignment="Stretch" AutomationProperties.Name="Akce"/>
             <TextBlock Text="{Binding Action.Hint}" TextWrapping="Wrap"/>
             <StackPanel IsVisible="{Binding Secret,Converter={x:Static StringConverters.IsNotNullOrEmpty}}" Spacing="6">
-              <TextBox Text="{Binding Secret, Mode=OneWay}" AcceptsReturn="True" IsReadOnly="True" FontFamily="Consolas" Height="155"
+              <TextBox ToolTip.Tip="Jednorázové údaje uložte na bezpečné místo a poté je skryjte."
+                  Text="{Binding Secret, Mode=OneWay}" AcceptsReturn="True" IsReadOnly="True" FontFamily="Consolas" Height="155"
                        IsUndoEnabled="False" AutomationProperties.Name="Jednorázové údaje"/>
-              <Button Content="Skrýt údaje" Command="{Binding HideSecretCommand}"/>
+              <Button ContentTemplate="{d:IconLabel HideIcon}" ToolTip.Tip="Odstranit jednorázové údaje z obrazovky."
+                  Content="Skrýt údaje" Command="{Binding HideSecretCommand}"/>
             </StackPanel>
             <StackPanel IsVisible="{Binding ShowPolicy}" Spacing="5">
               <Grid ColumnDefinitions="*,100"><TextBlock VerticalAlignment="Center" Text="CAPTCHA po"/>
-                <NumericUpDown Grid.Column="1" Minimum="1" Maximum="5" Value="{Binding Captcha, Mode=TwoWay}" FormatString="0" AutomationProperties.Name="CAPTCHA po"/>
+                <NumericUpDown ToolTip.Tip="Počet neúspěšných pokusů před vyžádáním obrázkového kódu."
+                    Grid.Column="1" Minimum="1" Maximum="5" Value="{Binding Captcha, Mode=TwoWay}" FormatString="0" AutomationProperties.Name="CAPTCHA po"/>
               </Grid>
               <Grid ColumnDefinitions="*,100"><TextBlock VerticalAlignment="Center" Text="Blokace po"/>
-                <NumericUpDown Grid.Column="1" Minimum="2" Maximum="10" Value="{Binding Threshold, Mode=TwoWay}" FormatString="0" AutomationProperties.Name="Blokace po"/>
+                <NumericUpDown ToolTip.Tip="Počet neúspěšných pokusů před dočasným zablokováním přihlášení."
+                    Grid.Column="1" Minimum="2" Maximum="10" Value="{Binding Threshold, Mode=TwoWay}" FormatString="0" AutomationProperties.Name="Blokace po"/>
               </Grid>
               <Grid ColumnDefinitions="*,100"><TextBlock VerticalAlignment="Center" Text="Sledované minuty"/>
-                <NumericUpDown Grid.Column="1" Minimum="5" Maximum="60" Value="{Binding Window, Mode=TwoWay}" FormatString="0" AutomationProperties.Name="Sledované minuty"/>
+                <NumericUpDown ToolTip.Tip="Doba v minutách, za kterou se sčítají neúspěšné pokusy."
+                    Grid.Column="1" Minimum="5" Maximum="60" Value="{Binding Window, Mode=TwoWay}" FormatString="0" AutomationProperties.Name="Sledované minuty"/>
               </Grid>
               <Grid ColumnDefinitions="*,100"><TextBlock VerticalAlignment="Center" Text="První blokace"/>
-                <NumericUpDown Grid.Column="1" Minimum="1" Maximum="60" Value="{Binding First, Mode=TwoWay}" FormatString="0" AutomationProperties.Name="První blokace"/>
+                <NumericUpDown ToolTip.Tip="Délka první blokace v minutách."
+                    Grid.Column="1" Minimum="1" Maximum="60" Value="{Binding First, Mode=TwoWay}" FormatString="0" AutomationProperties.Name="První blokace"/>
               </Grid>
               <Grid ColumnDefinitions="*,100"><TextBlock VerticalAlignment="Center" Text="Druhá blokace"/>
-                <NumericUpDown Grid.Column="1" Minimum="1" Maximum="60" Value="{Binding Second, Mode=TwoWay}" FormatString="0" AutomationProperties.Name="Druhá blokace"/>
+                <NumericUpDown ToolTip.Tip="Délka druhé blokace v minutách."
+                    Grid.Column="1" Minimum="1" Maximum="60" Value="{Binding Second, Mode=TwoWay}" FormatString="0" AutomationProperties.Name="Druhá blokace"/>
               </Grid>
               <Grid ColumnDefinitions="*,100"><TextBlock VerticalAlignment="Center" Text="Třetí blokace"/>
-                <NumericUpDown Grid.Column="1" Minimum="1" Maximum="60" Value="{Binding Third, Mode=TwoWay}" FormatString="0" AutomationProperties.Name="Třetí blokace"/>
+                <NumericUpDown ToolTip.Tip="Délka třetí blokace v minutách."
+                    Grid.Column="1" Minimum="1" Maximum="60" Value="{Binding Third, Mode=TwoWay}" FormatString="0" AutomationProperties.Name="Třetí blokace"/>
               </Grid>
               <Grid ColumnDefinitions="*,100"><TextBlock VerticalAlignment="Center" Text="Nejdelší blokace"/>
-                <NumericUpDown Grid.Column="1" Minimum="1" Maximum="60" Value="{Binding Maximum, Mode=TwoWay}" FormatString="0" AutomationProperties.Name="Nejdelší blokace"/>
+                <NumericUpDown ToolTip.Tip="Nejdelší přípustná doba blokace v minutách."
+                    Grid.Column="1" Minimum="1" Maximum="60" Value="{Binding Maximum, Mode=TwoWay}" FormatString="0" AutomationProperties.Name="Nejdelší blokace"/>
               </Grid>
             </StackPanel>
             <StackPanel IsVisible="{Binding ShowValue}">
               <TextBlock Classes="field" Text="{Binding ValueLabel}"/>
-              <TextBox Text="{Binding Value}" IsUndoEnabled="False" MaxLength="254" AutomationProperties.Name="{Binding ValueLabel}"/>
+              <TextBox ToolTip.Tip="{Binding Action.Hint}"
+                  Text="{Binding Value}" IsUndoEnabled="False" MaxLength="254" AutomationProperties.Name="{Binding ValueLabel}"/>
             </StackPanel>
             <StackPanel IsVisible="{Binding ShowReason}">
               <TextBlock Classes="field" Text="Důvod zásahu do auditu"/>
-              <TextBox Text="{Binding Reason}" MaxLength="160" Watermark="Bez hesel a kódů" AutomationProperties.Name="Důvod zásahu"/>
+              <TextBox ToolTip.Tip="Popište důvod zásahu. Neuvádějte hesla ani jednorázové kódy."
+                  Text="{Binding Reason}" MaxLength="160" Watermark="Bez hesel a kódů" AutomationProperties.Name="Důvod zásahu"/>
             </StackPanel>
             <StackPanel IsVisible="{Binding ShowAuth}">
               <TextBlock Classes="field" Text="Vaše heslo pro potvrzení"/>
-              <TextBox Text="{Binding Password}" IsUndoEnabled="False" MaxLength="256" PasswordChar="●" AutomationProperties.Name="Vaše heslo"/>
+              <TextBox ToolTip.Tip="Zadejte své heslo pro potvrzení této akce."
+                  Text="{Binding Password}" IsUndoEnabled="False" MaxLength="256" PasswordChar="●" AutomationProperties.Name="Vaše heslo"/>
             </StackPanel>
             <StackPanel IsVisible="{Binding ShowOtp}">
               <TextBlock Classes="field" Text="Váš aktuální kód MFA"/>
-              <TextBox Text="{Binding Otp}" IsUndoEnabled="False" MaxLength="6" PasswordChar="●" AutomationProperties.Name="Váš kód MFA"/>
+              <TextBox ToolTip.Tip="Zadejte svůj aktuální šestimístný kód z ověřovací aplikace."
+                  Text="{Binding Otp}" IsUndoEnabled="False" MaxLength="6" PasswordChar="●" AutomationProperties.Name="Váš kód MFA"/>
             </StackPanel>
-            <Button Content="{Binding Action.Title}" Command="{Binding ApplyCommand}" Classes="primary" HorizontalAlignment="Center"/>
+            <Button ContentTemplate="{d:IconLabel ShieldIcon}" ToolTip.Tip="{Binding Action.Hint}"
+                Content="{Binding Action.Title}" Command="{Binding ApplyCommand}" IsEnabled="{Binding Current}" Classes="primary" HorizontalAlignment="Center"/>
           </StackPanel>
         </ScrollViewer>
       </Border>

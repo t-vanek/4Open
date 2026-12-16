@@ -1,7 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using FourOpen.Admin.Client;
-using FourOpen.Control.Contracts.V2;
+using FourOpen.Orchestrator.Contracts.V2;
 
 namespace FourOpen.Admin.Desktop;
 
@@ -26,6 +26,9 @@ public sealed partial class SecurityPanel : ObservableObject
     private IOperatorSecurity? _session;
     private SecurityPage? _page;
     private int _generation;
+    private SessionContext _context;
+    private bool _visible;
+    [ObservableProperty] private bool online, current;
     [ObservableProperty] private bool supported, admin, busy, showReason, showValue, showAuth, showPolicy, showOtp, showEvents;
     [ObservableProperty] private string status = "", password = "", otp = "", reason = "", value = "", secret = "", valueLabel = "";
     [ObservableProperty] private string[] events = [];
@@ -41,6 +44,8 @@ public sealed partial class SecurityPanel : ObservableObject
     {
         _generation++;
         _session = session;
+        _context = default;
+        _visible = Online = Current = false;
         Supported = session?.SupportsSecurity == true;
         _page = null;
         Selected = null;
@@ -51,6 +56,32 @@ public sealed partial class SecurityPanel : ObservableObject
         Filter = 0;
         ClearPrivate();
     }
+
+    internal void Synchronize(SessionContext context, bool visible)
+    {
+        var supported = context.DataIsFresh ? _session?.SupportsSecurity == true : Supported;
+        if (_context == context && visible == _visible && Supported == supported) return;
+        // A previous read or write may still finish. Never display its result on another page or connection.
+        _generation++;
+        _context = context;
+        _visible = visible;
+        Supported = supported;
+        Busy = Current = false;
+        Online = visible && supported && context.DataIsFresh;
+        ClearPrivate();
+        if (!supported)
+        {
+            _page = null;
+            Selected = null;
+            Users = [];
+            Events = [];
+            Admin = ShowEvents = false;
+        }
+        Status = Online ? "" : "Údaje nejsou aktuální. Po obnovení spojení se seznam načte znovu.";
+        if (Online) RefreshCommand.Execute(null);
+    }
+
+    private bool CanRead() => Online && _session is IDesktopAdminSession session && _context.IsCurrent(session);
 
     public void ClearPrivate()
     {
@@ -110,7 +141,7 @@ public sealed partial class SecurityPanel : ObservableObject
     [RelayCommand] private Task Refresh() => Send(new(Guid.NewGuid()));
     [RelayCommand] private Task Apply()
     {
-        if (Selected == null || Action == null) return Task.CompletedTask;
+        if (!Current || !CanRead() || Selected == null || Action == null) return Task.CompletedTask;
         if (ShowReason && Reason.Trim().Length < 5) { Status = "Uveďte důvod zásahu alespoň pěti znaky."; return Task.CompletedTask; }
         if (ShowAuth && (Password.Length == 0 || ShowOtp && Otp.Length != 6)) { Status = "Potvrďte své přihlašovací údaje."; return Task.CompletedTask; }
         return Send(new(Guid.NewGuid(),Action.Id,Selected.User.Id,Reason,Password,Otp,Value.Trim(), ShowPolicy ?
@@ -121,8 +152,9 @@ public sealed partial class SecurityPanel : ObservableObject
 
     private async Task Send(SecurityQuery q)
     {
-        if (Busy || _session is not { SupportsSecurity:true } session) return;
+        if (Busy || !CanRead() || _session is not { SupportsSecurity:true } session) return;
         int gen = _generation;
+        if (q.Action == "List") Current = false;
         Busy = true;
         Status = "Ověřuji…";
         Password = Otp = Secret = "";
@@ -130,7 +162,7 @@ public sealed partial class SecurityPanel : ObservableObject
         try
         {
             var page = await session.SecurityAsync(q);
-            if (gen != _generation) return;
+            if (gen != _generation || !CanRead()) return;
             _page = page with { PrivateValue = null };
             var initial = Admin != page.Admin;
             Admin = page.Admin;
@@ -144,6 +176,7 @@ public sealed partial class SecurityPanel : ObservableObject
             ClearPrivate();
             if (q.Action == "Email") Action = Actions.FirstOrDefault(x=>x.Id=="ConfirmEmail");
             if (q.Action == "Setup") Action = Actions.FirstOrDefault(x=>x.Id=="Activate");
+            Current = true;
             Secret = page.PrivateValue ?? "";
             Status = q.Action switch
             {

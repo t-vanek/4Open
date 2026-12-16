@@ -28,7 +28,7 @@
     </Style>
     <Style Selector="Button.error Path.symbol">
       <Setter Property="Stroke" Value="{DynamicResource Danger}"/>
-      <Setter Property="Data" Value="M4 4L20 20 M9 15L7 17 M11 17L9 19A4 4 0 0 1 3 13L6 10 M13 7L15 5A4 4 0 0 1 21 11L18 14 M15 9L17 7"/>
+      <Setter Property="Data" Value="{DynamicResource OfflineIcon}"/>
     </Style>
     <Style Selector="Button.result Path.symbol"><Setter Property="Data" Value="M6 4H4V22H20V4H18 M9 2H15V6H9Z M8 11H16 M8 16H13"/></Style>
     <Style Selector="Button.resolved Path.symbol">
@@ -54,17 +54,20 @@
         <Grid ColumnDefinitions="*,Auto" Margin="20,16,12,6">
           <TextBlock Text="Upozornění" FontFamily="{DynamicResource DisplayFace}" FontSize="23" FontWeight="Bold"
                      Foreground="{DynamicResource Ivory}" VerticalAlignment="Center"/>
-          <Button Grid.Column="1" Name="DismissButton" Classes="link" Command="{Binding CloseCommand}"
+          <Button ToolTip.Tip="Zavřít upozornění (Esc)." Grid.Column="1" Name="DismissButton" Classes="link" Command="{Binding CloseCommand}"
                   AutomationProperties.Name="Zavřít upozornění">
             <Path Classes="icon" Stroke="{DynamicResource Muted}" Data="M5 5L19 19 M5 19L19 5"/>
           </Button>
         </Grid>
-        <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="10" Margin="16,0,0,0">
-          <Button Classes="tab" Name="All" Classes.active="{Binding AllTab}" Command="{Binding SwitchCommand}"
+        <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="6" Margin="16,0,0,0">
+          <Button ContentTemplate="{d:IconLabel ListIcon}" ToolTip.Tip="Zobrazit všechny zprávy včetně přečtených a vyřešených."
+              Classes="tab" Name="All" Classes.active="{Binding AllTab}" Command="{Binding SwitchCommand}"
                   CommandParameter="all" FontSize="13" Content="{Binding Total, StringFormat='Všechna  {0}'}"/>
-          <Button Classes="tab" Name="UnreadOnly" Classes.active="{Binding UnreadTab}" Command="{Binding SwitchCommand}"
+          <Button ContentTemplate="{d:IconLabel MailIcon}" ToolTip.Tip="Zobrazit jen dosud nepřečtené zprávy."
+              Classes="tab" Name="UnreadOnly" Classes.active="{Binding UnreadTab}" Command="{Binding SwitchCommand}"
                   CommandParameter="unread" FontSize="13" Content="{Binding Unread, StringFormat='Nepřečtená  {0}'}"/>
-          <Button Classes="tab" Name="ActiveOnly" Classes.active="{Binding ActiveTab}" Command="{Binding SwitchCommand}"
+          <Button ContentTemplate="{d:IconLabel AlertIcon}" ToolTip.Tip="Zobrazit přetrvávající problémy včetně těch, které už jste četli."
+              Classes="tab" Name="ActiveOnly" Classes.active="{Binding ActiveTab}" Command="{Binding SwitchCommand}"
                   CommandParameter="active" FontSize="13" Content="{Binding Active, StringFormat='Aktivní  {0}'}"/>
         </StackPanel>
         <TextBlock Grid.Row="2" Margin="20,42" HorizontalAlignment="Center" IsVisible="{Binding !Items.Length}"
@@ -73,7 +76,7 @@
           <ItemsControl ItemsSource="{Binding DisplayedItems}" Name="Entries">
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="d:NotificationEntry">
-                <Button Classes="entry" Classes.unread="{Binding Unread}" Classes.error="{Binding Error}"
+                <Button ToolTip.Tip="{Binding AccessibleName}" Classes="entry" Classes.unread="{Binding Unread}" Classes.error="{Binding Error}"
                         Classes.result="{Binding Result}" Classes.resolved="{Binding Resolved}" AutomationProperties.Name="{Binding AccessibleName}"
                         Command="{Binding $parent[d:NotificationFlyout].((d:NotificationCenterViewModel)DataContext).OpenCommand}" CommandParameter="{Binding}">
                   <Grid ColumnDefinitions="38,*,15" ColumnSpacing="8">
@@ -87,7 +90,7 @@
                       </Grid>
                       <TextBlock Text="{Binding Context}" FontSize="13" FontWeight="Normal" Foreground="{DynamicResource Muted}"
                                  TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Context}"/>
-                      <TextBlock Classes="state" FontSize="12" Text="{Binding Status, StringFormat='●  {0}'}"/>
+                      <TextBlock Classes="state" FontSize="12" Text="{Binding DisplayStatus, StringFormat='●  {0}'}"/>
                     </StackPanel>
                     <Grid Grid.Column="2" RowDefinitions="18,*">
                       <Ellipse Fill="{DynamicResource Gold}" Width="8" Height="8" IsVisible="{Binding Unread}"/>
@@ -108,7 +111,8 @@
             <Ellipse Fill="{DynamicResource Gold}" Width="7" Height="7"/>
             <TextBlock Text="Nepřečtené" Classes="caption" FontSize="12" VerticalAlignment="Center"/>
           </StackPanel>
-          <Button Name="MarkRead" Grid.Column="1" Classes="link" Content="Označit vše jako přečtené"
+          <Button ContentTemplate="{d:IconLabel CheckIcon}" ToolTip.Tip="Označit všechny zprávy jako přečtené. Aktivní problémy zůstanou v přehledu."
+              Name="MarkRead" Grid.Column="1" Classes="link" Content="Označit vše jako přečtené"
                   FontSize="13" Command="{Binding ReadAllCommand}" IsEnabled="{Binding !!Unread}"/>
         </Grid>
       </Grid>

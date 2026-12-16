@@ -13,5 +13,7 @@ builder.Services.Configure<PatchServerOptions>(builder.Configuration.GetSection(
 builder.Services.AddHostedService<PatchWorker>();
 builder.Services.AddHostedService<FourOpen.Hosting.ManagedProcessLifetime>();
 
+builder.Services.Configure<FourOpen.Monitoring.MonitorOptions>(builder.Configuration.GetSection("Monitoring"));
+
 var host = builder.Build();
 host.Run();

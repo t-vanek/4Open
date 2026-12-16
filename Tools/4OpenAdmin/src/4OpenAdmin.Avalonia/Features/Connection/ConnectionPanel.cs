@@ -88,7 +88,7 @@ public sealed partial class ConnectionPanel : ObservableObject
         LinkEvent.NetworkDown => "Síť není dostupná",
         LinkEvent.NetworkChanged => "Změna sítě",
         LinkEvent.Wake => "Kontrola po návratu z nečinnosti",
-        LinkEvent.NoResponse => "TControl neodpovídá na kontrolní dotazy",
+        LinkEvent.NoResponse => "Orchestrator neodpovídá na kontrolní dotazy",
         LinkEvent.SocketClosed => "Přerušený WebSocket",
         LinkEvent.TransportFailure => "Chyba při přenosu dat",
         LinkEvent.Restored => "Spojení obnoveno",
@@ -96,7 +96,7 @@ public sealed partial class ConnectionPanel : ObservableObject
         LinkEvent.Renewed => "Přístupový token obnoven",
         LinkEvent.RenewalFailed => "Obnova tokenu se nezdařila",
         LinkEvent.Rotated => "Spojení používá nový token",
-        _ => "Přerušení spojení s TControlem"
+        _ => "Přerušení spojení s Orchestratorem"
     };
 
     internal string? Export() => _report == null ? null : JsonSerializer.Serialize(_report,

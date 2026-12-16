@@ -11,7 +11,7 @@ foreach ($purpose in 'Signing','Encryption') {
             [Security.Cryptography.X509Certificates.X509KeyStorageFlags]::EphemeralKeySet)
         try {
             if (-not $cert.HasPrivateKey -or $cert.NotAfter.ToUniversalTime() -lt [DateTime]::UtcNow.AddDays(7)) {
-                throw "Renew the local $purpose certificate explicitly before starting TControl."
+                throw "Renew the local $purpose certificate explicitly before starting 4OpenOrchestrator."
             }
         } finally { $cert.Dispose() }
         continue

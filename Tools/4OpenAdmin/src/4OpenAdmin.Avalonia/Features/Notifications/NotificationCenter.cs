@@ -1,17 +1,23 @@
 using FourOpen.Admin.Client;
-using FourOpen.Control.Contracts.V2;
+using FourOpen.Orchestrator.Contracts.V2;
 
 namespace FourOpen.Admin.Desktop;
 
-public enum NotificationKind { Connection, Service, Operation, Announcement }
+public enum NotificationKind { Connection, Service, Operation, Announcement, Channel }
 public enum NotificationSeverity { Warning, Error, Resolved }
 
 public sealed record NotificationEntry(Guid Id, NotificationKind Kind, NotificationSeverity Severity,
     DateTimeOffset Changed, string Title, string Context, string Status, bool Active, bool Unread,
     uint ServiceId = 0, Guid OperationId = default)
 {
+    internal byte Group { get; init; }
+    internal byte Channel { get; init; }
+    internal ServiceProblem? Problem { get; init; }
+    internal bool Dependencies { get; init; }
+    internal bool Acknowledged { get; init; }
+    public string DisplayStatus => Acknowledged && Active && Status == "Aktivní" ? "Vzato na vědomí" : Status;
     public string Time => Changed.ToLocalTime().ToString("HH:mm");
-    public string AccessibleName => $"{(Unread ? "Nepřečtené" : "Přečtené")}. {Title}. {Context}. {Status}. {Time}";
+    public string AccessibleName => $"{(Unread ? "Nepřečtené" : "Přečtené")}. {Title}. {Context}. {DisplayStatus}. {Time}";
     public bool Error => Severity == NotificationSeverity.Error;
     public bool Resolved => Severity == NotificationSeverity.Resolved;
     public bool Result => Kind is NotificationKind.Operation or NotificationKind.Announcement;
@@ -21,6 +27,7 @@ public sealed record NotificationEntry(Guid Id, NotificationKind Kind, Notificat
 internal sealed class NotificationCenter
 {
     private readonly List<NotificationEntry> _entries = [];
+    private readonly Dictionary<(uint, ServiceProblem), NotificationEntry> _issues = [];
     private readonly Dictionary<uint, NotificationEntry> _active = [];
     private readonly Dictionary<uint, (long? Link, DateTimeOffset Time)> _recovering = [];
     private readonly HashSet<(NotificationKind Kind, Guid Id)> _pending = [];
@@ -53,10 +60,23 @@ internal sealed class NotificationCenter
         if (item.Kind == NotificationKind.Connection) _connection = item.Active ? item : null;
         if (item.Kind == NotificationKind.Service)
         {
-            if (item.Active) _active[item.ServiceId] = item;
+            if (item.Problem is { } problem)
+            {
+                var key = (item.ServiceId, problem);
+                if (item.Active) _issues[key] = item;
+                else _issues.Remove(key);
+            }
+            else if (item.Active) _active[item.ServiceId] = item;
             else _active.Remove(item.ServiceId);
         }
         _dirty = true;
+    }
+
+    internal void Acknowledge(NotificationEntry item)
+    {
+        if (item.Kind != NotificationKind.Service) { Read(item.Id); return; }
+        Put(item with { Unread = false, Acknowledged = item.Active }, item, false);
+        Publish();
     }
 
     internal void Read(Guid? id = null)
@@ -81,11 +101,32 @@ internal sealed class NotificationCenter
         _initialized = false;
         _connection = null;
         _active.Clear();
+        _issues.Clear();
         _recovering.Clear();
         _dirty |= _entries.RemoveAll(x => !x.Result) > 0;
     }
 
-    internal void Update(MonitoringFrame frame, bool monitor, bool operations, bool game)
+    // Channel numbers are local to each realm. Selection has no effect on active evidence.
+    // Losing the feed removes the warning without manufacturing a recovery event.
+    internal void UpdateChannels(RealmPanel realms)
+    {
+        var problems = realms.Conflicts.ToDictionary(x => (x.Group, x.Info.Channel.Id), x => x.Info);
+        _dirty |= _entries.RemoveAll(x => x.Kind == NotificationKind.Channel &&
+            !problems.ContainsKey((x.Group, x.Channel))) > 0;
+        foreach (var ((group, id), channel) in problems)
+        {
+            var previous = _entries.FirstOrDefault(x => x.Kind == NotificationKind.Channel && x.Group == group && x.Channel == id);
+            var context = $"{realms.Name(group)} · Přihlášení kanál nabízí, mapové služby ho nehlásí.";
+            var title = $"{channel.Name} vyžaduje kontrolu";
+            if (previous != null) Put(previous with { Title = title, Context = context }, previous, false);
+            else Put(new(Guid.NewGuid(),NotificationKind.Channel,NotificationSeverity.Warning,realms.Frame!.ServerNow,
+                title,context,"Aktivní",true,true) { Group = group, Channel = id });
+        }
+        Publish();
+    }
+
+    internal void Update(MonitoringFrame frame, bool monitor, bool operations, bool game,
+        IReadOnlyList<ServiceRowViewModel>? rows = null)
     {
         bool Revoked(NotificationKind kind) => kind == NotificationKind.Operation ? !operations :
             kind == NotificationKind.Announcement && !game;
@@ -95,11 +136,11 @@ internal sealed class NotificationCenter
             _dirty |= _entries.RemoveAll(x => Revoked(x.Kind)) > 0;
         }
         if (!monitor) ResetMonitoring();
-        else Observe(frame);
+        else Observe(frame, rows);
         Publish();
     }
 
-    private void Observe(MonitoringFrame frame)
+    private void Observe(MonitoringFrame frame, IReadOnlyList<ServiceRowViewModel>? rows)
     {
         if (_last is { } last)
         {
@@ -108,13 +149,27 @@ internal sealed class NotificationCenter
             else if (frame.Generation == last.Generation &&
                 (frame.Cursor.Sequence < last.Cursor.Sequence || frame.SampleSequence < last.SampleSequence)) return;
         }
+        // Expire old incidents before rendering an offline state or a reused numeric ID.
+        if (rows != null)
+        {
+            var visible = rows.Select(r => r.Id).ToHashSet();
+            bool Expired(uint id) => !visible.Contains(id) ||
+                _last != null && _last.Services.TryGetValue(id, out var old) && !ServiceTarget.From(old).Matches(frame);
+            foreach (var id in _active.Keys.Where(Expired).ToArray())
+            {
+                _recovering.Remove(id);
+                _active.Remove(id);
+            }
+            foreach (var key in _issues.Keys.Where(x => Expired(x.Item1)).ToArray()) _issues.Remove(key);
+            _dirty |= _entries.RemoveAll(x => x.Kind == NotificationKind.Service && Expired(x.ServiceId)) > 0;
+        }
         _last = frame;
         var now = frame.ServerNow;
         if (frame.Source != MonitoringSource.Live)
         {
             if (!_initialized) return;
             _recovering.Clear();
-            foreach (var issue in _active.Values.Where(x => x.Status != "Stav neověřen").ToArray())
+            foreach (var issue in _active.Values.Concat(_issues.Values).Where(x => x.Status != "Stav neověřen").ToArray())
                 Put(issue with { Status = "Stav neověřen" }, issue, false);
             if (frame.Source == MonitoringSource.Synchronizing) return;
             var offline = frame.Source == MonitoringSource.Offline;
@@ -123,7 +178,7 @@ internal sealed class NotificationCenter
                 _lostAt = now;
                 Put(new(Guid.NewGuid(), NotificationKind.Connection,
                     offline ? NotificationSeverity.Error : NotificationSeverity.Warning, now,
-                    offline ? "Spojení přerušeno" : "Opožděný monitoring", "TControl  ·  Čekám na aktuální data.",
+                    offline ? "Spojení přerušeno" : "Opožděný monitoring", "Orchestrator  ·  Čekám na aktuální data.",
                     "Aktivní", true, true));
             }
             else if (offline && !_connection.Error)
@@ -135,7 +190,7 @@ internal sealed class NotificationCenter
         {
             var seconds = Math.Max(0, (long)(now - _lostAt).TotalSeconds);
             Put(_connection with { Active = false, Severity = NotificationSeverity.Resolved, Changed = now,
-                Title = "Monitoring obnoven", Context = $"TControl  ·  Výpadek trval {seconds} s.", Status = "Vyřešeno" }, _connection);
+                Title = "Monitoring obnoven", Context = $"Orchestrator  ·  Výpadek trval {seconds} s.", Status = "Vyřešeno" }, _connection);
         }
 
         // A removed target cannot be confirmed healthy or safely opened by ID.
@@ -145,19 +200,83 @@ internal sealed class NotificationCenter
             _active.Remove(id);
         }
         _dirty |= _entries.RemoveAll(x => x.Kind == NotificationKind.Service && !frame.Services.ContainsKey(x.ServiceId)) > 0;
-        foreach (var service in frame.Services.Values) ObserveService(frame, service);
+        if (rows != null)
+        {
+            ObserveIssues(frame, rows);
+            foreach (var row in rows) ObserveService(frame, frame.Services[row.Id], row);
+        }
+        else
+        {
+            foreach (var service in frame.Services.Values) ObserveService(frame, service, null);
+        }
         _initialized = true;
     }
 
-    private void ObserveService(MonitoringFrame frame, Service service)
+    // Keep timeout and disconnect as successive severities of one connectivity episode.
+    // Other issues have independent lifetimes, even on the same service.
+    private void ObserveIssues(MonitoringFrame frame, IReadOnlyList<ServiceRowViewModel> rows)
+    {
+        var seen = new HashSet<(uint, ServiceProblem)>();
+        foreach (var row in rows)
+        {
+            foreach (var issue in row.Issues.Reverse())
+            {
+                var problem = issue.Problem;
+                if (problem.Code is ServiceIssueCode.Disconnected or ServiceIssueCode.Timeout) continue;
+                var key = (row.Id, problem);
+                seen.Add(key);
+                var previous = _issues.GetValueOrDefault(key);
+                var entry = new NotificationEntry(previous?.Id ?? Guid.NewGuid(), NotificationKind.Service,
+                    problem.Priority <= 3 ? NotificationSeverity.Error : NotificationSeverity.Warning,
+                    previous?.Changed ?? frame.ServerNow, $"{row.Name} · {issue.Title}", $"{row.ShortGroup}  ·  {issue.Next}",
+                    "Aktivní", true, previous?.Unread ?? _initialized, row.Id)
+                    { Problem = problem, Acknowledged = previous?.Acknowledged == true, Dependencies = issue.Dependencies };
+                Put(entry, previous, previous == null);
+            }
+        }
+        foreach (var (key, entry) in _issues.ToArray())
+        {
+            if (seen.Contains(key)) continue;
+            var (id, problem) = key;
+            if (!frame.Services.TryGetValue(id, out var service))
+            {
+                _issues.Remove(key);
+                continue;
+            }
+            // Missing telemetry, including a lost policy observation, is not evidence of recovery.
+            var advice = frame.Advice.GetValueOrDefault(id);
+            bool verified = problem.Code switch
+            {
+                ServiceIssueCode.AgentUnavailable => frame.AgentFor(service) is
+                    { Link: AgentLink.Live, Process: not AgentProcess.Unknown },
+                ServiceIssueCode.AgentStopped => frame.AgentFor(service) is
+                    { Link: AgentLink.Live, Process: AgentProcess.Running },
+                ServiceIssueCode.RestartNotSaved => service.RestartPersisted == true,
+                ServiceIssueCode.RegistrationMissing => problem.RelatedServiceId is { } target &&
+                    frame.Services.TryGetValue(target, out var world) &&
+                    MapRegistration.Read(frame, service, world).State == CheckState.Satisfied,
+                ServiceIssueCode.PlayerMismatch => rows.Any(r => r.Id == id && r.CountsVerified),
+                ServiceIssueCode.ContainerStopped or ServiceIssueCode.ProcessStopped => service.StatusCode == 4,
+                ServiceIssueCode.ConnectedWhileStopped => service.StatusCode == 4 || service.LinkState == "Disconnected",
+                _ => advice != null && advice.Reason is not (PolicyReason.Stale or PolicyReason.InProgress or
+                    PolicyReason.Maintenance or PolicyReason.Cooldown or PolicyReason.DependencyUnknown) &&
+                    !advice.Checks.Any(c => c.TargetId == problem.RelatedServiceId && c.State == CheckState.Unknown)
+            };
+            if (!verified) Put(entry with { Status = "Stav neověřen" }, entry, false);
+            else Put(entry with { Severity = NotificationSeverity.Resolved, Changed = frame.ServerNow, Active = false,
+                Context = $"{frame.Groups.GetValueOrDefault(service.GroupId)}  ·  Problém již netrvá.", Status = "Vyřešeno" }, entry);
+        }
+    }
+
+    private void ObserveService(MonitoringFrame frame, Service service, ServiceRowViewModel? row)
     {
         var id = service.Id;
         var previous = _active.GetValueOrDefault(id);
-        var health = ServiceHealthEvaluator.Evaluate(frame, service);
+        var health = row?.Health ?? ServiceHealthEvaluator.Evaluate(frame, service);
         var group = frame.Groups.GetValueOrDefault(service.GroupId, $"Skupina {service.GroupId}");
         var now = frame.ServerNow;
-        if (health.Process is ServiceStatus.Running or ServiceStatus.Unmanaged &&
-            health.Response is ServiceResponse.Timeout or ServiceResponse.Disconnected)
+        var problems = row?.Issues.Select(issue => issue.Problem) ?? ServiceIssueEvaluator.Evaluate(frame, service, health);
+        if (problems.Any(p => p.Code is ServiceIssueCode.Timeout or ServiceIssueCode.Disconnected))
         {
             _recovering.Remove(id);
             bool error = health.Response == ServiceResponse.Disconnected;
@@ -173,7 +292,8 @@ internal sealed class NotificationCenter
             Put(new(previous?.Id ?? Guid.NewGuid(), NotificationKind.Service, severity,
                 changed ? now : previous!.Changed, service.Name + (error ? " · odpojeno" : " neodpovídá"),
                 $"{group}  ·  {context}", "Aktivní", true,
-                previous == null ? _initialized : previous.Unread || error && !previous.Error, id), previous, changed);
+                previous == null ? _initialized : previous.Unread || error && !previous.Error, id)
+                { Acknowledged = !changed && previous?.Acknowledged == true }, previous, changed);
             return;
         }
         if (previous == null) return;

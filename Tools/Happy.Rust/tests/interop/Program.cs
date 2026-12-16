@@ -6,11 +6,11 @@ using Microsoft.Extensions.FileProviders;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
-using TControl.Protocol;
-using TControl.Server;
-using TControl.Server.Control;
-using TControl.Server.Net;
-using TControl.Server.Ops;
+using FourOpen.Orchestrator.Protocol;
+using FourOpen.Orchestrator.Core;
+using FourOpen.Orchestrator.Core.Control;
+using FourOpen.Orchestrator.Core.Net;
+using FourOpen.Orchestrator.Core.Ops;
 
 string root = Path.GetFullPath(args.Single());
 Directory.CreateDirectory(root);

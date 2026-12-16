@@ -5,10 +5,10 @@ using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using FourOpen.Admin.Client;
-using FourOpen.Control.Contracts.V2;
+using FourOpen.Orchestrator.Contracts.V2;
 using System.Collections.Immutable;
 using Xunit;
-using Machine = FourOpen.Control.Contracts.V2.MachineSample;
+using Machine = FourOpen.Orchestrator.Contracts.V2.MachineSample;
 
 namespace FourOpen.Admin.Desktop.Tests;
 
@@ -90,7 +90,7 @@ public partial class WorkspaceTests
         session.Online = true;
         session.Frame = f with { HasObservation = false, Advice = ImmutableDictionary<uint, ServiceAdvice>.Empty };
         await vm.Tick();
-        Assert.Contains("preview.9", view.PolicySummary);
+        Assert.Contains("Ověřte verzi Orchestratoru", view.PolicySummary);
         Assert.Empty(view.Conditions);
         Assert.Equal(0, session.Submissions);
         window.Close();

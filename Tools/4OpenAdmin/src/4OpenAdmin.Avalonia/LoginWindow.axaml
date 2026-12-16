@@ -101,11 +101,14 @@
     </Grid>
     <Grid Name="Pane" Grid.Column="1" Margin="28,0" MaxWidth="382" RowDefinitions="44,*,Auto">
       <Grid>
-        <Button Classes="link back" Content="←   Zpět" Command="{Binding RecoveryCommand}" CommandParameter="Back"
+        <Button ContentTemplate="{d:IconLabel BackIcon}" ToolTip.Tip="Ukončit obnovu přístupu a vrátit se k přihlášení."
+            Classes="link back" Content="Zpět" Command="{Binding RecoveryCommand}" CommandParameter="Back"
                 IsVisible="{Binding Recovering}" IsEnabled="{Binding !SigningIn}" TabIndex="10"/>
-        <Button Classes="link back" Content="←   Zpět" Command="{Binding CancelLoginCommand}" IsVisible="{Binding MfaStep}" TabIndex="10"/>
+        <Button ContentTemplate="{d:IconLabel BackIcon}" ToolTip.Tip="Zrušit druhý krok ověření a vrátit se k přihlášení."
+            Classes="link back" Content="Zpět" Command="{Binding CancelLoginCommand}" IsVisible="{Binding MfaStep}" TabIndex="10"/>
         <Grid HorizontalAlignment="Right" IsVisible="{Binding Verified}">
-          <Button Name="Switch" Content="Změnit prostředí" Classes="link" IsVisible="{Binding MultipleEnvironments}"
+          <Button ContentTemplate="{d:IconLabel ServerIcon}" ToolTip.Tip="Vybrat jiné prostředí pro přihlášení."
+              Name="Switch" Content="Změnit prostředí" Classes="link" IsVisible="{Binding MultipleEnvironments}"
                   IsEnabled="{Binding !SigningIn}" Command="{Binding ChangeEnvironmentCommand}" TabIndex="11"/>
         </Grid>
         <Button Name="ThemeSwitch" Classes="flat" HorizontalAlignment="Center" VerticalAlignment="Center" ToolTip.Tip="Přepnout světlý a tmavý vzhled" AutomationProperties.Name="Přepnout vzhled" TabIndex="12">
@@ -117,22 +120,46 @@
           <StackPanel IsVisible="{Binding !Verified}">
             <TextBlock Classes="title" Text="Přihlášení"/>
             <TextBlock Classes="description" Text="{Binding LoginStatus}"/>
-            <ComboBox Name="EnvironmentPicker" ItemsSource="{Binding Environments}" SelectedItem="{Binding EnvironmentName, Mode=TwoWay}"
+            <ComboBox ToolTip.Tip="Vyberte důvěryhodné prostředí, ke kterému se chcete připojit."
+                Name="EnvironmentPicker" ItemsSource="{Binding Environments}" SelectedItem="{Binding EnvironmentName, Mode=TwoWay}"
                       IsVisible="{Binding MultipleEnvironments}" IsEnabled="{Binding !SigningIn}" AutomationProperties.Name="Prostředí"
                       HorizontalAlignment="Stretch" Height="48" Margin="0,0,0,16"/>
-            <Button Name="Verify" Content="Připojit se" IsEnabled="{Binding CanDiscover}" IsDefault="{Binding !Verified}"
+            <Button ContentTemplate="{d:IconLabel LinkIcon}" ToolTip.Tip="Vyhledat a ověřit server pro zvolené prostředí."
+                Name="Verify" Content="Připojit se" IsEnabled="{Binding CanDiscover}" IsDefault="{Binding !Verified}"
                     Classes="action primary" Command="{Binding DiscoverCommand}"/>
           </StackPanel>
           <Grid IsVisible="{Binding Verified}">
             <Grid IsVisible="{Binding !Recovering}">
-              <StackPanel Name="Credentials" IsVisible="{Binding !MfaStep}" IsEnabled="{Binding !SigningIn}" Classes.dense="{Binding HasPicture}">
+              <StackPanel Name="Credentials" IsVisible="{Binding !MfaStep}" Classes.dense="{Binding HasInstances}">
                 <TextBlock Classes="title" Text="Přihlášení"/>
-                <TextBlock Classes="description" Text="Zadejte své uživatelské jméno a heslo." IsVisible="{Binding !HasPicture}"/>
+                <StackPanel IsVisible="{Binding !HasInstances}">
+                  <TextBlock Classes="description" Text="Zadejte své uživatelské jméno a heslo." IsVisible="{Binding !HasPicture}"/>
+                </StackPanel>
+                <StackPanel IsVisible="{Binding HasInstances}" Margin="0,6,0,12" Spacing="6">
+                  <TextBlock Classes="label" Text="Instance"/>
+                  <ComboBox ToolTip.Tip="Vyberte instanci, kterou chcete spravovat v tomto okně."
+                      Name="NodePicker" ItemsSource="{Binding NodeNames}" SelectedItem="{Binding NodeName, Mode=TwoWay}"
+                            PlaceholderText="Vyberte instanci" HorizontalAlignment="Stretch" Height="44" TabIndex="0"
+                            CornerRadius="8" BorderBrush="{DynamicResource Line}" Background="{DynamicResource Field}"
+                            Foreground="{DynamicResource LoginInk}" FontSize="16"
+                            IsEnabled="{Binding !Busy}" AutomationProperties.Name="Instance"/>
+                </StackPanel>
+                <StackPanel IsVisible="{Binding ChoosingNode}">
+                  <TextBlock Classes="description" Text="Přihlášení bylo ověřeno. Vyberte instanci pro toto okno." TextWrapping="Wrap"/>
+                  <StackPanel Classes="actions">
+                    <Button ContentTemplate="{d:IconLabel ServerIcon}" ToolTip.Tip="Pokračovat do vybrané instance."
+                        Classes="action primary" Content="Otevřít instanci" Command="{Binding OpenNodeCommand}" IsDefault="{Binding ChoosingNode}" TabIndex="2"/>
+                    <Button ContentTemplate="{d:IconLabel BackIcon}" ToolTip.Tip="Zrušit výběr instance a vrátit se k přihlášení."
+                        Classes="action" Content="Zpět k přihlášení" Command="{Binding CancelLoginCommand}" TabIndex="3"/>
+                  </StackPanel>
+                </StackPanel>
+                <StackPanel IsVisible="{Binding CredentialsVisible}" IsEnabled="{Binding !SigningIn}" Classes.dense="{Binding HasPicture}">
                 <StackPanel Classes="fields">
                   <StackPanel>
                     <TextBlock Classes="label" Text="Uživatelské jméno"/>
                     <Grid Classes="entry">
-                      <TextBox Name="Operator" Text="{Binding OperatorName, Mode=TwoWay}" MaxLength="50" TabIndex="1"
+                      <TextBox ToolTip.Tip="Zadejte jméno svého operátorského účtu."
+                          Name="Operator" Text="{Binding OperatorName, Mode=TwoWay}" MaxLength="50" TabIndex="1"
                                AutomationProperties.Name="Uživatelské jméno"/>
                       <Path Classes="icon" Data="M4 21V18Q4 13 12 13Q20 13 20 18V21 M8 7A4 4 0 1 0 16 7A4 4 0 1 0 8 7"/>
                     </Grid>
@@ -140,10 +167,12 @@
                   <StackPanel>
                     <Grid>
                       <TextBlock Classes="label" Text="Heslo"/>
-                      <Button Classes="link" Content="Zapomenuté heslo?" Command="{Binding RecoveryCommand}" CommandParameter="Send" TabIndex="7"/>
+                      <Button ContentTemplate="{d:IconLabel KeyIcon}" ToolTip.Tip="Zahájit obnovu hesla pomocí ověřeného e-mailu."
+                          Classes="link" Content="Zapomenuté heslo?" Command="{Binding RecoveryCommand}" CommandParameter="Send" TabIndex="7"/>
                     </Grid>
                     <Grid Classes="entry">
-                      <TextBox Name="PasswordBox" Text="{Binding Password, Mode=TwoWay}" MaxLength="256" TabIndex="2"
+                      <TextBox ToolTip.Tip="Zadejte heslo ke svému operátorskému účtu."
+                          Name="PasswordBox" Text="{Binding Password, Mode=TwoWay}" MaxLength="256" TabIndex="2"
                                AutomationProperties.Name="Heslo" PasswordChar="●" Padding="45,6,48,6"/>
                       <Path Classes="icon" Data="M6 10H18Q20 10 20 12V19Q20 21 18 21H6Q4 21 4 19V12Q4 10 6 10Z M7 10V7A5 5 0 0 1 17 7V10 M12 14V17"/>
                       <Button Name="Reveal" Classes="flat" Margin="0,0,7,0" TabIndex="8" ToolTip.Tip="Podržením zobrazíte heslo"
@@ -155,8 +184,10 @@
                 </StackPanel>
                 <TextBlock Name="CapsWarning" Text="⇧  Zapnutý Caps Lock" FontSize="13" IsVisible="False" Foreground="{DynamicResource Link}"/>
                 <Grid ColumnDefinitions="*,*" ColumnSpacing="10" Margin="0,12,0,0" IsVisible="{Binding HasPicture}">
-                  <Button Command="{Binding PictureCommand}" Classes="action" Content="Otevřít obrázek" TabIndex="3"/>
-                  <TextBox Grid.Column="1" Text="{Binding PictureAnswer}" MaxLength="6" Watermark="6 číslic" Padding="12,4" TabIndex="4" AutomationProperties.Name="Číslice z obrázku"/>
+                  <Button ContentTemplate="{d:IconLabel ImageIcon}" ToolTip.Tip="Zobrazit kontrolní obrázek s číslicemi."
+                      Command="{Binding PictureCommand}" Classes="action" Content="Otevřít obrázek" TabIndex="3"/>
+                  <TextBox ToolTip.Tip="Opište šest číslic z kontrolního obrázku."
+                      Grid.Column="1" Text="{Binding PictureAnswer}" MaxLength="6" Watermark="6 číslic" Padding="12,4" TabIndex="4" AutomationProperties.Name="Číslice z obrázku"/>
                 </Grid>
                 <StackPanel Classes="actions">
                   <Button Name="SubmitLogin" Classes="action primary" Command="{Binding LoginCommand}" IsVisible="{Binding !Waiting}" TabIndex="5" IsDefault="{Binding LoginDefault}" ToolTip.Tip="Přihlásit se klávesou Enter">
@@ -165,8 +196,10 @@
                       <Path Classes="icon" Stroke="#291B08" Data="M3 12H20 M14 6L20 12 14 18"/>
                     </StackPanel>
                   </Button>
-                  <Button Classes="action" Content="{Binding CountdownLabel}" IsVisible="{Binding Waiting}" IsEnabled="False"/>
-                  <Button Name="RestoreAccess" Classes="action" Command="{Binding RecoveryCommand}" CommandParameter="Backup" TabIndex="6">
+                  <Button ContentTemplate="{d:IconLabel HistoryIcon}" ToolTip.Tip="Po uplynutí doby blokace se můžete znovu přihlásit."
+                      Classes="action" Content="{Binding CountdownLabel}" IsVisible="{Binding Waiting}" IsEnabled="False"/>
+                  <Button ToolTip.Tip="Použít záložní kód pro obnovení přístupu."
+                      Name="RestoreAccess" Classes="action" Command="{Binding RecoveryCommand}" CommandParameter="Backup" TabIndex="6">
                     <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
                       <Path Classes="icon" Stroke="{DynamicResource LoginInk}" Data="M3 17L11 9A5 5 0 1 1 15 13L12 16H9V19H6V21H3Z M16 7H17"/>
                       <TextBlock Text="Obnovit přístup" VerticalAlignment="Center"/>
@@ -174,25 +207,29 @@
                   </Button>
                 </StackPanel>
               </StackPanel>
+              </StackPanel>
               <StackPanel IsVisible="{Binding MfaStep}" IsEnabled="{Binding WaitingForMfa}">
                 <TextBlock Classes="title" Text="Dvoufázové ověření"/>
                 <TextBlock Classes="description" Text="Zadejte šestimístný kód z ověřovací aplikace."/>
                 <StackPanel>
                   <TextBlock Classes="label" Text="Kód z aplikace"/>
                   <Grid Classes="entry">
-                    <TextBox Name="OtpBox" Text="{Binding Otp, Mode=TwoWay}" MaxLength="6" TabIndex="1"
+                    <TextBox ToolTip.Tip="Zadejte aktuální šestimístný kód z ověřovací aplikace."
+                        Name="OtpBox" Text="{Binding Otp, Mode=TwoWay}" MaxLength="6" TabIndex="1"
                              AutomationProperties.Name="Kód z aplikace" PasswordChar="●"/>
                     <Path Classes="icon" Data="M3 17L11 9A5 5 0 1 1 15 13L12 16H9V19H6V21H3Z M16 7H17"/>
                   </Grid>
                 </StackPanel>
                 <StackPanel Classes="actions">
-                  <Button Name="SubmitMfa" Classes="action primary" Command="{Binding SubmitCodeCommand}" TabIndex="2" IsDefault="{Binding WaitingForMfa}">
+                  <Button ToolTip.Tip="Potvrdit kód a dokončit ověření (Enter)."
+                      Name="SubmitMfa" Classes="action primary" Command="{Binding SubmitCodeCommand}" TabIndex="2" IsDefault="{Binding WaitingForMfa}">
                     <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
                       <TextBlock Text="Ověřit kód" VerticalAlignment="Center"/>
                       <Path Classes="icon" Stroke="#291B08" Data="M3 12H20 M14 6L20 12 14 18"/>
                     </StackPanel>
                   </Button>
-                  <Button Name="LostFactor" Classes="action" Command="{Binding LostFactorCommand}" TabIndex="3">
+                  <Button ToolTip.Tip="Obnovit přístup při ztrátě ověřovací aplikace."
+                      Name="LostFactor" Classes="action" Command="{Binding LostFactorCommand}" TabIndex="3">
                     <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
                       <Path Classes="icon" Stroke="{DynamicResource LoginInk}" Data="M3 17L11 9A5 5 0 1 1 15 13L12 16H9V19H6V21H3Z M16 7H17"/>
                       <TextBlock Text="Obnovit přístup" VerticalAlignment="Center"/>
@@ -221,14 +258,16 @@
               <TextBlock Classes="title" Text="{Binding RecoveryTitle}"/>
               <TextBlock Classes="description" Text="{Binding Instructions}"/>
               <StackPanel Classes="fields">
-                <TextBox IsVisible="{Binding SetupInfo, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                <TextBox ToolTip.Tip="Uložte nový klíč a záložní kódy na bezpečném místě. Nikomu je nesdělujte."
+                    IsVisible="{Binding SetupInfo, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
                          Text="{Binding SetupInfo, Mode=OneWay}" IsReadOnly="True" Name="SetupCodes" FontFamily="Consolas"
                          AcceptsReturn="True" Padding="12,5" FontSize="13" VerticalContentAlignment="Top"
                          AutomationProperties.Name="Nový klíč TOTP a záložní kódy" ScrollViewer.VerticalScrollBarVisibility="Auto"/>
                 <StackPanel IsVisible="{Binding NeedsName}">
                   <TextBlock Classes="label" Text="Uživatelské jméno"/>
                   <Grid Classes="entry">
-                    <TextBox Name="RecoveryName" Text="{Binding OperatorName, Mode=TwoWay}" MaxLength="50" TabIndex="1"
+                    <TextBox ToolTip.Tip="Zadejte jméno účtu, ke kterému obnovujete přístup."
+                        Name="RecoveryName" Text="{Binding OperatorName, Mode=TwoWay}" MaxLength="50" TabIndex="1"
                              AutomationProperties.Name="Uživatelské jméno"/>
                     <Path Classes="icon" Data="M4 21V18Q4 13 12 13Q20 13 20 18V21 M8 7A4 4 0 1 0 16 7A4 4 0 1 0 8 7"/>
                   </Grid>
@@ -236,7 +275,8 @@
                 <StackPanel IsVisible="{Binding NeedsPassword}">
                   <TextBlock Classes="label" Text="Heslo"/>
                   <Grid Classes="entry">
-                    <TextBox Name="RecoveryPassword" Text="{Binding Password, Mode=TwoWay}" MaxLength="256" TabIndex="2"
+                    <TextBox ToolTip.Tip="Zadejte stávající heslo k účtu."
+                        Name="RecoveryPassword" Text="{Binding Password, Mode=TwoWay}" MaxLength="256" TabIndex="2"
                              AutomationProperties.Name="Heslo" PasswordChar="●" Padding="45,6,48,6"/>
                     <Path Classes="icon" Data="M6 10H18Q20 10 20 12V19Q20 21 18 21H6Q4 21 4 19V12Q4 10 6 10Z M7 10V7A5 5 0 0 1 17 7V10 M12 14V17"/>
                     <Button Name="ShowRecoveryPassword" Classes="flat" Margin="0,0,7,0" TabIndex="8" ToolTip.Tip="Podržením zobrazíte heslo"
@@ -248,7 +288,8 @@
                 <StackPanel IsVisible="{Binding NeedsCode}">
                   <TextBlock Classes="label" Text="{Binding CodeLabel}"/>
                   <Grid Classes="entry">
-                    <TextBox Name="RecoveryCode" Text="{Binding RecoveryCode, Mode=TwoWay}" MaxLength="64" TabIndex="3"
+                    <TextBox ToolTip.Tip="Zadejte ověřovací kód požadovaný v tomto kroku obnovy."
+                        Name="RecoveryCode" Text="{Binding RecoveryCode, Mode=TwoWay}" MaxLength="64" TabIndex="3"
                              AutomationProperties.Name="{Binding CodeLabel}" PasswordChar="●"/>
                     <Path Classes="icon" Data="M3 17L11 9A5 5 0 1 1 15 13L12 16H9V19H6V21H3Z M16 7H17"/>
                   </Grid>
@@ -256,7 +297,8 @@
                 <StackPanel IsVisible="{Binding NeedsNewPassword}">
                   <TextBlock Classes="label" Text="Nové heslo"/>
                   <Grid Classes="entry">
-                    <TextBox Name="NewPassword" Text="{Binding NewPassword, Mode=TwoWay}" MaxLength="256" TabIndex="1"
+                    <TextBox ToolTip.Tip="Zadejte nové heslo k účtu."
+                        Name="NewPassword" Text="{Binding NewPassword, Mode=TwoWay}" MaxLength="256" TabIndex="1"
                              AutomationProperties.Name="Nové heslo" PasswordChar="●" Padding="45,6,48,6"/>
                     <Path Classes="icon" Data="M6 10H18Q20 10 20 12V19Q20 21 18 21H6Q4 21 4 19V12Q4 10 6 10Z M7 10V7A5 5 0 0 1 17 7V10 M12 14V17"/>
                     <Button Name="ShowNewPassword" Classes="flat" Margin="0,0,7,0" TabIndex="8" ToolTip.Tip="Podržením zobrazíte heslo"
@@ -268,7 +310,8 @@
                 <StackPanel IsVisible="{Binding NeedsNewPassword}">
                   <TextBlock Classes="label" Text="Potvrzení hesla"/>
                   <Grid Classes="entry">
-                    <TextBox Name="ConfirmPassword" Text="{Binding ConfirmPassword, Mode=TwoWay}" MaxLength="256" TabIndex="2"
+                    <TextBox ToolTip.Tip="Pro kontrolu zadejte stejné nové heslo ještě jednou."
+                        Name="ConfirmPassword" Text="{Binding ConfirmPassword, Mode=TwoWay}" MaxLength="256" TabIndex="2"
                              AutomationProperties.Name="Potvrzení hesla" PasswordChar="●" Padding="45,6,48,6"/>
                     <Path Classes="icon" Data="M6 10H18Q20 10 20 12V19Q20 21 18 21H6Q4 21 4 19V12Q4 10 6 10Z M7 10V7A5 5 0 0 1 17 7V10 M12 14V17"/>
                     <Button Name="ShowConfirmation" Classes="flat" Margin="0,0,7,0" TabIndex="8" ToolTip.Tip="Podržením zobrazíte heslo"
@@ -279,20 +322,23 @@
                 </StackPanel>
               </StackPanel>
               <StackPanel Classes="actions">
-                <Button Name="ContinueRecovery" Classes="action primary" Command="{Binding ContinueRecoveryCommand}" IsDefault="{Binding Recovering}" TabIndex="4">
+                <Button ToolTip.Tip="Potvrdit aktuální krok obnovy přístupu (Enter)."
+                    Name="ContinueRecovery" Classes="action primary" Command="{Binding ContinueRecoveryCommand}" IsDefault="{Binding Recovering}" TabIndex="4">
                   <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
                     <TextBlock Text="{Binding NextText}" VerticalAlignment="Center"/>
                     <Path IsVisible="{Binding SendMail}" Classes="icon" Stroke="#291B08" Data="M3 5H21V19H3Z M3 6L12 13 21 6"/>
                     <Path IsVisible="{Binding !SendMail}" Classes="icon" Stroke="#291B08" Data="M3 12H20 M14 6L20 12 14 18"/>
                   </StackPanel>
                 </Button>
-                <Button Name="Support" Classes="action" Command="{Binding RecoveryCommand}" CommandParameter="Help" IsVisible="{Binding ShowSupport}" TabIndex="5">
+                <Button ToolTip.Tip="Požádat správce o pomoc s obnovením přístupu."
+                    Name="Support" Classes="action" Command="{Binding RecoveryCommand}" CommandParameter="Help" IsVisible="{Binding ShowSupport}" TabIndex="5">
                   <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
                     <Path Classes="icon" Stroke="{DynamicResource LoginInk}" Data="M6 18Q2 15 3 10Q4 4 12 4Q21 4 21 12Q20 20 10 19L5 21Z M8 12H9M12 12H13M16 12H17"/>
                     <TextBlock Text="Požádat správce o pomoc" VerticalAlignment="Center"/>
                   </StackPanel>
                 </Button>
-                <Button Classes="action" Command="{Binding RecoveryCommand}" CommandParameter="Back"
+                <Button ContentTemplate="{d:IconLabel BackIcon}" ToolTip.Tip="Ukončit obnovu a vrátit se k přihlášení."
+                    Classes="action" Command="{Binding RecoveryCommand}" CommandParameter="Back"
                         Content="Zpět k přihlášení" IsVisible="{Binding Requested}" TabIndex="5"/>
               </StackPanel>
               <Grid ColumnDefinitions="30,*" Margin="0,18,0,0" IsVisible="{Binding HelpStep}">
@@ -311,7 +357,8 @@
           <TextBlock Text="Ověřuji požadavek…" IsVisible="{Binding Recovering}" VerticalAlignment="Center" FontSize="13"/>
         </Grid>
         <TextBlock Name="LoginError" FontSize="13" LineHeight="16" Text="{Binding Message}" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="{DynamicResource Warning}"/>
-        <Button Grid.Column="1" Name="Cancel" Content="Zrušit" Classes="link" TabIndex="9" IsVisible="{Binding Busy}" Command="{Binding CancelLoginCommand}"/>
+        <Button ContentTemplate="{d:IconLabel CloseIcon}" ToolTip.Tip="Zrušit probíhající požadavek."
+            Grid.Column="1" Name="Cancel" Content="Zrušit" Classes="link" TabIndex="9" IsVisible="{Binding Busy}" Command="{Binding CancelLoginCommand}"/>
         <Border Grid.ColumnSpan="2" Background="{DynamicResource Paper}" IsVisible="{Binding Success}">
           <TextBlock Text="✓  Přihlášení ověřeno" Foreground="{DynamicResource Link}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
         </Border>

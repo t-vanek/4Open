@@ -3,7 +3,7 @@ name = "happy"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.88"
-description = "4Open operator console for TControlSvr.Net"
+description = "4Open operator console for 4OpenOrchestrator"
 publish = false
 
 [dependencies]

@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="../4OpenOrchestrator/FourOpen.Agent.Contracts/FourOpen.Agent.Contracts.csproj" />
+  <Project Path="FourOpen.Agent.Worker/FourOpen.Agent.Worker.csproj" />
+</Solution>

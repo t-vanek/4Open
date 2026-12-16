@@ -2,6 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using FourOpen.Admin.Client;
 using FourOpen.Admin.Client.Discovery;
+using FourOpen.Orchestrator.Contracts.V2;
 
 namespace FourOpen.Admin.Desktop;
 
@@ -25,7 +26,7 @@ public sealed partial class LoginViewModel : ObservableObject
     {
         _resolver = () => new ControlServerResolver(DiscoveryOptions.Load());
         _authenticate = (server, user, password, prompt, ct) =>
-            AsSession(NativeLogin.SignInInteractiveAsync(server, user, password, prompt, ct, _picture, PictureAnswer));
+            AsSession(NativeLogin.SignInInteractiveAsync(server, user, password, prompt, ct, _picture, PictureAnswer, ChooseNode, PreferredInstance?.Target));
     }
 
     private static async Task<IDesktopAdminSession> AsSession(Task<AdminSessionV2> pending) => await pending;
@@ -42,12 +43,55 @@ public sealed partial class LoginViewModel : ObservableObject
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CanDiscover)), NotifyPropertyChangedFor(nameof(Busy))]
     private bool signingIn;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(Busy))] private bool waitingForMfa;
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(LoginDefault))] private bool mfaStep;
-    public bool LoginDefault => Verified && !Recovering && !MfaStep && !Waiting;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(LoginDefault)), NotifyPropertyChangedFor(nameof(CredentialsVisible))] private bool mfaStep;
+    public bool LoginDefault => Verified && !Recovering && !MfaStep && !Waiting && !ChoosingNode;
+    public bool CredentialsVisible => !MfaStep && !ChoosingNode;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(Busy)), NotifyPropertyChangedFor(nameof(LoginDefault)),
+        NotifyPropertyChangedFor(nameof(CredentialsVisible))]
+    private bool choosingNode;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasInstances))] private string[] nodeNames = [];
+    public bool HasInstances => NodeNames.Length > 0;
+    internal AgentChoice? PreferredInstance => _verified?.Instances.SingleOrDefault(n => n.Name == NodeName);
+    [ObservableProperty] private string? nodeName;
+    private TaskCompletionSource<string>? _nodeAnswer;
+
+    internal async Task<AgentChoice> ChooseNode(IReadOnlyList<AgentChoice> nodes, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        MfaStep = WaitingForMfa = false;
+        _nodeAnswer = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        NodeNames = nodes.Select(n => n.Name).ToArray();
+        NodeName = null;
+        ChoosingNode = true;
+        try
+        {
+            var name = await _nodeAnswer.Task.WaitAsync(token);
+            return nodes.Single(n => n.Name == name);
+        }
+        finally
+        {
+            _nodeAnswer = null;
+            ChoosingNode = false;
+            NodeName = null;
+            NodeNames = [];
+        }
+    }
+
+    [RelayCommand]
+    private void OpenNode()
+    {
+        if (NodeName is { } name && NodeNames.Contains(name))
+        {
+            Message = "";
+            LoginStatus = "Otevírám instanci…";
+            _nodeAnswer?.TrySetResult(name);
+        }
+        else Message = "Vyberte instanci ze seznamu.";
+    }
     [ObservableProperty] private string endpoint = "";
     [ObservableProperty] private string message = "";
     public bool CanDiscover => !SigningIn && (!MultipleEnvironments || EnvironmentName != null);
-    public bool Busy => SigningIn && !WaitingForMfa;
+    public bool Busy => SigningIn && !WaitingForMfa && !ChoosingNode;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(Availability)), NotifyPropertyChangedFor(nameof(LoginDefault))]
     private bool verified;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(Availability))]
@@ -84,6 +128,8 @@ public sealed partial class LoginViewModel : ObservableObject
         ClearRecovery();
         ClearChallenge();
         _verified = null;
+        NodeNames = [];
+        NodeName = null;
         Verified = Unavailable = false;
         Endpoint = Password = Otp = OperatorName = "";
     }
@@ -126,6 +172,8 @@ public sealed partial class LoginViewModel : ObservableObject
             }
             EnvironmentName = server.Name;
             _verified = server;
+            NodeNames = server.Instances.Select(n => n.Name).ToArray();
+            NodeName = NodeNames.Length == 1 ? NodeNames[0] : null;
             Endpoint = server.Issuer.GetLeftPart(UriPartial.Authority);
             Verified = true;
             LoginStatus = "Zadejte své uživatelské jméno a heslo.";
@@ -168,6 +216,11 @@ public sealed partial class LoginViewModel : ObservableObject
     private async Task Login()
     {
         if (SigningIn || Recovering || Waiting || _stop.IsCancellationRequested || _verified is not { } server) return;
+        if (server.Instances.Count != 0 && PreferredInstance == null)
+        {
+            Message = "Vyberte instanci.";
+            return;
+        }
         if (HasPicture && (PictureAnswer.Length != 6 || !PictureAnswer.All(char.IsAsciiDigit)))
         {
             Message = "Otevřete kontrolní obrázek a opište šest číslic.";
@@ -219,11 +272,12 @@ public sealed partial class LoginViewModel : ObservableObject
             Unavailable = ex.Code is "Unavailable" or "Disconnected";
             Message = ex.Code switch
             {
-                "AlreadyLoggedIn" => "Účet má aktivní relaci. Nejprve se z ní odhlaste.",
+                "AlreadyLoggedIn" => "Tuto relaci již máte otevřenou. Použijte původní okno nebo se v něm odhlaste.",
+                "Forbidden" => "K tomuto prostředí nebo k vybrané instanci nemáte přístup.",
                 "InvalidCredentials" => _answer == null ? "Ověření se nezdařilo. Zkontrolujte jméno a heslo."
                     : "Kód je neplatný nebo vypršel. Přihlaste se znovu.",
                 "RateLimited" => "Příliš mnoho pokusů. Počkejte chvíli a zkuste to znovu.",
-                "NativeLoginUnavailable" => "Přihlášení vyžaduje TControl.Host preview.5 nebo novější.",
+                "NativeLoginUnavailable" => "Tento server nepodporuje přihlášení z aplikace. Aktualizujte Orchestrator.",
                 _ => "Server přihlášení nepotvrdil. Ověřte dostupnost služby."
             };
         }

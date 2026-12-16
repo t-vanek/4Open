@@ -1,11 +1,11 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using FourOpen.Admin.Client;
-using FourOpen.Control.Contracts.V2;
+using FourOpen.Orchestrator.Contracts.V2;
 
 namespace FourOpen.Admin.Desktop;
 
-public enum ServiceCondition { Outage, Intervention, Limited, Starting, Stopping, Recovering, Stopped, Paused, Unknown, Running }
+public enum ServiceCondition { Outage, Intervention, Limited, Starting, Stopping, Recovering, Stopped, Paused, Unknown, Running, Maintenance }
 
 public sealed record ServiceEvent(string Time, string Title, string Detail, ServiceCondition Condition)
 {
@@ -42,14 +42,23 @@ public sealed partial class ServiceRowViewModel
         ServiceCondition.Stopped => "Zastaveno",
         ServiceCondition.Paused => "Pozastaveno",
         ServiceCondition.Running => "V provozu",
+        ServiceCondition.Maintenance => "Údržba",
         _ => "Neověřeno"
     };
 
     private (ServiceCondition State, string Description) Classify(Service service)
     {
+        if (Issue?.Problem.Code == ServiceIssueCode.AgentUnavailable)
+            return (Health.Response == ServiceResponse.Healthy ? ServiceCondition.Limited : ServiceCondition.Unknown, Issue.Title);
         // A simulated rule alone cannot prove a game outage or a maintenance window.
         if (Health.Process == ServiceStatus.Stopped && service.LinkState == "Connected")
             return (ServiceCondition.Intervention, "Proces je zastavený, ale spojení trvá.");
+        if (service.Automation is { Maintenance: true } && !HasIssue)
+            return (ServiceCondition.Maintenance, Health.Process == ServiceStatus.Stopped
+                ? "Proces je během údržby zastavený. Službu můžete spustit ručně."
+                : Health.Response == ServiceResponse.Healthy
+                    ? "Proces běží a služba odpovídá. Během údržby zůstává k dispozici ruční ovládání."
+                    : "Proces běží. Odezva služby není ověřená. Během údržby můžete službu ovládat ručně.");
         if (Health.Process == ServiceStatus.Stopping) return (ServiceCondition.Stopping, "Čekáme na ukončení procesu.");
         if (Health.Process is ServiceStatus.Starting or ServiceStatus.Resuming)
             return (ServiceCondition.Starting, "Čekáme na dokončení startu služby.");
@@ -58,7 +67,7 @@ public sealed partial class ServiceRowViewModel
         if (Health.Process is ServiceStatus.Paused or ServiceStatus.Pausing)
             return (ServiceCondition.Paused, "Proces je pozastavený.");
         if (Health.Response is ServiceResponse.Disconnected or ServiceResponse.Timeout)
-            return (ServiceCondition.Outage, Disconnected ? "TControl ztratil spojení se službou." : "Služba přes minutu neodpovídá.");
+            return (ServiceCondition.Outage, Disconnected ? "Orchestrator ztratil spojení se službou." : "Služba přes minutu neodpovídá.");
         if (HasIssue)
             return (Issue!.Dependencies ? ServiceCondition.Limited : ServiceCondition.Intervention, Issue.Title);
         if (Health.Response == ServiceResponse.Waiting)
@@ -72,9 +81,10 @@ public sealed partial class ServiceRowViewModel
     private void Present(MonitoringFrame frame, Service service)
     {
         ShortGroup = frame.Groups.GetValueOrDefault(GroupId, $"Skupina {GroupId}");
-        GenericIcon = !IsWorld && !IsRelay && !IsMap;
-        Subtitle = Issue?.Title ?? (frame.Machines.ContainsKey(service.MachineId) || !string.IsNullOrEmpty(service.HostLabel)
-            ? Machine : ShortGroup);
+        GenericIcon = !IsWorld && !IsRelay && !IsMap && !IsLogin && !IsPatch && !IsLog;
+        Subtitle = AdditionalIssues.Length > 0 ? $"{Issue!.Title}  ·  +{AdditionalIssues.Length}" :
+            Issue?.Title ?? Traffic ?? (frame.Machines.ContainsKey(service.MachineId) || !string.IsNullOrEmpty(service.HostLabel)
+                ? Machine : ShortGroup);
         if (frame.Source != MonitoringSource.Live)
         {
             Condition = ServiceCondition.Unknown;

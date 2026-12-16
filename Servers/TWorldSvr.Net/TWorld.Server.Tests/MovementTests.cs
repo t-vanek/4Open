@@ -177,6 +177,7 @@ public class MovementTests
         Assert.Equal(Msg.MW_CONRESULT_REQ, granted.Id);
         granted.ReadUInt32(); granted.ReadUInt32();
         Assert.Equal(0, granted.ReadByte());
+        await host.WaitForMapCountAsync(1);
 
         var ch = host.State.Characters[charId];
         Assert.Equal(channel, ch.Channel);

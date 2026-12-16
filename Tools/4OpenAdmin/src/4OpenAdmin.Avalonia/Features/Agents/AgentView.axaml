@@ -1,0 +1,137 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="using:FourOpen.Admin.Desktop" x:Class="FourOpen.Admin.Desktop.AgentView" x:DataType="d:AgentPanel">
+  <Grid RowDefinitions="Auto,Auto,*" Margin="16,14" RowSpacing="10">
+    <ContentControl Classes="frame" Padding="16,14">
+      <StackPanel Spacing="12">
+        <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
+          <Border Width="42" Height="42" CornerRadius="10" Background="{DynamicResource Raised}" VerticalAlignment="Center">
+            <Path Classes="icon" Width="24" Height="24" Stroke="{DynamicResource Gold}" HorizontalAlignment="Center"
+                  Data="M3 3H21V10H3Z M3 14H21V21H3Z M6 6.5H8 M6 17.5H8"/>
+          </Border>
+          <StackPanel Grid.Column="1" Spacing="3">
+            <TextBlock Classes="heading" Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}"/>
+            <TextBlock Classes="caption" Text="{Binding Version}"/>
+          </StackPanel>
+          <Button ContentTemplate="{d:IconLabel RefreshIcon}" ToolTip.Tip="Načíst poslední hlášení a výsledky kontrol agenta."
+              Grid.Column="2" Command="{Binding RefreshCommand}" Content="Obnovit" IsEnabled="{Binding Online}" VerticalAlignment="Center"/>
+          <Button ContentTemplate="{d:IconLabel PulseIcon}" ToolTip.Tip="Spustit jednorázovou kontrolu služby Patch. Běh služby se nezmění."
+              Grid.Column="3" Name="ProbePatch" Classes="primary" Command="{Binding ProbeCommand}" Content="Ověřit Patch"
+                  IsEnabled="{Binding CanProbe}" IsVisible="{Binding CanRequest}" VerticalAlignment="Center"/>
+        </Grid>
+        <Border Background="{DynamicResource Raised}" CornerRadius="7" Padding="12,10">
+          <Grid ColumnDefinitions="*,*,*,1.12*" ColumnSpacing="9">
+            <StackPanel Spacing="4">
+              <TextBlock Classes="caption" Text="Agent"/>
+              <TextBlock Text="{Binding Link}" FontWeight="SemiBold" Foreground="{DynamicResource Amber}" IsVisible="{Binding !Connected}"/>
+              <TextBlock Text="{Binding Link}" FontWeight="SemiBold" Foreground="{DynamicResource Jade}" IsVisible="{Binding Connected}"/>
+            </StackPanel>
+            <StackPanel Grid.Column="1" Spacing="4">
+              <TextBlock Classes="caption" Text="Proces Patch"/>
+              <TextBlock Text="{Binding Process}" FontWeight="SemiBold"/>
+            </StackPanel>
+            <StackPanel Grid.Column="2" Spacing="4">
+              <TextBlock Classes="caption" Text="Místní deník"/>
+              <TextBlock Text="{Binding Journal}" FontWeight="SemiBold"/>
+            </StackPanel>
+            <StackPanel Grid.Column="3" Spacing="4">
+              <TextBlock Classes="caption" Text="Poslední hlášení"/>
+              <TextBlock Text="{Binding LastReport}" FontWeight="SemiBold"/>
+            </StackPanel>
+          </Grid>
+        </Border>
+        <TextBlock Classes="caption" Text="{Binding Hint}" TextWrapping="Wrap" IsVisible="{Binding Hint, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+      </StackPanel>
+    </ContentControl>
+    <TextBlock Grid.Row="1" Text="{Binding Message}" TextWrapping="Wrap" FontWeight="SemiBold" Foreground="{DynamicResource Gold}"
+               IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+    <ContentControl Grid.Row="2" Classes="frame" Padding="16,10">
+      <Grid>
+        <Grid IsVisible="{Binding ShowingInventory}" RowDefinitions="Auto,Auto,*" RowSpacing="6">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Classes="heading" Text="{Binding InventoryTitle}" VerticalAlignment="Center"/>
+            <Button ToolTip.Tip="Zobrazit poslední kontroly a jejich výsledky."
+                Grid.Column="1" Classes="link" Command="{Binding ToggleInventoryCommand}" Content="Historie kontrol  ›"/>
+          </Grid>
+          <Grid Grid.Row="1" ColumnDefinitions="1.1*,1.45*,106,104" ColumnSpacing="10" Margin="0,6,12,2">
+            <TextBlock Classes="caption" Text="Služba"/>
+            <TextBlock Grid.Column="1" Classes="caption" Text="Zařazení"/>
+            <TextBlock Grid.Column="2" Classes="caption" Text="Proces"/>
+            <TextBlock Grid.Column="3" Classes="caption" Text="Spojení CT"/>
+          </Grid>
+          <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled">
+            <ItemsControl ItemsSource="{Binding Inventory}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="d:InstanceServiceRow">
+                  <Border Padding="0,8,12,8" BorderBrush="{DynamicResource Stroke}" BorderThickness="0,1,0,0">
+                    <Grid ColumnDefinitions="1.1*,1.45*,106,104" ColumnSpacing="10">
+                      <StackPanel Spacing="2" ToolTip.Tip="{Binding Identity}">
+                        <TextBlock Text="{Binding Label}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock Classes="caption" Text="{Binding Number}"/>
+                      </StackPanel>
+                      <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                        <TextBlock Text="{Binding Scope}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Scope}"/>
+                        <TextBlock Classes="caption" Text="{Binding Registration}" TextWrapping="Wrap" IsVisible="{Binding !Missing}"/>
+                        <TextBlock FontSize="13" Text="{Binding Registration}" Foreground="{DynamicResource Amber}" IsVisible="{Binding Missing}"/>
+                      </StackPanel>
+                      <TextBlock Grid.Column="2" FontWeight="SemiBold" Foreground="{DynamicResource Jade}" VerticalAlignment="Center"
+                                 Text="{Binding Monitoring}" IsVisible="{Binding Running}"/>
+                      <TextBlock Grid.Column="2" FontWeight="SemiBold" Foreground="{DynamicResource Amber}" VerticalAlignment="Center"
+                                 Text="{Binding Monitoring}" TextWrapping="Wrap" IsVisible="{Binding !Running}"/>
+                      <TextBlock Grid.Column="3" Classes="caption" Text="{Binding Channel}" VerticalAlignment="Center" IsVisible="{Binding !Interrupted}"/>
+                      <TextBlock Grid.Column="3" Text="{Binding Channel}" VerticalAlignment="Center" Foreground="{DynamicResource Amber}" IsVisible="{Binding Interrupted}"/>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </Grid>
+        <Grid IsVisible="{Binding !ShowingInventory}" RowDefinitions="Auto,Auto,*" RowSpacing="6">
+          <Grid ColumnDefinitions="*,Auto,Auto">
+            <Button ContentTemplate="{d:IconLabel ListIcon}" ToolTip.Tip="Zobrazit služby sledované tímto agentem."
+                Grid.Column="2" Classes="link" Command="{Binding ToggleInventoryCommand}" Content="{Binding InventoryTitle}" IsVisible="{Binding !!Inventory.Length}"/>
+            <TextBlock Classes="heading" Text="Historie kontrol" VerticalAlignment="Center"/>
+            <Button ContentTemplate="{d:IconLabel SearchIcon}" ToolTip.Tip="Vyhledat konkrétní kontrolu podle jejího identifikátoru."
+                Grid.Column="1" Classes="link" IsEnabled="{Binding CanSearch}" Content="Najít podle ID" IsVisible="{Binding !Searching}" Command="{Binding ToggleSearchCommand}"/>
+            <Button ContentTemplate="{d:IconLabel BackIcon}" ToolTip.Tip="Ukončit hledání a zobrazit poslední kontroly."
+                Grid.Column="1" Classes="link" IsEnabled="{Binding CanSearch}" Content="Zpět na poslední kontroly" IsVisible="{Binding Searching}" Command="{Binding ToggleSearchCommand}"/>
+          </Grid>
+          <Grid Grid.Row="1" IsVisible="{Binding Searching}" ColumnDefinitions="*,Auto" ColumnSpacing="10">
+            <TextBox ToolTip.Tip="Zadejte ID kontroly z historie agenta."
+                Text="{Binding Lookup, Mode=TwoWay}" Watermark="ID kontroly" MaxLength="40" AutomationProperties.Name="ID kontroly"/>
+            <Button ContentTemplate="{d:IconLabel SearchIcon}" ToolTip.Tip="Dohledat výsledek kontroly bez jejího opakování."
+                Grid.Column="1" Content="Vyhledat" Command="{Binding SearchCommand}" IsEnabled="{Binding CanSearch}"/>
+          </Grid>
+          <TextBlock Grid.Row="2" Text="Žádné kontroly k zobrazení" Classes="caption" HorizontalAlignment="Center" VerticalAlignment="Center"
+                     IsVisible="{Binding !Rows.Length}"/>
+          <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled">
+            <ItemsControl ItemsSource="{Binding Rows}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="d:ProbeRow">
+                  <Border Padding="0,10,8,10" BorderBrush="{DynamicResource Stroke}" BorderThickness="0,1,0,0">
+                    <StackPanel Spacing="7">
+                      <Grid ColumnDefinitions="152,130,*,Auto" ColumnSpacing="9">
+                        <TextBlock Classes="caption" Text="{Binding Time}" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="1" FontWeight="SemiBold" Text="{Binding Result}" Foreground="{DynamicResource Jade}" IsVisible="{Binding Healthy}" VerticalAlignment="Center"/>
+                        <TextBlock Grid.Column="1" FontWeight="SemiBold" Text="{Binding Result}" Foreground="{DynamicResource Amber}" IsVisible="{Binding !Healthy}" VerticalAlignment="Center" TextWrapping="Wrap"/>
+                        <TextBlock Classes="caption" Grid.Column="2" Text="{Binding Note}" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                        <ToggleButton ToolTip.Tip="Zobrazit nebo skrýt identifikátory kontroly a kroku."
+                            Grid.Column="3" Name="ShowIds" Content="ID" Padding="9,4" AutomationProperties.Name="Zobrazit ID kontroly a kroku"/>
+                      </Grid>
+                      <Grid IsVisible="{Binding #ShowIds.IsChecked}" ColumnDefinitions="104,*" RowDefinitions="Auto,Auto" RowSpacing="4">
+                        <TextBlock Classes="caption" Text="ID kontroly"/>
+                        <SelectableTextBlock Grid.Column="1" Text="{Binding Operation}"/>
+                        <TextBlock Grid.Row="1" Classes="caption" Text="ID kroku"/>
+                        <SelectableTextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Step}"/>
+                      </Grid>
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </Grid>
+      </Grid>
+    </ContentControl>
+  </Grid>
+</UserControl>

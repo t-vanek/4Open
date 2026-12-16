@@ -7,9 +7,9 @@ using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using FourOpen.Admin.Client;
-using FourOpen.Control.Contracts.V2;
+using FourOpen.Orchestrator.Contracts.V2;
 using Xunit;
-using Sample = FourOpen.Control.Contracts.V2.ServiceSample;
+using Sample = FourOpen.Orchestrator.Contracts.V2.ServiceSample;
 
 namespace FourOpen.Admin.Desktop.Tests;
 
@@ -176,7 +176,7 @@ public partial class WorkspaceTests
     [AvaloniaFact]
     public async Task AnnouncementUncertaintyIsPrivateAndCorrectedByLookup()
     {
-        var session = new FakeSession { LoseReply = true };
+        var session = new FakeSession { LoseReply = true, Permissions = ["game.operations.read.own", "announcements.send"] };
         var vm = new Workspace();
         await vm.Attach(session);
         vm.AnnouncementGroup = vm.TargetGroups.First();
@@ -195,7 +195,7 @@ public partial class WorkspaceTests
         await vm.LogoutCommand.ExecuteAsync(null);
         Assert.Empty(vm.Notifications.Items);
         Assert.False(vm.Notifications.IsOpen);
-        await vm.Attach(new FakeSession());
+        await vm.Attach(new FakeSession { Permissions = ["game.operations.read.own"] });
         Assert.Empty(vm.Notifications.Items);
         await vm.Close();
     }

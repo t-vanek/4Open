@@ -1,0 +1,21 @@
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+COPY Directory.Build.props ./
+COPY FourOpen.Agent.Contracts/ FourOpen.Agent.Contracts/
+COPY FourOpen.Orchestrator.Contracts/ FourOpen.Orchestrator.Contracts/
+COPY FourOpen.Orchestrator.Data/ FourOpen.Orchestrator.Data/
+COPY FourOpen.Orchestrator.GameCommands/ FourOpen.Orchestrator.GameCommands/
+COPY FourOpen.Orchestrator.Host/ FourOpen.Orchestrator.Host/
+COPY FourOpen.Orchestrator.Planning/ FourOpen.Orchestrator.Planning/
+COPY FourOpen.Orchestrator.Operations/ FourOpen.Orchestrator.Operations/
+COPY FourOpen.Orchestrator.Persistence/ FourOpen.Orchestrator.Persistence/
+COPY FourOpen.Orchestrator.Protocol/ FourOpen.Orchestrator.Protocol/
+COPY FourOpen.Orchestrator.Security/ FourOpen.Orchestrator.Security/
+COPY FourOpen.Orchestrator.Core/ FourOpen.Orchestrator.Core/
+RUN dotnet publish FourOpen.Orchestrator.Host/FourOpen.Orchestrator.Host.csproj -c Release -o /app
+
+FROM mcr.microsoft.com/dotnet/aspnet:10.0
+WORKDIR /app
+COPY --from=build /app .
+EXPOSE 7443
+ENTRYPOINT ["dotnet", "FourOpen.Orchestrator.Host.dll"]

@@ -148,13 +148,39 @@ try {
         WorldTls = (Client-Tls 'worldsvr' $worldPin); ControlPort = 5817
         ControlTls = @{ CertificatePath = '/run/certs/identity.pfx'; CertificatePassword = $settings.PEER_CERT_PASSWORD; Peers = @($controlPeer) }
     } }
-    Write-LocalConfig 'control' @{ Control = @{ Servers = @(
+    $servers = @(
         @{ Host = 'worldsvr'; Port = 3816; Group = 1; Type = 3; ServerId = 1; Name = 'TWORLD_GSP'; PeerTls = (Client-Tls 'worldsvr' $worldPin) },
         @{ Host = 'mapsvr'; Port = 5817; Group = 1; Type = 4; ServerId = 1; Name = 'TMAP_GSP'; PeerTls = (Client-Tls 'mapsvr' $mapPin) }
-    ) } }
-    Write-LocalConfig 'login' @{ Login = @{ TwoFactor = @{ Smtp = @{
+    )
+    $loginConfig = @{ Login = @{ TwoFactor = @{ Smtp = @{
         Host = 'mailpit'; Port = 1025; Encryption = 'SslOnConnect'; From = 'login@4open.local'; UserName = ''; Password = ''
     } } } }
+    if ($Admin) {
+        foreach ($service in @(
+            @{ Host = 'loginsvr'; Port = 4817; Type = 2; Name = 'TLOGIN_GSP' },
+            @{ Host = 'patchsvr'; Port = 3717; Type = 5; Name = 'TPATCH_GSP' },
+            @{ Host = 'logsvr';   Port = 4717; Type = 7; Name = 'TLOG_GSP' }
+        )) {
+            $identity = Get-LocalIdentity $service.Host @('1.3.6.1.5.5.7.3.1')
+            try {
+                $service.Group = 0
+                $service.ServerId = 1
+                $service.MonitorChannel = $true
+                $service.PeerTls = Client-Tls $service.Host ($identity.GetCertHashString($hash))
+                $servers += $service
+                $monitor = @{ Port = $service.Port; ServiceType = $service.Type; Tls = @{
+                    CertificatePath = '/run/certs/identity.pfx'; CertificatePassword = $settings.PEER_CERT_PASSWORD
+                    Peers = @($controlPeer)
+                } }
+                if ($service.Type -ne 7) { $monitor.LogHost = 'logsvr' }
+                $config = @{ Monitoring = $monitor }
+                if ($service.Type -eq 2) { $config.Login = $loginConfig.Login }
+                Write-LocalConfig $service.Host $config
+            } finally { $identity.Dispose() }
+        }
+    }
+    Write-LocalConfig 'login' $loginConfig
+    Write-LocalConfig 'control' @{ Control = @{ Servers = $servers } }
     # Applied after migrations on every importer run, so restored and existing databases agree.
     [IO.File]::WriteAllText((Join-Path $runtime 'configure-topology.sql'), @"
 USE [TGlobal_gsp];

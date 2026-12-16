@@ -11,9 +11,9 @@ The user wants a complete, playable reconstruction of the official Gameforge 4St
 - Passing unit tests is one verification layer. Baseline completion also requires database round trips, persistence across logout/restart, and real-client playthroughs of the required player journeys. Keep missing evidence and incomplete features visible in `Gameforge/baseline-readiness.json`.
 - Distinguish implemented, tested, deployed and verified against the reference. Never describe the whole server as complete, bug-free or equivalent to Gameforge solely because a build or test suite passes.
 
-## 4OpenAdmin and TControl v2
+## 4OpenAdmin and 4OpenOrchestrator
 
-- For work on 4OpenAdmin or its TControl.Host integration, start with the [local development guide](Tools/4OpenAdmin/docs/README.md). Compare the working tree and current commit with the handoff revision. Preserve local changes.
+- For work on 4OpenAdmin or its FourOpen.Orchestrator.Host integration, start with the [local development guide](Tools/4OpenAdmin/docs/README.md). Compare the working tree and current commit with the handoff revision. Preserve local changes.
 - Use [ARCHITECTURE.md](Tools/4OpenAdmin/docs/ARCHITECTURE.md) to trace requests and [DECISIONS.md](Tools/4OpenAdmin/docs/DECISIONS.md) to check existing behavior. [ROADMAP.md](Tools/4OpenAdmin/docs/ROADMAP.md) contains proposals. Follow the user's current task when selecting work.
 - For desktop changes, check the [Avalonia style guide](Tools/4OpenAdmin/src/4OpenAdmin.Avalonia/STYLE.md) and render the affected states with test data. Report which checks used a simulated session and which used a running host.
-- From the repository root, run `dotnet test Tools/4OpenAdmin/4OpenAdmin.slnx -c Release` for client changes. For TControl v2 or shared contract changes also run `dotnet test Servers/TControlSvr.Net/TControlSvr.slnx -c Release`. Report skipped database checks separately.
+- From the repository root, run `dotnet test Tools/4OpenAdmin/4OpenAdmin.slnx -c Release` for client changes. For 4OpenOrchestrator or shared contract changes also run `dotnet test Servers/4OpenOrchestrator/4OpenOrchestrator.slnx -c Release`. Report skipped database checks separately.

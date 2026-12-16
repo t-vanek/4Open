@@ -1,0 +1,50 @@
+name: 4open-observer
+services:
+  observer:
+    build:
+      context: ../4OpenOrchestrator
+      dockerfile: Dockerfile.control-helper
+    user: "0:1654"
+    network_mode: none
+    environment:
+      # Older helpers must also remain read-only during a rolling upgrade.
+      CONTROL_OBSERVE_PATCH_ONLY: "1"
+      CONTROL_OBSERVE_SERVICES: "1"
+      CONTROL_PROJECT: "${PATCH_PROJECT:-4open}"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - observer:/run/4open-observer
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+
+  agent:
+    build:
+      context: ..
+      dockerfile: 4OpenAgent/Dockerfile
+    depends_on: [observer]
+    user: "1654:1654"
+    environment:
+      Agent__JournalDirectory: /var/lib/4open-agent
+      Agent__Endpoint: "${AGENT_ENDPOINT:?Set AGENT_ENDPOINT}"
+      Agent__EnvironmentId: "${AGENT_ENVIRONMENT:?Set AGENT_ENVIRONMENT}"
+      Agent__NodeId: "${AGENT_NODE_ID:?Set AGENT_NODE_ID}"
+      Agent__CertificateFile: /run/identity/agent.pfx
+      Agent__ServerCa: /run/identity/server-ca.cer
+    volumes:
+      - observer:/run/4open-observer:ro
+      - journal:/var/lib/4open-agent
+      - type: bind
+        source: "${AGENT_IDENTITY_DIR:?Set AGENT_IDENTITY_DIR}"
+        target: /run/identity
+        read_only: true
+        bind:
+          create_host_path: false
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+volumes:
+  journal:
+  observer:

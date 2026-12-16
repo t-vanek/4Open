@@ -2,14 +2,12 @@
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 
-COPY TPatch.Protocol/TPatch.Protocol.csproj TPatch.Protocol/
-COPY TPatch.Data/TPatch.Data.csproj TPatch.Data/
-COPY TPatch.Server/TPatch.Server.csproj TPatch.Server/
-RUN dotnet restore TPatch.Server/TPatch.Server.csproj
-
-COPY TPatch.Protocol/ TPatch.Protocol/
-COPY TPatch.Data/ TPatch.Data/
-COPY TPatch.Server/ TPatch.Server/
+COPY 4OpenOrchestrator/Directory.Build.props 4OpenOrchestrator/
+COPY 4OpenOrchestrator/FourOpen.Orchestrator.Protocol/ 4OpenOrchestrator/FourOpen.Orchestrator.Protocol/
+COPY 4OpenOrchestrator/FourOpen.Orchestrator.Core/Security/PeerTls.cs 4OpenOrchestrator/FourOpen.Orchestrator.Core/Security/
+COPY FourOpen.Monitoring/ FourOpen.Monitoring/
+COPY TPatchSvr.Net/ TPatchSvr.Net/
+WORKDIR /src/TPatchSvr.Net
 RUN dotnet publish TPatch.Server/TPatch.Server.csproj -c Release -o /app
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime

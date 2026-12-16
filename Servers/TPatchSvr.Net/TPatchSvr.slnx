@@ -1,4 +1,6 @@
 <Solution>
+  <Project Path="../4OpenOrchestrator/FourOpen.Orchestrator.Protocol/FourOpen.Orchestrator.Protocol.csproj" />
+  <Project Path="../FourOpen.Monitoring/FourOpen.Monitoring.csproj" />
   <Project Path="TPatch.Protocol/TPatch.Protocol.csproj" />
   <Project Path="TPatch.Protocol.Tests/TPatch.Protocol.Tests.csproj" />
   <Project Path="TPatch.Data/TPatch.Data.csproj" />

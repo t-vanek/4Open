@@ -90,7 +90,7 @@ public partial class WorkspaceTests
     [AvaloniaFact]
     public async Task RepairPreviewsTheExistingSettingWithoutEnablingRestartOrSubmitting()
     {
-        var session = new ManagementSession();
+        var session = new ManagementSession { Frame = HealthyFrame() };
         var f = session.Frame!;
         var map = f.Services[103] with { RestartEnabled = false, RestartPersisted = false };
         session.Frame = f with { Services = f.Services.SetItem(103, map) };
@@ -109,7 +109,7 @@ public partial class WorkspaceTests
     [AvaloniaFact]
     public async Task ARepairThatWasAlreadySavedCannotBecomeARestartToggle()
     {
-        var session = new ManagementSession();
+        var session = new ManagementSession { Frame = HealthyFrame() };
         var f = session.Frame!;
         session.Frame = f with { Services = f.Services.SetItem(103, f.Services[103] with { RestartPersisted = false }) };
         var vm = new Workspace();
@@ -152,7 +152,10 @@ public partial class WorkspaceTests
         Render(window, "service-history");
         session.Frame = f with { Cursor = new(Guid.NewGuid(), 1) };
         await vm.Tick();
-        Assert.Single(view.Selected!.Timeline);
+        Assert.Null(view.Selected);
+        Assert.True(vm.ServiceUnavailable);
+        Assert.False(vm.CanGoBack);
+        Assert.Single(view.Rows.Single(r => r.Id == row.Id).Timeline);
         window.Close();
     }
 }

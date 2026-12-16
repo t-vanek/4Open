@@ -14,7 +14,7 @@
 
 The Windows client now runs exclusively on **64-bit systems**. The optional modern graphics mode adds dynamic shadows, water reflections and wind animation for vegetation. Regular teleports no longer replay the opening cutscene. On two tested routes, loading the destination map alone took 93–110 ms, down from 625–1,125 ms.
 
-[GRAFIKA 4.12](#grafika-412) · [GRAFIKA 4.8.2](#grafika-482) · [For players](#notes-players) · [Added](#notes-added) · [Fixed](#notes-fixed) · [Performance](#notes-performance) · [Removed](#notes-removed) · [Servers and tools](#notes-servers) · [4OpenAdmin 0.1.10](#4openadmin-0110) · [Limitations](#notes-limits) · [History](#notes-history)
+[GRAFIKA 4.12](#grafika-412) · [GRAFIKA 4.8.2](#grafika-482) · [For players](#notes-players) · [Added](#notes-added) · [Fixed](#notes-fixed) · [Performance](#notes-performance) · [Removed](#notes-removed) · [Servers and tools](#notes-servers) · [4OpenAdmin 0.6.2](#4openadmin-062) · [Limitations](#notes-limits) · [History](#notes-history)
 
 <a name="grafika-412"></a>
 
@@ -232,7 +232,7 @@ The **original 524 ms stall** occurred in version 4.7.1. It did not recur on ret
 ## Servers, tools and operations
 
 - **Docker.** The local setup includes Login, World, Map, Control and Patch, plus SQL Server and Mailpit for test email. Added reusable TLS certificates, a recovery procedure and deployment documentation.
-- **Service management.** [4OpenAdmin](#4openadmin-015) connects to TControl.Host over HTTPS. The Rust console Happy uses the original Control TCP interface. Process management supports graceful shutdown, recovery after restart and operator permission checks.
+- **Service management.** [4OpenAdmin](#4openadmin-052) connects to 4OpenOrchestrator over HTTPS. The Rust console Happy uses the original Control TCP interface. Process management supports graceful shutdown, recovery after restart and operator permission checks.
 - **Login.** The Map server verifies character ownership. Internal control connections authenticate both endpoints with TLS. Updated the cryptography dependency in the database projects.
 - **Networking and database.** The server batches outgoing messages, limits queues for slow connections and uses new login indexes. It loads character appearances in batches. Migrations 023–061 accompany these changes.
 - **Builds and diagnostics.** Fixed client builds on localized Windows installations, resource loading and address storage in 64-bit crash dumps. The build checks the target architecture and verifies that the client has no Direct3D 9 dependencies.
@@ -241,6 +241,184 @@ The **original 524 ms stall** occurred in version 4.7.1. It did not recur on ret
 - **Profiling.** Graphics comparison tools record frame times, texture uploads, UI preparation, character rendering and now also time spent waiting for map objects to load.
 
 ## 4OpenAdmin · upcoming changes
+
+<a name="4openadmin-062"></a>
+
+### 4OpenAdmin 0.6.2 · Service management panel
+
+- Open **Spravovat** from any service tab to review recovery and maintenance settings or choose a manual action. The side panel shows the target, impact and remaining time before confirmation.
+- The overview suggests the next step for the current state. A Map waiting for World links to its own game world. An expired preview requires a fresh review.
+- Switch services using the sidebar or the **Služby** breadcrumb in narrow windows. [Client 0.6.2](Tools/4OpenAdmin/docs/REMOTE-CONTROL.md) works with Orchestrator and Agent 0.6.1 without a database migration.
+
+<a name="4openadmin-061"></a>
+
+### 4OpenAdmin 0.6.1 · Automatic recovery and maintenance
+
+- Operators can enable automatic recovery per service and pause it for maintenance. Manual Stop in 4OpenAdmin disables recovery.
+- Maps wait for their own World. Repeated failures increase the delay between attempts. The service overview shows why a start is pending.
+- Run `--init-db` when upgrading from 0.6.0. Enable [recovery](Tools/4OpenAdmin/docs/REMOTE-CONTROL.md) for each instance and operator role.
+
+<a name="4openadmin-060"></a>
+
+### 4OpenAdmin 0.6.0 · Remote service control
+
+- Start, stop or restart an existing Login, Patch, TLog, World or individual Map container through 4OpenAgent. Review the instance, service, dependencies and known player or connection counts before confirming.
+- Each operator sees their own service history for the selected instance. After a lost reply the host reads the recorded result from the agent. An uncertain outcome blocks further changes until verified.
+- Back up the control database and agent journals and run `--init-db`. [Remote control](Tools/4OpenAdmin/docs/REMOTE-CONTROL.md) requires explicit permission on the host, agent and operator role.
+
+<a name="4openadmin-056"></a>
+
+### 4OpenAdmin 0.5.6
+
+- Fixed empty flyouts on first open. The Tools menu, tabs and controls now have icons and Czech tooltips. Service and announcement actions explain when a click opens a preview and when it confirms the action.
+- [Unified navigation](Tools/4OpenAdmin/docs/DOMAINS.md) shows the path from the signed-in instance across all views. `Alt+Up` opens the parent. Back returns to the previous channel, map, process or filtered service list.
+- Selecting a service opens its details directly. If it disappears or its identity changes, the administrator must select a target again.
+- The instance shows concurrent problems even after notifications are read. Switching servers keeps alerts for unserved channels in other groups.
+- Processes shows connection and process status separately. Map tiles show the map and service numbers. No changes are required to 4OpenOrchestrator 0.5.5, 4OpenAgent 0.5.4 or the database.
+
+<a name="4openadmin-055"></a>
+
+### 4OpenAdmin and 4OpenOrchestrator 0.5.5
+
+- The [instance overview](Tools/4OpenAdmin/docs/DOMAINS.md) shows players, game servers and shared services. Player totals require a fresh report from each visible World.
+- Open a channel, game map or service from a server. The navigation arrows restore the previous selection. Press `Alt+Home` to return to the instance.
+- **Infrastructure** shows performance, service processes, storage and network traffic. Expired readings disappear from the live display.
+- The V2 console adds `overview` and `infrastructure` alongside `instance`. Keep 4OpenAgent 0.5.4 and the existing database schema.
+
+<a name="4openadmin-054"></a>
+
+### 4OpenAdmin, 4OpenOrchestrator and 4OpenAgent 0.5.4
+
+- Selected instances now show permitted Worlds even when the operator cannot manage processes. Group visibility follows permission changes during the session.
+- Use `GetInstanceAsync()` or the V2 console command `instance` to read [instance infrastructure](Tools/4OpenAdmin/docs/INFRASTRUCTURE.md), including versions, service inventory, CPU, memory, data volume and network statistics.
+- Infrastructure measurements require an updated Agent and Orchestrator. Older agents continue to report service status. No schema migration is required.
+
+<a name="4openadmin-053"></a>
+
+### 4OpenAdmin and 4OpenOrchestrator 0.5.3
+
+- The new [server overview](Tools/4OpenAdmin/docs/HERNI-SERVER.md) shows session player history, channel occupancy, map assignments and service health. The management menu opens existing modules.
+- A channel warning opens the affected channel directly. It requires a complete, current list of map registrations with channel data from World.
+- Update World, enable `Control:ReportMapChannels` and configure database connections for each instance. The existing management schema and 0.5.2 agent remain compatible.
+
+<a name="4openadmin-052"></a>
+
+### 4OpenAdmin, 4OpenOrchestrator and 4OpenAgent 0.5.2
+
+- Monitor Login, Patch, TLog, World and each Map in the selected instance. The service list separates container state from CT responses. The Instance page also shows World registration and player counts when a fresh report is available.
+- A failed container read leaves that service unmeasured. The host checks service IDs, addresses, assignment revision and freshness, then limits updates to authorized groups.
+- Upgrade the host, read-only observer, agent and desktop. Enable `CONTROL_OBSERVE_SERVICES=1` on the observer and [configure service names and CT routes](Tools/4OpenAdmin/docs/INSTANCES.md). The 0.5.1 database schema is unchanged. Manual checks remain specific to Patch. Remote process changes are disabled.
+
+<a name="4openadmin-051"></a>
+
+### 4OpenAdmin, 4OpenOrchestrator and 4OpenAgent 0.5.1
+
+- Each [instance](Tools/4OpenAdmin/docs/INSTANCES.md) has a service inventory for Login, Patch, TLog, World and Map. Service IDs survive restarts and renames. Each Map references its group’s World.
+- Switch between registered services and check history within the Instance view. Only Patch has live remote process monitoring. Other entries show registration only.
+- Version 0.5.1 agents and hosts verify the assignment, inventory revision and service ID in reports. Stop the host, back up the control database, configuration and journals and run `--init-db` before starting the updated host.
+
+<a name="4openadmin-050"></a>
+
+### 4OpenAdmin, 4OpenOrchestrator and 4OpenAgent 0.5.0
+
+- When the profile lists instances, the desktop shows **Instance** above the username. Otherwise the server offers authorized instances after authentication in the same window. The client opens a single available choice automatically.
+- The same operator can monitor different instances in separate windows. Each session has its own view and check history. Reconnection preserves the selected instance.
+- [Multi-instance mode](Tools/4OpenAdmin/docs/INSTANCES.md) supports monitoring and one-time remote Patch checks. Existing configurations without the agent list remain valid. A complete 0.4.3 database needs no migration.
+
+<a name="4openadmin-043"></a>
+
+### 4OpenAdmin, 4OpenOrchestrator and 4OpenAgent 0.4.3
+
+- The local `--rotate-agent OLD_SHA256 NEW_SHA256` command verifies the old certificate fingerprint and retains the known journal identity. Pending checks block planned rotation. Emergency revocation with `--revoke-agent` remains available.
+- The worker reloads its PFX on reconnect. When the original journal becomes accessible after startup failure, the worker opens a new session automatically.
+- If agents are enabled, back up the control database and run `--init-db` before starting the new host. The [agent guide](Servers/4OpenAgent/README.md) covers rotation and a repeatable Docker recovery test.
+
+<a name="4openadmin-042"></a>
+
+### 4OpenAdmin, 4OpenOrchestrator and 4OpenAgent 0.4.2
+
+- Open **Uzly** from the Avalonia sidebar or remote Patch details to see the agent version, connection, process, last report and journal readability.
+- **Ověřit Patch** records a single observation. Browse the latest 20 checks or find older results by operation ID. After a lost reply the desktop looks up the original request.
+- Separate [permissions](Servers/4OpenOrchestrator/FourOpen.Orchestrator.Host/README.md) govern history and new checks. The pilot observes one remote Patch process. Remote process control remains disabled. The 0.4.1 database schema is unchanged.
+
+<a name="4openadmin-041"></a>
+
+### 4OpenAdmin, 4OpenOrchestrator and 4OpenAgent 0.4.1
+
+- A local administrator can request a one-time observation of the remote Patch process with `--probe-agent OPERATION_ID` and look up its result with `--agent-result OPERATION_ID`.
+- The agent records the start and result in SQLite. After a lost reply the host requests the original result. A missing or unfinished step remains unknown. Remote start, stop and restart remain disabled.
+- For installations with an agent, back up the control database, run `--init-db` and provide persistent storage for the journal. See the [4OpenAgent guide](Servers/4OpenAgent/README.md).
+
+<a name="4openadmin-040"></a>
+
+### 4OpenAdmin and 4OpenOrchestrator 0.4.0
+
+- Confirmed operations reserve their targets across manual commands and AutoStart. A local World stop covers managed group members. Container changes share one Docker helper.
+- Step IDs link an accepted plan to its results. An interrupted operation that started without a confirmed result remains `Unknown`. The host prevents replay and Avalonia explains when an administrator must check the service and release the reservation.
+- Drain the queue, stop the host, back up the control database and run `--init-db` even for local installations. See the [upgrade and recovery guide](Servers/4OpenOrchestrator/FourOpen.Orchestrator.Host/README.md). The API remains v2 and the remote Patch pilot remains read-only.
+
+<a name="4openadmin-033"></a>
+
+### 4OpenAdmin and 4OpenOrchestrator 0.3.3
+
+- Service previews use a detached snapshot. The host rechecks each target and the impact on players or connected clients at confirmation and immediately before execution.
+- The local driver reads process status and identity under one lock. Stopping a local World still covers its managed group members. A Docker World stop affects only the selected container.
+- Deploy the complete [host package](Servers/4OpenOrchestrator/FourOpen.Orchestrator.Host/README.md) including `FourOpen.Orchestrator.Planning.dll`. The database, v2 API and agent protocol are unchanged.
+
+<a name="4openadmin-032"></a>
+
+### 4OpenAdmin and 4OpenOrchestrator 0.3.2
+
+- Service monitoring continues while SQL or an operator connection is slow. The host checks access before publishing each batch.
+- Missing service or settings changes trigger a full snapshot. Skipped telemetry samples alone do not.
+- The desktop checks supported actions again during confirmation and matches remote Patch reports to the assigned node.
+- The upgrade from 0.3.1 keeps the existing database and profiles. See the [deployment notes](Tools/4OpenAdmin/docs/README.md).
+
+<a name="4openadmin-031"></a>
+
+### 4OpenAdmin and 4OpenOrchestrator 0.3.1
+
+- The optional [4OpenAgent pilot](Servers/4OpenAgent/README.md) observes one remote Patch instance over mutual TLS. It is disabled by default and supports observation only.
+- The service view distinguishes an offline agent, missing process data and missing Patch responses. You can search by node name.
+- Diagnostics now measure request latency including audit and queue times. A failed supplementary audit preserves the receipt of a committed service action.
+
+<a name="4openadmin-030"></a>
+
+### 4OpenAdmin and 4OpenOrchestrator 0.3.0
+
+- TControl is now **4OpenOrchestrator**. The desktop shows Orchestrator in service status, diagnostics and notifications.
+- [Update the host](Servers/4OpenOrchestrator/FourOpen.Orchestrator.Host/README.md) and any custom launch commands to use `FourOpen.Orchestrator.Host.dll`. Rebuild .NET clients with the new `FourOpen.Orchestrator.*` references.
+- Upgrading from preview.13 keeps existing profiles, certificates, MFA keys, database schema and network protocols. Reuse the same configuration and state directories.
+
+<a name="4openadmin-024"></a>
+
+### 4OpenAdmin 0.2.4 and TControl preview.13 · Global services
+
+- The 4open Docker profile supports starting, stopping and restarting Login, Patch and TLog. Global services appear separately from each game world's services. TControl displays its version and start time.
+- Login and Patch report client connections. The first connection to an empty service or a missing count requires a new stop or restart preview.
+- The new TLog collects operational UDP messages and reports accepted and rejected counts. The legacy SQL archive remains separate.
+- On Linux, TControl records a recovered process as stopped even when its exit code is unavailable.
+- Run the local configuration script again with -Admin and rebuild the control helper. Service group 0 governs access to shared services. [Upgrade instructions](Tools/4OpenAdmin/docs/README.md)
+
+<a name="4openadmin-023"></a>
+
+### 4OpenAdmin 0.2.3 and TControl preview.12 · Map registrations in World
+
+- The Dependencies tab for World shows individual Maps, main character counts and measurement times. The Map view shows its registration within the same group.
+- When a responding Map is absent from a current World report, the service overview and notification bell highlight the missing registration. Configure the target explicitly for groups with multiple Worlds.
+- The UI distinguishes zero players, missing registrations and unavailable evidence. A lost report leaves the incident open.
+- Update TWorld.Server and TControl.Host for individual registrations. Older deployments retain aggregate monitoring. No database migration or Map update is required.
+
+<a name="4openadmin-022"></a>
+
+### 4OpenAdmin 0.2.2 and TControl preview.11 · Service reliability
+
+- Outages take priority over a failed restart setting save. Service details show concurrent issues. The action counter counts each service once. Open individual alerts in the notification center to track their resolution.
+- Stop and restart previews update player counts as measurements arrive. If players join an empty service or a known count becomes unavailable, refresh the preview and confirm the new plan separately. TControl checks the same rule before execution.
+- When World and Map counts disagree, open the comparison to see each service's count and measurement time.
+- The operator list refreshes automatically after reconnection while the security page is open. Changes remain disabled until the list is current. Item search results from an earlier connection stay marked until you search again.
+
+Upgrade TControl.Host to preview.11 first for server-side enforcement. Upgrading from preview.10 requires no database migration.
 
 ### 4OpenAdmin 0.2.1 · Sign-in form
 
@@ -312,7 +490,7 @@ Press Enter on a service to open its details and focus the close button. Escape 
 - **Connection recovery.** After a lost reply the client checks the saved operation ID without resending the command. A locally unverified result is distinct from an unknown server outcome.
 - **Audit.** Operators with `audit.read` can search by time, operator, operation, action and outcome. `Handled` confirms request processing. Service outcomes are recorded separately. The console adds `history`, `audit-search` and `more`.
 
-**Upgrading from preview.7.** Drain the queue, stop the host, back up the control database, process state and keys, then run `dotnet TControl.Host.dll --init-db`. The migration indexes earlier plans and audit events. The game database is unchanged. [Host instructions](Servers/TControlSvr.Net/TControl.Host/README.md)
+**Upgrading from preview.7.** Drain the queue, stop the host, back up the control database, process state and keys, then run `dotnet TControl.Host.dll --init-db`. The migration indexes earlier plans and audit events. The game database is unchanged. [Host instructions](Servers/4OpenOrchestrator/FourOpen.Orchestrator.Host/README.md)
 
 <a name="4openadmin-015"></a>
 
@@ -326,7 +504,7 @@ The [4OpenAdmin desktop app](Tools/4OpenAdmin/DISCOVERY.md) uses a trusted profi
 
 **Stopping World disables automatic restarts for every managed service in its group.** Other processes can keep running. Starting World again only restores its own restart policy. Re-enable the others individually as needed.
 
-**Upgrading from preview.6.** Let queued operations finish, stop the old host and back up the control database, process state and keys. Run `dotnet TControl.Host.dll --init-db` with the new host and the existing control database connection. This adds `ServiceActionReports` to SQLite or SQL Server. The game database is unchanged. Follow the [host upgrade guide](Servers/TControlSvr.Net/TControl.Host/README.md) before updating the desktop and console. The client library and console are both at version 0.2.0-preview.7. With preview.6, the new desktop can monitor services but cannot control them.
+**Upgrading from preview.6.** Let queued operations finish, stop the old host and back up the control database, process state and keys. Run `dotnet TControl.Host.dll --init-db` with the new host and the existing control database connection. This adds `ServiceActionReports` to SQLite or SQL Server. The game database is unchanged. Follow the [host upgrade guide](Servers/4OpenOrchestrator/FourOpen.Orchestrator.Host/README.md) before updating the desktop and console. The client library and console are both at version 0.2.0-preview.7. With preview.6, the new desktop can monitor services but cannot control them.
 
 **Verification.** 266 tests passed on Linux, including SQLite and SQL Server tests. The Windows builds and the live game topology in `TGlobal_gsp` still need runtime verification.
 

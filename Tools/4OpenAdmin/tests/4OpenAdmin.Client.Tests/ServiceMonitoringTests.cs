@@ -1,5 +1,5 @@
-using FourOpen.Control.Contracts.V2;
-using Sample = FourOpen.Control.Contracts.V2.ServiceSample;
+using FourOpen.Orchestrator.Contracts.V2;
+using Sample = FourOpen.Orchestrator.Contracts.V2.ServiceSample;
 
 namespace FourOpen.Admin.Client.Tests;
 
@@ -24,6 +24,94 @@ public sealed class ServiceMonitoringTests
         var measurement = new Sample(service.Id, Start, 1, 0, 0, 128, null, 0, 0, null) { LinkGeneration = 7 };
         return new(new(Epoch, revision), new(true, 1), [], [], [], [service],
             new(Epoch, sample, [measurement], []) { CapturedAtUtc = time, LastMonitorCycleUtc = time });
+    }
+
+    [Fact]
+    public void DomainPopulationCountsVisibleWorldsExactlyOnceAndRejectsPartialTotals()
+    {
+        var state = State();
+        var map = state.Services[0];
+        var first = map with { TypeId = 3, Id = 101 };
+        var second = first with { Id = 201, GroupId = 2 };
+        var sample = state.Latest.Services[0];
+        var frame = MonitoringFrame.Create(state with
+        {
+            Services = [first, second, map],
+            Latest = state.Latest with { Services = [sample, sample with { ServiceId = 101, Users = 0 },
+                sample with { ServiceId = 201, Users = 33 }] }
+        }, 1, Start) with { Source = MonitoringSource.Live };
+        var totals = InstancePopulation.Read(frame, [0, 1, 1, 2]);
+        Assert.Equal(2, totals.ByGroup.Count);
+        Assert.Equal(33u, totals.Total);
+        Assert.Equal(0u, InstancePopulation.Read(frame, [1]).Total);
+        Assert.Null(InstancePopulation.Read(frame, []).Total);
+        Assert.Null(InstancePopulation.Read(frame, [1, 2, 3]).Total);
+        Assert.Null(InstancePopulation.Read(frame with { Source = MonitoringSource.Offline }, [1, 2]).Total);
+        Assert.Null(InstancePopulation.Read(frame with { ServerNow = Start.AddSeconds(6) }, [1, 2]).Total);
+        Assert.Null(InstancePopulation.Read(frame with { Services = frame.Services.Add(202, second with { Id = 202 }) }, [1, 2]).Total);
+        var partial = InstancePopulation.Read(frame with { Samples = frame.Samples.Remove(201) }, [1, 2]);
+        Assert.Null(partial.Total);
+        Assert.Null(partial.ByGroup[2]);
+        Assert.Equal(0u, partial.ByGroup[1]);
+    }
+
+    [Fact]
+    public void DomainMetricsExpireOnServerClockAndRequireALiveAgent()
+    {
+        var agent = new AgentObservation(0, Guid.NewGuid(), "Praha", AgentLink.Live, AgentProcess.Running, Start);
+        var sample = new InfrastructureSample(Start, Start.AddSeconds(5), "Linux", "6", "x64", true, 4,
+            500, 0, null, null, null, null, null, null);
+        var result = new InfrastructureOverview("lab", agent, Start, sample);
+        Assert.Same(sample, result.Current(Start.AddMilliseconds(4999)));
+        Assert.Null(result.Current(Start.AddSeconds(5)));
+        Assert.Null(result.Current(Start.AddSeconds(-2)));
+        Assert.Null((result with { Sample = null }).Current(Start));
+        Assert.Null((result with { Agent = agent with { Link = AgentLink.Delayed } }).Current(Start));
+        Assert.Null((result with { Sample = sample with { ExpiresAtUtc = Start.AddSeconds(60) } }).Current(Start));
+        Assert.Null((result with { Sample = sample with { MeasuredAtUtc = Start.AddSeconds(1) } }).Current(Start));
+    }
+
+    [Fact]
+    public void AgentServicesUseTheirOwnIdentityAgeAndProcessAcrossTelemetryUpdates()
+    {
+        var state = State();
+        var id = Guid.NewGuid();
+        var service = state.Services[0] with { Binding = ServiceBinding.Observer(id), ControlMode = "MonitorOnly" };
+        var patch = new AgentObservation(1281, id, "Praha", AgentLink.Live, AgentProcess.Running, Start);
+        var map = patch with { ServiceId = service.Id, SampleAgeMs = 800, Process = AgentProcess.Stopped };
+        MonitoringFrame Read(AgentObservation reading, int ms = 0) => MonitoringFrame.Create(state with
+        {
+            Latest = state.Latest with { Agent = patch, AgentServices = [patch, reading] }
+        }, 1, Start.AddMilliseconds(ms)) with { Source = MonitoringSource.Live };
+        Assert.Equal(ServiceStatus.Stopped, ServiceHealthEvaluator.Evaluate(Read(map), service).Process);
+        Assert.Equal(AgentLink.Delayed, Read(map, 4200).AgentFor(service)!.Link);
+        Assert.Equal(ServiceStatus.Unmanaged, ServiceHealthEvaluator.Evaluate(Read(map, 4200), service).Process);
+        Assert.Null(Read(map with { NodeId = Guid.NewGuid() }).AgentFor(service));
+        Assert.Equal(AgentProcess.Unknown, (Read(map) with { Source = MonitoringSource.Offline }).AgentFor(service)!.Process);
+    }
+
+    [Fact]
+    public void PlannedStopSuppressesOnlyTheExpectedAlertAndKeepsAgentFailuresVisible()
+    {
+        var state = State();
+        var id = Guid.NewGuid();
+        var service = state.Services[0] with { Binding = ServiceBinding.Observer(id), LinkState = "NotConfigured",
+            Automation = new(Guid.NewGuid(), true, true) };
+        var map = new AgentObservation(service.Id, id, "Praha", AgentLink.Live, AgentProcess.Stopped, Start);
+        ServiceProblem[] Problems(Service target, AgentObservation reading)
+        {
+            var frame = MonitoringFrame.Create(state with
+            {
+                Services = [target], Latest = state.Latest with { AgentServices = [reading] }
+            }, 1, Start) with { Source = MonitoringSource.Live };
+            return ServiceIssueEvaluator.Evaluate(frame, target, ServiceHealthEvaluator.Evaluate(frame, target)).ToArray();
+        }
+        Assert.Empty(Problems(service, map));
+        Assert.Equal(ServiceIssueCode.AgentStopped, Assert.Single(Problems(service with { Automation = null }, map)).Code);
+        Assert.Equal(ServiceIssueCode.AgentStopped, Assert.Single(Problems(service with
+            { Automation = new(Guid.NewGuid(), true, false) { Hold = "World" } }, map)).Code);
+        Assert.Contains(Problems(service, map with { Link = AgentLink.Offline }), p => p.Code == ServiceIssueCode.AgentUnavailable);
+        Assert.Contains(Problems(service with { LinkState = "Connected" }, map), p => p.Code == ServiceIssueCode.ConnectedWhileStopped);
     }
 
     [Fact]

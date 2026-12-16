@@ -35,23 +35,68 @@ public sealed partial class MainWindow : Window
 
     private void ToggleNotifications(object? sender, Avalonia.Interactivity.RoutedEventArgs e)
     {
-        if (DataContext is Workspace { SignedIn: true, Reviewing: false } model)
+        if (DataContext is Workspace { SignedIn: true, PanelOpen: false } model)
             model.Notifications.IsOpen = !model.Notifications.IsOpen;
+    }
+
+    private void DismissPanel(object? sender, PointerPressedEventArgs e)
+    {
+        if (DataContext is Workspace vm) vm.CloseServicePanel();
+        e.Handled = true;
     }
 
     internal MainWindow(Workspace model)
     {
         InitializeComponent();
+        Control[] pages = [ServicesView, ItemsView, AnnouncementView, HistoryView, LinkView, SecurityView, AgentsView, Realm];
+        void ShowPage()
+        {
+            for (int i = 0; i < pages.Length; i++) pages[i].IsVisible = model.Page == i;
+            ModuleMessage.IsVisible = model.Page is > 0 and < 7;
+        }
+        ShowPage();
         DataContext = model;
+        model.CaptureScroll = () => model.Page == 7 ? Realm.ScrollOffset : model.Page == 0 ? Monitor.ScrollOffset : default;
+        model.RestoreScroll = offset =>
+        {
+            var page = model.Page;
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (page != model.Page) return;
+                if (page == 7) Realm.ScrollOffset = offset;
+                if (page == 0) Monitor.ScrollOffset = offset;
+            }, DispatcherPriority.Loaded);
+        };
+        model.Services.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(ServicesViewModel.Selected)) NavigationBar.Refresh();
+            if (e.PropertyName == nameof(ServicesViewModel.ListSelection)) Monitor.LayoutDetail();
+        };
         SizeChanged += (_, e) =>
         {
             Classes.Set("short", e.NewSize.Height < 721);
-            Shell.ColumnDefinitions[0].Width = new GridLength(e.NewSize.Width < 960 ? 160 : e.NewSize.Width < 1340 ? 178 : 198);
         };
         model.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(Workspace.Reviewing) && model.Reviewing)
-                Dispatcher.UIThread.Post(() => { if (model.Reviewing) CancelReview.Focus(); });
+            if (e.PropertyName == nameof(Workspace.Page)) ShowPage();
+            if (e.PropertyName is nameof(Workspace.Live) or nameof(Workspace.ServiceUnavailable)) NavigationBar.Refresh();
+            if (e.PropertyName is nameof(Workspace.PanelOpen) or nameof(Workspace.ShowingReview))
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (model.ShowingReview)
+                    {
+                        ReviewScroll.ScrollToHome();
+                        CancelReview.Focus();
+                    }
+                    else if (model.ManagingService)
+                    {
+                        ActionsScroll.ScrollToHome();
+                        ClosePanel.Focus();
+                    }
+                    else if (model.ChoosingService) SmallRail.FocusClose();
+                    else if (!model.PanelOpen && model.Page == 0 && model.Services.Selected != null)
+                        Monitor.FocusManage();
+                }, DispatcherPriority.Loaded);
         };
         model.Notifications.PropertyChanged += (_, e) =>
         {
@@ -59,11 +104,23 @@ public sealed partial class MainWindow : Window
             if (e.PropertyName == nameof(model.Notifications.IsOpen))
                 Dispatcher.UIThread.Post(() =>
                 {
-                    if (!model.SignedIn || model.Reviewing) return;
+                    if (!model.SignedIn || model.PanelOpen) return;
                     if (model.Notifications.IsOpen) Alerts.FocusClose();
                     else Bell.Focus();
                 });
         };
+        // ScrollViewer and lists handle directional keys during bubbling.
+        AddHandler(KeyDownEvent, (_, e) =>
+        {
+            if (model.Notifications.IsOpen || model.PanelOpen || !model.SignedIn ||
+                e.KeyModifiers != KeyModifiers.Alt) return;
+            if (e.Key == Key.Home || e.PhysicalKey == PhysicalKey.Home) model.OpenHomeCommand.Execute(null);
+            else if (e.Key == Key.Up || e.PhysicalKey == PhysicalKey.ArrowUp) model.Parent();
+            else if (e.Key == Key.Left || e.PhysicalKey == PhysicalKey.ArrowLeft) model.Traverse(false);
+            else if (e.Key == Key.Right || e.PhysicalKey == PhysicalKey.ArrowRight) model.Traverse(true);
+            else return;
+            e.Handled = true;
+        }, Avalonia.Interactivity.RoutingStrategies.Tunnel);
         KeyDown += (_, e) =>
         {
             if (model.Notifications.IsOpen)
@@ -77,7 +134,8 @@ public sealed partial class MainWindow : Window
             }
             if (e.Key == Key.Escape)
             {
-                if (model.Reviewing) model.CancelServiceCommand.Execute(null);
+                if (model.PanelOpen) model.BackToManagement();
+                else if (model.Page == 7) model.Parent();
                 else if (model.Page == 0) Monitor.Escape();
                 else if (model.Page == 3 && model.ShowingServices) model.Operations.BackCommand.Execute(null);
                 else if (model.Page == 3 && model.ShowingGame && model.AnnouncementFocus != null)
@@ -85,8 +143,9 @@ public sealed partial class MainWindow : Window
                 else return;
                 e.Handled = true;
             }
-            if (!model.Reviewing && model.Page == 0 && e.Key == Key.F && e.KeyModifiers == KeyModifiers.Control)
+            if (!model.PanelOpen && model.CanMonitor && model.Page is 0 or 7 && e.Key == Key.F && e.KeyModifiers == KeyModifiers.Control)
             {
+                model.OpenModule(0);
                 Monitor.FindService();
                 e.Handled = true;
             }

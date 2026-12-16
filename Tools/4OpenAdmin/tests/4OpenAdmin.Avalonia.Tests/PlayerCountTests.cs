@@ -36,7 +36,15 @@ public partial class WorkspaceTests
         await Read(At(4));
         Assert.Contains("World hlásí 0, mapy celkem 1", row.Issue!.Next);
         Render(window, $"player-counts-{width}");
+        Assert.Equal("Porovnat počty", vm.Services.PriorityAction);
+        vm.Services.OpenPriorityCommand.Execute(null);
+        Assert.True(vm.Services.PolicyTab);
+        Assert.Contains("Map 01", row.PlayerComparison);
+        Render(window, $"player-comparison-{width}");
+        var mismatch = Assert.Single(vm.Notifications.Items, x => x.Problem?.Code == ServiceIssueCode.PlayerMismatch);
         await Read(At(5,1));
+        Assert.True(vm.Notifications.Items.Single(x => x.Id == mismatch.Id).Resolved);
+        Assert.Empty(row.PlayerComparison);
         Assert.Null(row.Issue);
         await Read(At(6));
         await Read(Disconnect(At(10),103));

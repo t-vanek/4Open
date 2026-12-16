@@ -1,8 +1,8 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using FourOpen.Admin.Client;
-using FourOpen.Control.Contracts.V2;
-using TControl.Protocol;
-using Sample = FourOpen.Control.Contracts.V2.ServiceSample;
+using FourOpen.Orchestrator.Contracts.V2;
+using FourOpen.Orchestrator.Protocol;
+using Sample = FourOpen.Orchestrator.Contracts.V2.ServiceSample;
 
 namespace FourOpen.Admin.Desktop;
 
@@ -16,9 +16,22 @@ public sealed partial class ServiceRowViewModel(uint id) : ObservableObject
     [ObservableProperty, NotifyPropertyChangedFor(nameof(Normal)), NotifyPropertyChangedFor(nameof(VisibleStatus))] private bool good;
     [ObservableProperty] private bool warning;
     [ObservableProperty] private string? section;
+    internal ServiceTarget Target { get; private set; }
+    public string DisplayTitle => IsWorld ? "Herní svět" : IsMap ? $"Mapová služba {Target.Number}" :
+        IsLogin ? "Přihlášení" : IsPatch ? "Aktualizace" : IsLog ? "Herní záznamy" : Name;
     internal byte GroupId { get; private set; }
-    [ObservableProperty] private string restart = "";
-    [ObservableProperty] private bool isMap, isRelay, isWorld, disconnected;
+    [ObservableProperty] private string restart = "", restartHeading = "Automatický restart";
+    [ObservableProperty] private string? agentSummary;
+    [ObservableProperty] private bool isMap, isRelay, isWorld, disconnected, isLogin, isPatch, isLog, showPlayers;
+    [ObservableProperty] private string activityTitle = "", activityValue = "", secondaryTitle = "", secondaryValue = "", chartTitle = "";
+    internal string? Traffic { get; private set; }
+
+    internal static string ActivityText(ServiceActivity activity, Sample? sample) => activity switch
+    {
+        ServiceActivity.Connections => sample?.Sessions.ToString() ?? "—",
+        ServiceActivity.LogEvents => sample?.Log?.Accepted.ToString() ?? "—",
+        _ => sample?.Users.ToString() ?? "—"
+    };
     internal bool Unverified => !Problem && Health.Response != ServiceResponse.Healthy;
     public bool Problem => Health.IsProblem;
     internal ServiceHealth Health { get; private set; }
@@ -27,9 +40,12 @@ public sealed partial class ServiceRowViewModel(uint id) : ObservableObject
 
     internal void Update(MonitoringFrame frame, Service service, IReadOnlyList<string>? permissions = null)
     {
+        var oldTitle = DisplayTitle;
+        Target = ServiceTarget.From(service);
         Name = service.Name;
         GroupId = service.GroupId;
-        Group = $"{service.GroupId} · {frame.Groups.GetValueOrDefault(service.GroupId, "—")}";
+        Group = service.GroupId == 0 ? "Globální služby" :
+            $"{service.GroupId} · {frame.Groups.GetValueOrDefault(service.GroupId, "—")}";
         Type = frame.Types.GetValueOrDefault(service.TypeId, service.TypeId.ToString());
         var iconType = Type.ToUpperInvariant() switch
         {
@@ -38,14 +54,27 @@ public sealed partial class ServiceRowViewModel(uint id) : ObservableObject
             "WORLD" => Proto.SVRGRP_WORLDSVR,
             _ => service.TypeId
         };
+        IsLogin = service.Activity == ServiceActivity.Connections && service.TypeId == Proto.SVRGRP_LOGINSVR;
+        IsPatch = service.Activity == ServiceActivity.Connections && service.TypeId == Proto.SVRGRP_PATCHSVR;
+        IsLog = service.Activity == ServiceActivity.LogEvents;
+        ShowPlayers = service.Activity == ServiceActivity.Players;
+        if (IsLogin || IsPatch || IsLog)
+        {
+            Type = IsLogin ? "Login" : IsPatch ? "Patch" : "TLog";
+            if (service.Name is "TLOGIN_GSP" or "TPATCH_GSP" or "TLOG_GSP") Name = Type;
+        }
         IsMap = iconType == Proto.SVRGRP_MAPSVR;
         IsRelay = iconType == Proto.SVRGRP_RLYSVR;
         IsWorld = iconType == Proto.SVRGRP_WORLDSVR;
-        Restart = service.ControlMode == "Docker" ? "Řídí Docker" :
+        if (oldTitle != DisplayTitle) OnPropertyChanged(nameof(DisplayTitle));
+        RestartHeading = service.Automation == null ? "Automatický restart" : "Automatická obnova";
+        Restart = service.Automation is { } rule ? AutomationText.State(rule) :
+            ServiceBinding.Resolve(service).Driver is ServiceDriver.Docker or ServiceDriver.Agent ? "Řídí Docker" :
             (service.RestartEnabled switch { true => "Povolen", false => "Zakázán", _ => "Neznámý" })
             + (service.RestartPersisted == false ? " · neuložen" : "");
         Machine = string.IsNullOrWhiteSpace(service.HostLabel)
             ? frame.Machines.GetValueOrDefault(service.MachineId, service.MachineId.ToString()) : service.HostLabel;
+        AgentSummary = frame.AgentFor(service) is { } agent ? DescribeAgent(agent, frame.ServerNow) : null;
         var health = ServiceHealthEvaluator.Evaluate(frame, service);
         Process = health.Process switch
         {
@@ -56,23 +85,26 @@ public sealed partial class ServiceRowViewModel(uint id) : ObservableObject
         };
         Link = service.LinkState switch
         {
-            "Connected" => "Připojeno", "Disconnected" => "Odpojeno", _ => "Neověřeno"
+            "Connected" => "Připojeno", "Disconnected" => "Odpojeno", "NotConfigured" => "CT nenastaveno", _ => "Neověřeno"
         };
         Disconnected = health.Response == ServiceResponse.Disconnected;
         Status = health.Response switch
         {
             ServiceResponse.Healthy => "V pořádku", ServiceResponse.Disconnected => "Odpojeno",
             ServiceResponse.Timeout => "Bez odezvy", ServiceResponse.Waiting => "Čekání",
+            ServiceResponse.Unverified when service.LinkState == "NotConfigured" => Process,
             ServiceResponse.Unverified => "Neověřeno", _ => "Bez dat"
         };
+        if (service.Automation?.Maintenance == true && frame.AgentFor(service)?.Link == AgentLink.Live &&
+            (health.Process == ServiceStatus.Stopped && service.LinkState != "Connected" ||
+             health.Process == ServiceStatus.Running && health.Response is not (ServiceResponse.Timeout or ServiceResponse.Disconnected)))
+            Status = "Údržba";
         Health = health;
         UpdatePolicy(frame);
         Metrics.Observe(frame, service, health);
         bool live = frame.Source == MonitoringSource.Live;
         Good = live && !Problem && health.Response == ServiceResponse.Healthy;
-        var counts = ComparePlayers(frame, service);
-        Issue = ServiceIssue.Find(frame, service, health, Advice, permissions) ?? counts;
-        Present(frame, service);
+        UpdateIssues(frame, service, permissions);
         Warning = live && (HasIssue || Problem);
         frame.Samples.TryGetValue(Id, out var sample);
         if (sample != null) Last = sample;
@@ -80,8 +112,33 @@ public sealed partial class ServiceRowViewModel(uint id) : ObservableObject
             ? (frame.ServerNow - Last.ReceivedAt).Ticks : null;
         Reply = Last == null ? "—" : live ? Age(frame.ServerNow - Last.ReceivedAt) :
             Time(Last.ReceivedAt, frame.ServerNow);
-        Players = Good ? sample!.Users.ToString() : "—";
+        Players = Good && ShowPlayers ? sample!.Users.ToString() : "—";
+        ActivityTitle = IsLog ? "Přijato" : ShowPlayers ? "Hráči" : "Spojení";
+        ChartTitle = IsLog ? "Přijaté zprávy" : ShowPlayers ? "Vývoj počtu hráčů" : "Klientská spojení";
+        ActivityValue = ActivityText(service.Activity, Good ? sample : null);
+        SecondaryTitle = IsLog ? "Odmítnuto" : ShowPlayers ? "Maximum" : "Odpověď";
+        SecondaryValue = IsLog ? (Good ? sample?.Log?.Rejected.ToString() : null) ?? "—" :
+            ShowPlayers ? Last?.PeakUsers.ToString() ?? "—" : Reply;
+        Traffic = !Good || ShowPlayers ? null : IsLog
+            ? $"Přijato {ActivityValue} · odmítnuto {SecondaryValue}"
+            : $"{(IsLogin ? "Přihlášení" : "Aktualizace")} · spojení {ActivityValue}";
+        Present(frame, service);
+        UpdateNavigator(frame, service);
         Ping = Good ? $"{sample!.PingMs} ms" : "—";
+    }
+
+    private static string DescribeAgent(AgentObservation agent, DateTimeOffset now)
+    {
+        var label = agent.Link switch
+        {
+            AgentLink.Live => "Agent připojen",
+            AgentLink.Synchronizing => "Agent se připojuje",
+            AgentLink.Delayed => "Opožděné údaje agenta",
+            AgentLink.Offline => "Agent odpojen",
+            AgentLink.Revoked => "Agent bez schválení",
+            _ => "Stav agenta neověřen"
+        };
+        return agent.LastReportUtc is { } at ? $"{label} · hlášení {Age(now - at)}" : label;
     }
 
     internal static string Time(DateTimeOffset t, DateTimeOffset now) =>
@@ -109,7 +166,7 @@ public sealed record ServiceDetailViewModel(string Identity, string Reason, stri
             row.Health.Response switch
             {
                 ServiceResponse.Timeout => "Spojení trvá, ale služba déle než 60 s neodpověděla.",
-                ServiceResponse.Disconnected => "TControl nemá spojení s touto službou.",
+                ServiceResponse.Disconnected => "Orchestrator nemá spojení s touto službou.",
                 ServiceResponse.Waiting => "Čekáme na první odpověď z nového spojení.",
                 ServiceResponse.Unverified => "Server nepotvrdil původ měření. Údaje jsou pouze orientační.",
                 ServiceResponse.Healthy => "Služba odpovídá na kontrolní dotazy.",
@@ -118,7 +175,7 @@ public sealed record ServiceDetailViewModel(string Identity, string Reason, stri
         return new($"{row.Group}   /   {row.Machine}   /   #{row.Id}",
             row.Issue?.Next ?? reason,
             last == null ? "—" : ServiceRowViewModel.Time(last.ReceivedAt, frame.ServerNow),
-            last?.Users.ToString() ?? "—", last == null ? "—" : $"{last.PingMs} ms",
+            ServiceRowViewModel.ActivityText(frame.Services[row.Id].Activity, last), last == null ? "—" : $"{last.PingMs} ms",
             last?.PeakUsers.ToString() ?? "—", last?.StopCount.ToString() ?? "—");
     }
 }

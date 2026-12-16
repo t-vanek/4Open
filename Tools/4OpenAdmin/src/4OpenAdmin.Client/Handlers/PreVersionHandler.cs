@@ -1,5 +1,5 @@
 using System.Collections.Immutable;
-using TControl.Protocol;
+using FourOpen.Orchestrator.Protocol;
 
 namespace FourOpen.Admin.Client;
 

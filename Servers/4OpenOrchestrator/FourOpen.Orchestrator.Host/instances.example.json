@@ -1,0 +1,183 @@
+{
+  "Agents": {
+    "Enabled": true,
+    "EnvironmentId": "lab",
+    "Address": "10.42.0.10",
+    "Port": 7444,
+    "ServerPfx": "/etc/4open/agent-listener.pfx",
+    "ClientCa": "/etc/4open/client-ca.cer",
+    "Nodes": [
+      {
+        "NodeId": "1b198c0c-2a06-4ded-bba4-b68230959d09",
+        "NodeName": "Praha-01",
+        "PatchServerId": 1,
+        "Services": [
+          {
+            "Kind": "Login",
+            "Group": 0,
+            "ServerId": 1,
+            "Name": "Přihlášení",
+            "Ct": {
+              "Group": 0,
+              "ServerId": 1
+            }
+          },
+          {
+            "Kind": "Patch",
+            "Group": 0,
+            "ServerId": 1,
+            "Name": "Aktualizace"
+          },
+          {
+            "Kind": "TLog",
+            "Group": 0,
+            "ServerId": 1,
+            "Name": "Herní záznamy",
+            "Ct": {
+              "Group": 0,
+              "ServerId": 1
+            }
+          },
+          {
+            "Kind": "World",
+            "Group": 1,
+            "ServerId": 1,
+            "Ct": {
+              "Group": 1,
+              "ServerId": 1
+            }
+          },
+          {
+            "Kind": "Map",
+            "Group": 1,
+            "ServerId": 1,
+            "Name": "Mapa 1",
+            "Ct": {
+              "Group": 1,
+              "ServerId": 1
+            }
+          },
+          {
+            "Kind": "Map",
+            "Group": 1,
+            "ServerId": 2,
+            "Name": "Mapa 2",
+            "Ct": {
+              "Group": 1,
+              "ServerId": 2
+            }
+          }
+        ]
+      },
+      {
+        "NodeId": "31f25514-62fa-4d4b-ad82-830b3d051475",
+        "NodeName": "Brno-02",
+        "PatchServerId": 2
+      }
+    ]
+  },
+  "Control": {
+    "ReportMapChannels": true,
+    "ConfiguredServersOnly": true,
+    "Servers": [
+      {
+        "Group": 0,
+        "Type": 5,
+        "ServerId": 1,
+        "Name": "TPATCH_01",
+        "Host": "patch01.lab.example",
+        "Port": 3717,
+        "MonitorChannel": true,
+        "PeerTls": {
+          "CertificatePath": "/etc/4open/ct-control.pfx",
+          "ServerName": "patch01.lab.example",
+          "ServerSha256": "<SHA256 CT Patch 01>"
+        }
+      },
+      {
+        "Group": 0,
+        "Type": 5,
+        "ServerId": 2,
+        "Name": "TPATCH_02",
+        "Host": "patch02.lab.example",
+        "Port": 3717,
+        "MonitorChannel": true,
+        "PeerTls": {
+          "CertificatePath": "/etc/4open/ct-control.pfx",
+          "ServerName": "patch02.lab.example",
+          "ServerSha256": "<SHA256 CT Patch 02>"
+        }
+      },
+      {
+        "Group": 0,
+        "Type": 2,
+        "ServerId": 1,
+        "Name": "Přihlášení",
+        "Host": "login01.lab.example",
+        "Port": 3716,
+        "MonitorChannel": true,
+        "PeerTls": {
+          "CertificatePath": "/etc/4open/ct-control.pfx",
+          "ServerName": "login01.lab.example",
+          "ServerSha256": "<SHA256 CT login01.lab.example>"
+        }
+      },
+      {
+        "Group": 0,
+        "Type": 7,
+        "ServerId": 1,
+        "Name": "Herní záznamy",
+        "Host": "tlog01.lab.example",
+        "Port": 3818,
+        "MonitorChannel": true,
+        "PeerTls": {
+          "CertificatePath": "/etc/4open/ct-control.pfx",
+          "ServerName": "tlog01.lab.example",
+          "ServerSha256": "<SHA256 CT tlog01.lab.example>"
+        }
+      },
+      {
+        "Group": 1,
+        "Type": 3,
+        "ServerId": 1,
+        "Name": "World",
+        "Host": "world01.lab.example",
+        "Port": 3816,
+        "MonitorChannel": true,
+        "PeerTls": {
+          "CertificatePath": "/etc/4open/ct-control.pfx",
+          "ServerName": "world01.lab.example",
+          "ServerSha256": "<SHA256 CT world01.lab.example>"
+        }
+      },
+      {
+        "Group": 1,
+        "Type": 4,
+        "ServerId": 1,
+        "Name": "Mapa 1",
+        "Host": "map01.lab.example",
+        "Port": 3817,
+        "MonitorChannel": true,
+        "PeerTls": {
+          "CertificatePath": "/etc/4open/ct-control.pfx",
+          "ServerName": "map01.lab.example",
+          "ServerSha256": "<SHA256 CT map01.lab.example>"
+        }
+      },
+      {
+        "Group": 1,
+        "Type": 4,
+        "ServerId": 2,
+        "Name": "Mapa 2",
+        "Host": "map02.lab.example",
+        "Port": 3817,
+        "MonitorChannel": true,
+        "PeerTls": {
+          "CertificatePath": "/etc/4open/ct-control.pfx",
+          "ServerName": "map02.lab.example",
+          "ServerSha256": "<SHA256 CT map02.lab.example>"
+        }
+      }
+    ]
+  }
+}

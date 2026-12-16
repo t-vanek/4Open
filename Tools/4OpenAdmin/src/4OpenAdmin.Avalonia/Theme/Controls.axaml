@@ -1,4 +1,19 @@
 <Styles xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <StyleInclude Source="Hints.axaml"/>
+  <Style Selector="MenuFlyoutPresenter">
+    <Setter Property="Background" Value="{DynamicResource Surface}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource Rim}"/>
+    <Setter Property="BorderThickness" Value="1"/>
+    <Setter Property="CornerRadius" Value="9"/>
+  </Style>
+  <Style Selector="MenuFlyoutPresenter MenuItem">
+    <Setter Property="MinHeight" Value="34"/>
+  </Style>
+  <Style Selector="ToolTip">
+    <Setter Property="Background" Value="{DynamicResource Raised}"/>
+    <Setter Property="BorderBrush" Value="{DynamicResource Rim}"/>
+    <Setter Property="Foreground" Value="{DynamicResource Body}"/>
+  </Style>
   <Style Selector="TextBlock.caption">
     <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
     <Setter Property="FontSize" Value="13"/>
@@ -67,46 +82,6 @@
     <Setter Property="BorderBrush" Value="{DynamicResource Stroke}"/>
     <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
   </Style>
-  <Style Selector="ListBox.navigation">
-    <Setter Property="Background" Value="Transparent"/>
-    <Setter Property="Padding" Value="0"/>
-    <Setter Property="BorderThickness" Value="0"/>
-  </Style>
-  <Style Selector="ListBox.navigation ListBoxItem">
-    <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
-    <Setter Property="FontSize" Value="14"/>
-    <Setter Property="FontWeight" Value="Medium"/>
-    <Setter Property="Margin" Value="0,3"/>
-    <Setter Property="Background" Value="Transparent"/>
-    <Setter Property="Template">
-      <ControlTemplate>
-        <Border Background="{TemplateBinding Background}" CornerRadius="4" BorderThickness="1" BorderBrush="{TemplateBinding BorderBrush}">
-          <Grid Height="44">
-            <Border Name="Mark" Width="3" HorizontalAlignment="Left" Margin="0,7" CornerRadius="1" Background="{DynamicResource Gold}" IsVisible="{TemplateBinding IsSelected}"/>
-            <ContentPresenter Name="NavigationContent" Background="Transparent" Foreground="{TemplateBinding Foreground}"
-                              Content="{TemplateBinding Content}" VerticalAlignment="Center" Margin="10,0,3,0"/>
-          </Grid>
-        </Border>
-      </ControlTemplate>
-    </Setter>
-  </Style>
-  <Style Selector="ListBox.navigation ListBoxItem Path.icon">
-    <Setter Property="Stroke" Value="{DynamicResource Muted}"/>
-  </Style>
-  <Style Selector="ListBox.navigation ListBoxItem:pointerover">
-    <Setter Property="Background" Value="{DynamicResource Raised}"/>
-  </Style>
-  <Style Selector="ListBox.navigation ListBoxItem:selected">
-    <Setter Property="Background" Value="#303035"/>
-    <Setter Property="BorderBrush" Value="{DynamicResource PanelLine}"/>
-    <Setter Property="Foreground" Value="{DynamicResource Ivory}"/>
-  </Style>
-  <Style Selector="ListBox.navigation ListBoxItem:selected Path.icon">
-    <Setter Property="Stroke" Value="{DynamicResource Gold}"/>
-  </Style>
-  <Style Selector="ListBox.navigation ListBoxItem:disabled">
-    <Setter Property="Opacity" Value="0.48"/>
-  </Style>
   <Style Selector="Button.danger">
     <Setter Property="Background" Value="{DynamicResource DangerFill}"/>
     <Setter Property="BorderBrush" Value="#96504D"/>
@@ -155,7 +130,7 @@
     </Setter>
   </Style>
   <Style Selector="ContentControl.banner">
-    <Setter Property="Height" Value="104"/>
+    <Setter Property="Height" Value="86"/>
     <Setter Property="Template">
       <ControlTemplate>
         <Grid Background="#101F32" ClipToBounds="True">
@@ -178,7 +153,7 @@
       </ControlTemplate>
     </Setter>
   </Style>
-  <Style Selector="Window.short ContentControl.banner"><Setter Property="Height" Value="82"/></Style>
+  <Style Selector="Window.short ContentControl.banner"><Setter Property="Height" Value="69"/></Style>
   <Style Selector="Border.row">
     <Setter Property="BorderThickness" Value="0,1,0,0"/>
     <Setter Property="BorderBrush" Value="{DynamicResource Stroke}"/>

@@ -1,7 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using FourOpen.Admin.Client;
-using FourOpen.Control.Contracts.V2;
+using FourOpen.Orchestrator.Contracts.V2;
 
 namespace FourOpen.Admin.Desktop;
 
@@ -14,9 +14,9 @@ public sealed record OperationRow(Guid Id, string Title, string Subtitle, string
 
 public sealed partial class OperationsViewModel : PagedViewModel
 {
-    private static readonly string?[] Actions = [null, "Start", "Stop", "Reconnect", "RestartPolicy", "AutoStart", "Restart"];
+    private static readonly string?[] Actions = [null, "Start", "Stop", "Reconnect", "RestartPolicy", "AutoStart", "Restart", "Recovery", "Maintenance", "AutoRecovery"];
     private static readonly string[] States = ["Accepted", "Applied", "Rejected", "Partial", "Failed", "Unknown"];
-    public string[] ActionLabels { get; } = ["Všechny akce", "Spustit", "Zastavit", "Obnovit spojení", "Změnit restart", "AutoStart", "Restartovat"];
+    public string[] ActionLabels { get; } = ["Všechny akce", "Spustit", "Zastavit", "Obnovit spojení", "Změnit restart", "AutoStart", "Restartovat", "Nastavení obnovy", "Údržba", "Automatická obnova"];
     public string[] StateLabels { get; } = ["Všechny stavy", "Vyžaduje kontrolu", .. States.Select(HistoryRow.Describe)];
     [ObservableProperty] private string service = "", lookup = "";
     [ObservableProperty] private int actionIndex, stateIndex;
@@ -103,7 +103,7 @@ public sealed partial class OperationsViewModel : PagedViewModel
     {
         if (Session is not IServiceHistory { SupportsServiceHistory: true } api)
         {
-            Notice = "Starší TControl • dostupné jsou místní záznamy a hledání podle ID.";
+            Notice = "Starší Orchestrator • dostupné jsou místní záznamy a hledání podle ID.";
             return Task.CompletedTask;
         }
         uint? service = null;
@@ -187,6 +187,10 @@ public sealed partial class OperationsViewModel : PagedViewModel
                 var report = await api.GetServiceActionReportAsync(id, token);
                 return () => Received?.Invoke(report, session.ReadMonitoring());
             }
+            catch (ControlException ex) when (ex.Code == "InvalidPlan" && !token.IsCancellationRequested)
+            {
+                return () => Legacy?.Invoke(id, "Rejected", Workspace.ReasonText(ex.Code), false);
+            }
             catch (ControlException ex) when (ex.Code == "NotFound" && !token.IsCancellationRequested)
             {
                 var old = await api.GetOperationAsync(id, token);
@@ -221,8 +225,13 @@ public sealed partial class OperationsViewModel : PagedViewModel
             Current = time + "   ·   služba není v aktuálním přehledu";
             return;
         }
-        var state = service.StatusCode switch { 4 => "běží", 1 => "zastavena", _ => "stav procesu neověřen" };
-        if (service.ControlMode == "Managed" && service.RestartEnabled.HasValue && service.RestartPersisted == false &&
+        var state = ServiceHealthEvaluator.Evaluate(frame, service).Process switch
+        {
+            ServiceStatus.Running => "běží",
+            ServiceStatus.Stopped => "zastavena",
+            _ => "stav procesu neověřen"
+        };
+        if (ServiceBinding.Resolve(service).Supports("RestartPolicy") && service.RestartEnabled.HasValue && service.RestartPersisted == false &&
             Session is IServiceManagement { SupportsServicePlans: true } management && management.AllowsServiceGroup(service.GroupId) &&
             Session.Permissions.Contains("services.read") &&
             Session.Permissions.Contains("services.restart-policy.write") && Session.Permissions.Contains("operations.read.own"))

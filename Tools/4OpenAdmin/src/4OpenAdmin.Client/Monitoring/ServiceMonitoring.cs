@@ -1,6 +1,6 @@
 using System.Collections.Immutable;
-using FourOpen.Control.Contracts.V2;
-using Sample = FourOpen.Control.Contracts.V2.ServiceSample;
+using FourOpen.Orchestrator.Contracts.V2;
+using Sample = FourOpen.Orchestrator.Contracts.V2.ServiceSample;
 
 namespace FourOpen.Admin.Client;
 
@@ -16,18 +16,37 @@ public interface IDesktopAdminSession : IGameAdminSession, IServiceMonitoring { 
 public enum MonitoringSource { Synchronizing, Live, Delayed, Offline }
 public enum ServiceResponse { Healthy, Waiting, NoData, Timeout, Disconnected, Unverified }
 
-/// <summary>One consistent read. Times use the TControl clock, not the workstation wall clock.</summary>
+/// <summary>One consistent read. Times use the Orchestrator clock, not the workstation wall clock.</summary>
 public sealed record MonitoringFrame(MonitoringSource Source, long Generation, Cursor Cursor,
     long SampleSequence, DateTimeOffset ServerNow, DateTimeOffset CapturedAt, DateTimeOffset? LastCycle,
     AutoStartSetting AutoStart, ImmutableDictionary<byte, string> Groups,
     ImmutableDictionary<byte, string> Machines, ImmutableDictionary<byte, string> Types,
     ImmutableDictionary<uint, Service> Services, ImmutableDictionary<uint, Sample> Samples)
 {
-    public ImmutableDictionary<byte, FourOpen.Control.Contracts.V2.MachineSample> MachineSamples { get; init; }
-        = ImmutableDictionary<byte, FourOpen.Control.Contracts.V2.MachineSample>.Empty;
+    public ImmutableDictionary<byte, FourOpen.Orchestrator.Contracts.V2.MachineSample> MachineSamples { get; init; }
+        = ImmutableDictionary<byte, FourOpen.Orchestrator.Contracts.V2.MachineSample>.Empty;
     public ImmutableDictionary<uint, ServiceAdvice> Advice { get; init; } = ImmutableDictionary<uint, ServiceAdvice>.Empty;
     public ImmutableArray<uint> MissingPolicySources { get; init; } = [];
     public bool HasObservation { get; init; }
+    public ControlHostStatus? Host { get; init; }
+    public AgentObservation? Agent { get; init; }
+    public ImmutableDictionary<uint, AgentObservation> AgentServices { get; init; } =
+        ImmutableDictionary<uint, AgentObservation>.Empty;
+
+    public AgentObservation? AgentFor(Service service)
+    {
+        var binding = ServiceBinding.Resolve(service);
+        var report = AgentServices.GetValueOrDefault(service.Id) ?? Agent;
+        if (binding.Source != ProcessSource.Agent || report == null || report.ServiceId != service.Id ||
+            binding.NodeId is Guid expected && report.NodeId != expected) return null;
+        if (Source != MonitoringSource.Live)
+            return report with { Link = AgentLink.Unverified, Process = AgentProcess.Unknown };
+        if (report.Link == AgentLink.Live && (report.LastReportUtc is not { } at ||
+            ServerNow - at + TimeSpan.FromMilliseconds(report.SampleAgeMs) >= TimeSpan.FromSeconds(5) || at > ServerNow.AddSeconds(1)))
+            return report with { Link = AgentLink.Delayed, Process = AgentProcess.Unknown };
+        return report;
+    }
+    public IEnumerable<Service> GlobalServices => Services.Values.Where(s => s.GroupId == 0).OrderBy(s => s.Id);
 
     internal static MonitoringFrame Create(Snapshot state, long generation, DateTimeOffset received)
     {
@@ -45,6 +64,11 @@ public sealed record MonitoringFrame(MonitoringSource Source, long Generation, C
         {
             MachineSamples = state.Latest.Machines.ToImmutableDictionary(x => x.MachineId),
             HasObservation = observation != null,
+            Host = state.Latest.Host,
+            Agent = state.Cursor.ServerEpoch == state.Latest.ServerEpoch ? state.Latest.Agent : null,
+            AgentServices = state.Cursor.ServerEpoch == state.Latest.ServerEpoch && state.Latest.AgentServices != null
+                ? state.Latest.AgentServices.ToImmutableDictionary(s => s.ServiceId)
+                : ImmutableDictionary<uint, AgentObservation>.Empty,
             Advice = observation?.Services.ToImmutableDictionary(x => x.ServiceId) ?? ImmutableDictionary<uint, ServiceAdvice>.Empty,
             MissingPolicySources = observation?.MissingSources.ToImmutableArray() ?? []
         };
@@ -60,8 +84,15 @@ public static class ServiceHealthEvaluator
     // Evaluate the snapshot as of its capture when offline. Callers must mark the entire view as historical.
     public static ServiceHealth Evaluate(MonitoringFrame frame, Service service)
     {
-        var process = service.ControlMode is "Managed" or "Docker" && Enum.IsDefined((ServiceStatus)service.StatusCode)
+        var process = ServiceBinding.Resolve(service).Source is ProcessSource.Local or ProcessSource.Docker && Enum.IsDefined((ServiceStatus)service.StatusCode)
             ? (ServiceStatus)service.StatusCode : ServiceStatus.Unmanaged;
+        if (frame.AgentFor(service) is { Link: AgentLink.Live } agent)
+            process = agent.Process switch
+            {
+                AgentProcess.Running => ServiceStatus.Running,
+                AgentProcess.Stopped => ServiceStatus.Stopped,
+                _ => ServiceStatus.Unmanaged
+            };
         var now = frame.Source == MonitoringSource.Live ? frame.ServerNow : frame.CapturedAt;
         frame.Samples.TryGetValue(service.Id, out var sample);
         ServiceResponse response;

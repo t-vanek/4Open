@@ -7,9 +7,9 @@ using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using FourOpen.Admin.Client;
-using FourOpen.Control.Contracts.V2;
+using FourOpen.Orchestrator.Contracts.V2;
 using Xunit;
-using Sample = FourOpen.Control.Contracts.V2.ServiceSample;
+using Sample = FourOpen.Orchestrator.Contracts.V2.ServiceSample;
 
 namespace FourOpen.Admin.Desktop.Tests;
 
@@ -88,6 +88,14 @@ public partial class WorkspaceTests
         session.Frame = saved with { Services = saved.Services.SetItem(103, saved.Services[103] with { RestartPersisted = false }) };
         await vm.Tick();
         Assert.Contains("Opravit", view.RepairHint);
+        var managed = session.Frame;
+        session.Frame = managed with { Services = managed.Services.SetItem(103, managed.Services[103] with
+        {
+            Binding = ServiceBinding.Local with { Actions = ServiceActions.Stop }
+        }) };
+        await vm.Tick();
+        Assert.Empty(view.RepairHint);
+        session.Frame = managed;
         session.AllowedServiceGroups = [2];
         await vm.Tick();
         Assert.Empty(view.RepairHint);
@@ -161,10 +169,12 @@ public partial class WorkspaceTests
             window.UpdateLayout();
             var pane = window.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "DetailPanel");
             Assert.True(pane.IsEffectivelyVisible);
-            var button = window.GetVisualDescendants().OfType<Button>().Single(b => b.CommandParameter as string == "Reconnect");
+            ClickDomain(window, "ManageService");
+            var button = window.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "ReconnectService");
             Assert.True(button.IsEffectivelyVisible);
             var bottom = button.TranslatePoint(new Avalonia.Point(0, button.Bounds.Height), window);
             Assert.InRange(bottom!.Value.Y, 0, window.Bounds.Height);
+            ClickDomain(window, "ClosePanel");
         }
         window.KeyPressQwerty(PhysicalKey.F, RawInputModifiers.Control);
         window.KeyReleaseQwerty(PhysicalKey.F, RawInputModifiers.Control);

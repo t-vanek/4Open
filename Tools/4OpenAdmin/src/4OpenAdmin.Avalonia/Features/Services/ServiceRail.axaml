@@ -1,0 +1,88 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="using:FourOpen.Admin.Desktop" x:Class="FourOpen.Admin.Desktop.ServiceRail" x:DataType="d:Workspace">
+  <UserControl.Styles>
+    <Style Selector="Button.scope, Button.service">
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="CornerRadius" Value="7"/>
+      <Setter Property="Foreground" Value="{DynamicResource Muted}"/>
+    </Style>
+    <Style Selector="Button.scope"><Setter Property="VerticalContentAlignment" Value="Center"/><Setter Property="MinHeight" Value="32"/><Setter Property="FontSize" Value="13"/></Style>
+    <Style Selector="Button.scope.chosen"><Setter Property="Background" Value="#223448"/><Setter Property="Foreground" Value="{DynamicResource Ivory}"/></Style>
+    <Style Selector="Button.service"><Setter Property="HorizontalContentAlignment" Value="Stretch"/></Style>
+    <Style Selector="Button.service.chosen"><Setter Property="Background" Value="{DynamicResource Selection}"/></Style>
+    <Style Selector="Button.service.chosen TextBlock.name"><Setter Property="Foreground" Value="{DynamicResource Gold}"/></Style>
+    <Style Selector="TextBlock.name"><Setter Property="Foreground" Value="{DynamicResource Body}"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+    <Style Selector="Path.symbol">
+      <Setter Property="Stroke" Value="{DynamicResource Muted}"/><Setter Property="StrokeThickness" Value="1.6"/>
+      <Setter Property="Width" Value="22"/><Setter Property="Height" Value="22"/><Setter Property="Stretch" Value="Uniform"/>
+      <Setter Property="StrokeLineCap" Value="Round"/><Setter Property="StrokeJoin" Value="Round"/>
+    </Style>
+    <Style Selector="Button.service.chosen Path.symbol"><Setter Property="Stroke" Value="{DynamicResource Gold}"/></Style>
+    <Style Selector="Ellipse.led"><Setter Property="Fill" Value="{DynamicResource Muted}"/></Style>
+    <Style Selector="Ellipse.led.up"><Setter Property="Fill" Value="{DynamicResource Jade}"/></Style>
+    <Style Selector="Ellipse.led.attention"><Setter Property="Fill" Value="{DynamicResource Amber}"/></Style>
+    <Style Selector="Ellipse.led.down"><Setter Property="Fill" Value="{DynamicResource Danger}"/></Style>
+  </UserControl.Styles>
+  <Border Background="#0F1B2A" BorderBrush="{DynamicResource Stroke}" BorderThickness="0,0,1,0" Padding="13,14,13,8">
+    <Grid RowDefinitions="Auto,Auto,*,Auto">
+      <Grid ColumnDefinitions="*,Auto" Margin="10,0,0,10">
+        <TextBlock Classes="heading" Text="Služby" FontSize="23" VerticalAlignment="Center"/>
+        <Button Name="CloseRail" Grid.Column="1" Classes="link" ToolTip.Tip="Zavřít výběr služeb (Esc)." Content="Zavřít"
+                IsVisible="{Binding ChoosingService}" Command="{Binding CloseServicePanelCommand}"/>
+      </Grid>
+      <Border Grid.Row="1" Background="#091421" CornerRadius="8" Padding="3" Margin="1,0,1,6">
+        <Grid DataContext="{Binding Services}" ColumnDefinitions="*,*">
+          <Button Classes="scope" Classes.chosen="{Binding !NeedsAttentionOnly}" ToolTip.Tip="Zobrazit všechny služby dostupné v instanci."
+                  Content="{Binding TotalCount, StringFormat='Všechny   {0}'}" Click="SelectAll"/>
+          <Button Grid.Column="1" Classes="scope" Classes.chosen="{Binding NeedsAttentionOnly}" ToolTip.Tip="Zobrazit služby s problémem nebo čekající na zásah."
+                  Content="{Binding AttentionCount, StringFormat='K řešení   {0}'}" Click="SelectProblems"/>
+        </Grid>
+      </Border>
+      <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled">
+        <ItemsControl Name="RailItems" ItemsSource="{Binding Services.NavigatorRows}">
+          <ItemsControl.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="d:ServiceRowViewModel">
+              <StackPanel>
+                <TextBlock Classes="kicker" Text="{Binding RailSection}" Foreground="{DynamicResource Muted}" TextTrimming="CharacterEllipsis"
+                   Margin="11,16,6,9" IsVisible="{Binding RailSection, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" ToolTip.Tip="{Binding ServiceGroup}"/>
+                <Button Classes="service" Classes.chosen="{Binding CurrentService}" ToolTip.Tip="{Binding Name}" Margin="0,2"
+                        AutomationProperties.Name="{Binding DisplayTitle}" CommandParameter="{Binding}"
+                        Command="{Binding $parent[d:ServiceRail].((d:Workspace)DataContext).SelectServiceCommand}">
+                  <Grid ColumnDefinitions="3,46,*,18" Height="60">
+                    <Border Background="{DynamicResource Gold}" CornerRadius="2" Height="30" IsVisible="{Binding CurrentService}"/>
+                    <Grid Grid.Column="1">
+                      <Path Classes="symbol" Data="{DynamicResource CastleIcon}" IsVisible="{Binding IsWorld}"/>
+                      <Path Classes="symbol" Data="{DynamicResource MapIcon}" IsVisible="{Binding IsMap}"/>
+                      <Path Classes="symbol" Data="{DynamicResource RelayIcon}" IsVisible="{Binding IsRelay}"/>
+                      <Path Classes="symbol" Data="{DynamicResource KeyIcon}" IsVisible="{Binding IsLogin}"/>
+                      <Path Classes="symbol" Data="{DynamicResource BookIcon}" IsVisible="{Binding IsLog}"/>
+                      <Path Classes="symbol" Data="{DynamicResource ExportIcon}" IsVisible="{Binding IsPatch}"/>
+                      <Path Classes="symbol" Data="{DynamicResource ServerIcon}" IsVisible="{Binding GenericIcon}"/>
+                    </Grid>
+                    <StackPanel Grid.Column="2" Spacing="4" VerticalAlignment="Center">
+                      <TextBlock Classes="name" Text="{Binding DisplayTitle}" FontSize="14" TextTrimming="CharacterEllipsis"/>
+                      <StackPanel Orientation="Horizontal" Spacing="7">
+                        <Ellipse Width="6" Height="6" Classes="led" Classes.up="{Binding Operational}" Classes.attention="{Binding HasIssue}"
+                                 Classes.down="{Binding Outage}"/>
+                        <TextBlock Text="{Binding NavigationStatus}" Classes="caption" FontSize="12.5"/>
+                      </StackPanel>
+                    </StackPanel>
+                    <TextBlock Grid.Column="3" Text="›" Foreground="{DynamicResource Gold}" FontSize="19"
+                               IsVisible="{Binding CurrentService}" VerticalAlignment="Center"/>
+                  </Grid>
+                </Button>
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </ScrollViewer>
+      <TextBlock Grid.Row="2" Margin="12,20" VerticalAlignment="Top" Classes="caption" TextWrapping="Wrap" IsVisible="{Binding !Services.NavigatorRows.Length}" Text="Žádná služba v tomto výběru."/>
+      <Button Grid.Row="3" Command="{Binding OpenServiceListCommand}" Content="Celý přehled" Classes="link" HorizontalAlignment="Left"
+              ContentTemplate="{d:IconLabel ListIcon}" ToolTip.Tip="Otevřít přehled s hledáním, řazením a topologií (Ctrl+F)."/>
+    </Grid>
+  </Border>
+</UserControl>

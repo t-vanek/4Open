@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <InternalsVisibleTo Include="FourOpen.Orchestrator.Host.Tests" />
+    <ProjectReference Include="../FourOpen.Orchestrator.Planning/FourOpen.Orchestrator.Planning.csproj" />
+    <ProjectReference Include="../FourOpen.Orchestrator.Security/FourOpen.Orchestrator.Security.csproj" />
+    <ProjectReference Include="../FourOpen.Orchestrator.Core/FourOpen.Orchestrator.Core.csproj" />
+  </ItemGroup>
+</Project>

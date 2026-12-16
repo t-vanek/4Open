@@ -21,10 +21,13 @@ public sealed class PatchWorker : BackgroundService
 {
     private readonly PatchServerOptions _opt;
     private readonly ILoggerFactory _loggerFactory;
+    private readonly FourOpen.Monitoring.MonitorOptions _monitor;
     private readonly ILogger<PatchWorker> _log;
 
-    public PatchWorker(IOptions<PatchServerOptions> opt, ILoggerFactory loggerFactory)
+    public PatchWorker(IOptions<PatchServerOptions> opt, ILoggerFactory loggerFactory,
+        IOptions<FourOpen.Monitoring.MonitorOptions> monitor)
     {
+        _monitor = monitor.Value;
         _opt = opt.Value;
         _loggerFactory = loggerFactory;
         _log = loggerFactory.CreateLogger<PatchWorker>();
@@ -83,11 +86,12 @@ public sealed class PatchWorker : BackgroundService
         var batchTask = RunBatchAsync(batch.Reader, service, stoppingToken);
 
         var server = new PacketServer(_loggerFactory.CreateLogger<PacketServer>());
-        await server.ListenAsync(
+        await FourOpen.Monitoring.ControlMonitor.RunAsync(_monitor, () => new((uint)server.ConnectionCount),
+            token => server.ListenAsync(
             _opt.Port,
             onPacket: (conn, data) => { batch.Writer.TryWrite(new BatchItem(conn, data)); return ValueTask.CompletedTask; },
             onDisconnected: conn => { batch.Writer.TryWrite(new BatchItem(conn, null)); return ValueTask.CompletedTask; },
-            token: stoppingToken);
+            token: token), _log, stoppingToken);
 
         batch.Writer.TryComplete();
         try { await batchTask; } catch (OperationCanceledException) { }

@@ -59,6 +59,6 @@ dotnet run --project TPatch.Server -c Release
 ## Docker
 
 ```powershell
-docker build -t tpatchsvr .
+docker build -t tpatchsvr -f Dockerfile ..
 docker run --rm -p 3715:3715 -e Patch__Db__ConnectionString='…' tpatchsvr
 ```

@@ -104,6 +104,103 @@ public class ControlTests
         Assert.Equal(1u, rep.ReadUInt32());   // sessions (the one map)
         Assert.Equal(1u, rep.ReadUInt32());   // characters
         Assert.Equal(1u, rep.ReadUInt32());   // active users
+        Assert.Equal(0, rep.Remaining);
+    }
+
+    [Fact]
+    public async Task ChannelPollIncludesTheCompleteRegisteredSet()
+    {
+        await using var host = new WorldTestHost();
+        using var ctrl = await host.ConnectAsync();
+        using var map = await host.ConnectAsync();
+        map.Send(new PacketWriter(Msg.MW_CONNECT_ACK).WriteUInt16(WId).WriteByte(3)
+            .WriteByte(0).WriteByte(9).WriteByte(255));
+        EnterChar(map, 200, 0x200);
+        ctrl.Send(new PacketWriter(Msg.CT_SERVICEMONITOR_ACK).WriteUInt32(54).WriteUInt32(Proto.MapChannelsV1));
+        var reply = ctrl.Receive(TimeSpan.FromSeconds(5));
+        for (int i = 0; i < 4; i++) reply.ReadUInt32();
+        Assert.Equal(Proto.MapChannelsV1, reply.ReadUInt32());
+        Assert.Equal(1, reply.ReadUInt16());
+        Assert.Equal(ServerId, reply.ReadByte());
+        Assert.Equal(1u, reply.ReadUInt32());
+        Assert.True(reply.ReadInt64() > 0);
+        for (int i = 0; i < 32; i++)
+            Assert.Equal(i switch { 0 => 1, 1 => 2, 31 => 128, _ => 0 }, reply.ReadByte());
+        Assert.Equal(0, reply.Remaining);
+    }
+
+    [Fact]
+    public async Task RegistrationPollReportsInstancesAndMainCharactersOnRealMapConnections()
+    {
+        await using var host = new WorldTestHost();
+        using var ctrl = await host.ConnectAsync();
+        PacketReader Poll()
+        {
+            ctrl.Send(new PacketWriter(Msg.CT_SERVICEMONITOR_ACK).WriteUInt32(54).WriteUInt32(0x3150414D));
+            var reply = ctrl.Receive(TimeSpan.FromSeconds(5));
+            Assert.Equal(Msg.CT_SERVICEMONITOR_REQ, reply.Id);
+            Assert.Equal(54u, reply.ReadUInt32());
+            return reply;
+        }
+        var empty = Poll();
+        for (var i = 0; i < 3; i++) Assert.Equal(0u, empty.ReadUInt32());
+        Assert.Equal(0x3150414Du, empty.ReadUInt32());
+        Assert.Equal(0, empty.ReadUInt16());
+        Assert.Equal(0, empty.Remaining);
+
+        using var second = await host.ConnectAsync();
+        second.Send(new PacketWriter(Msg.MW_CONNECT_ACK).WriteUInt16(0x0402).WriteByte(1).WriteByte(0));
+        EnterChar(second, 201, 0x201);
+        EnterChar(second, 202, 0x202);
+        using var first = await host.ConnectAsync();
+        Connect(first);
+        EnterChar(first, 200, 0x200);
+        var report = Poll();
+        Assert.Equal(2u, report.ReadUInt32());
+        Assert.Equal(3u, report.ReadUInt32());
+        report.ReadUInt32();
+        Assert.Equal(0x3150414Du, report.ReadUInt32());
+        Assert.Equal(2, report.ReadUInt16());
+        Assert.Equal(1, report.ReadByte());
+        Assert.Equal(1u, report.ReadUInt32());
+        var firstGeneration = report.ReadInt64();
+        Assert.True(firstGeneration > 0);
+        Assert.Equal(2, report.ReadByte());
+        Assert.Equal(2u, report.ReadUInt32());
+        Assert.NotEqual(firstGeneration, report.ReadInt64());
+        Assert.Equal(0, report.Remaining);
+    }
+
+    [Fact]
+    public async Task RegistrationGenerationIsStableUntilMapReconnectsWithTheSameInstanceId()
+    {
+        await using var host = new WorldTestHost();
+        using var ctrl = await host.ConnectAsync();
+        long ReadGeneration()
+        {
+            ctrl.Send(new PacketWriter(Msg.CT_SERVICEMONITOR_ACK).WriteUInt32(21).WriteUInt32(0x3150414D));
+            var reply = ctrl.Receive(TimeSpan.FromSeconds(5));
+            Assert.Equal(Msg.CT_SERVICEMONITOR_REQ, reply.Id);
+            for (var i = 0; i < 4; i++) reply.ReadUInt32();
+            Assert.Equal(0x3150414Du, reply.ReadUInt32());
+            Assert.Equal(1, reply.ReadUInt16());
+            Assert.Equal(ServerId, reply.ReadByte());
+            Assert.Equal(0u, reply.ReadUInt32());
+            return reply.ReadInt64();
+        }
+        long generation;
+        using (var map = await host.ConnectAsync())
+        {
+            Connect(map);
+            await host.WaitForMapCountAsync(1);
+            generation = ReadGeneration();
+            Assert.Equal(generation, ReadGeneration());
+        }
+        await host.WaitForMapCountAsync(0);
+        using var replacement = await host.ConnectAsync();
+        Connect(replacement);
+        await host.WaitForMapCountAsync(1);
+        Assert.NotEqual(generation, ReadGeneration());
     }
 
     [Fact]
@@ -273,7 +370,7 @@ public class ControlTests
         await using var host = new WorldTestHost();
         using var map = await host.ConnectAsync();
         Connect(map);
-        await Task.Delay(40);
+        await host.WaitForMapCountAsync(1);
         host.State.Servers.Values.First().CashSale = true;   // pretend it confirmed an earlier sale
         using var ctrl = await host.ConnectAsync();
 

@@ -4,7 +4,7 @@ using FourOpen.Admin.Client;
 using FourOpen.Admin.Client.Discovery;
 
 const string usage = """
-    4OpenAdmin.Console 0.2.0-preview.9
+    4OpenAdmin.Console 0.5.6
     V2: 4OpenAdmin.Console --discover [--profile NAME]
     V2: 4OpenAdmin.Console --server https://control.example.org
     Sign in via the system browser. Use help in the session for v2 commands.
@@ -30,7 +30,7 @@ try
     if (args is ["--server", _] or ["--discover"] or ["--discover", "--profile", _])
     {
         var options = args[0] == "--server"
-            ? new DiscoveryOptions([new("TControl", [args[1]])]) : DiscoveryOptions.Load();
+            ? new DiscoveryOptions([new("Orchestrator", [args[1]])]) : DiscoveryOptions.Load();
         var result = await new ControlServerResolver(options).DiscoverAsync(args.Length == 3 ? args[2] : null, stop.Token);
         if (result.Server == null)
         {

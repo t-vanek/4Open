@@ -8,7 +8,8 @@
             <TextBlock Classes="heading" Foreground="{Binding Color}" Text="{Binding Status}"/>
             <TextBlock Classes="caption" Text="{Binding Cause}" TextWrapping="Wrap"/>
           </StackPanel>
-          <Button Grid.Column="1" Content="Exportovat JSON" Click="Export" IsEnabled="{Binding CanExport}"/>
+          <Button ContentTemplate="{d:IconLabel ExportIcon}" ToolTip.Tip="Uložit diagnostiku spojení do souboru JSON."
+              Grid.Column="1" Content="Exportovat JSON" Click="Export" IsEnabled="{Binding CanExport}"/>
         </Grid>
         <Grid Grid.Row="1" ColumnDefinitions="*,*,0.85*,1.2*,1.5*" ColumnSpacing="10">
           <StackPanel Spacing="4"><TextBlock Classes="caption" Text="Odezva"/><TextBlock FontWeight="SemiBold" Text="{Binding Current}"/></StackPanel>
@@ -27,7 +28,8 @@
           <TextBlock Classes="heading" Text="Odezva za posledních 30 minut"/>
           <TextBlock Grid.Column="1" Classes="caption" Text="{Binding Range}"/>
         </Grid>
-        <d:MetricChart Height="86" Series="{Binding Series}"/>
+        <d:MetricChart Height="86" Series="{Binding Series}" AutomationProperties.Name="Odezva spojení za posledních 30 minut"
+                       ToolTip.Tip="Doba odezvy spojení s Orchestrátorem. Mezery označují chybějící měření."/>
         <Grid ColumnDefinitions="*,*,*">
           <TextBlock Classes="caption" Text="−30 min"/>
           <TextBlock Grid.Column="1" Classes="caption" Text="−15 min" HorizontalAlignment="Center"/>

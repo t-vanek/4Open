@@ -43,11 +43,14 @@ public sealed partial class Workspace
                 if (!rights.Contains("services.read")) return false;
                 Notifications.ShowingConnection = true;
                 return true;
+            case NotificationKind.Channel:
+                if (!rights.Contains("services.read") || SessionContext.From(frame) != _context ||
+                    !RealmPanel.CanRead(session, item.Group) ||
+                    !Realms.Conflicts.Any(x => x.Group == item.Group && x.Info.Channel.Id == item.Channel)) return false;
+                Navigate(new(DomainArea.Realm, 1, item.Group, Channel: item.Channel));
+                return Page == 7 && Route.Channel == item.Channel && Route.Group == item.Group;
             case NotificationKind.Service:
-                if (!rights.Contains("services.read") || !frame.Services.ContainsKey(item.ServiceId) ||
-                    !Services.Inspect(item.ServiceId, frame.Cursor.ServerEpoch)) return false;
-                Page = 0;
-                return true;
+                return InspectTarget(item.ServiceId, item.Dependencies ? "policy" : "overview");
             case NotificationKind.Operation:
                 if (!ShowServiceResult(item.OperationId)) return false;
                 break;

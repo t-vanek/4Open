@@ -1,0 +1,11 @@
+FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+WORKDIR /src
+COPY Directory.Build.props ./
+COPY FourOpen.Orchestrator.Docker/ FourOpen.Orchestrator.Docker/
+COPY FourOpen.Orchestrator.Operations/ContainerWire.cs FourOpen.Orchestrator.Operations/
+RUN dotnet publish FourOpen.Orchestrator.Docker/FourOpen.Orchestrator.Docker.csproj -c Release -o /app
+FROM mcr.microsoft.com/dotnet/aspnet:10.0
+WORKDIR /app
+COPY --from=build /app .
+ENV ASPNETCORE_HTTP_PORTS="" DOTNET_EnableDiagnostics=0
+ENTRYPOINT ["dotnet", "FourOpen.Orchestrator.Docker.dll"]

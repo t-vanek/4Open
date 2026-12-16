@@ -1,10 +1,12 @@
-# 4OpenAdmin 0.1.10 · Přihlášení v Avalonii
+# 4OpenAdmin 0.5.2 · Přihlášení v Avalonii
 
 ## Pro operátora
 
-Spusťte `4OpenAdmin.Avalonia.exe` v balíčku Windows x64 nebo `dotnet 4OpenAdmin.Avalonia.dll` v přenosném balíčku. Potřebujete grafické prostředí a aktuální .NET 10 Runtime. Aplikace načte profil, ověří server a zobrazí formulář se jménem prostředí. Zkontrolujte název, zadejte vlastní jméno a heslo a stiskněte **Přihlásit se** nebo Enter. Podržením tlačítka s okem můžete heslo dočasně zobrazit. Při zapnutém MFA se po přijetí hesla zobrazí druhý krok. Do 90 sekund zadejte aktuální šestimístný kód z ověřovací aplikace a stiskněte **Ověřit kód**. Platnost jednotlivých kódů se tím neprodlužuje. Klávesou Escape zrušíte probíhající ověřování. Po odhlášení se znovu načtou profily a ověří server. Desktop neotevírá prohlížeč, WebView ani místní port.
+Spusťte `4OpenAdmin.Avalonia.exe` v balíčku Windows x64 nebo `dotnet 4OpenAdmin.Avalonia.dll` v přenosném balíčku. Potřebujete grafické prostředí a aktuální .NET 10 Runtime. Aplikace načte profil, ověří server a zobrazí formulář se jménem prostředí. Zkontrolujte název prostředí. Pokud je nad jménem pole **Instance**, zvolte požadovanou instanci. Potom zadejte vlastní jméno a heslo a stiskněte **Přihlásit se** nebo Enter. Podržením tlačítka s okem můžete heslo dočasně zobrazit. Při zapnutém MFA se po přijetí hesla zobrazí druhý krok. Do 90 sekund zadejte aktuální šestimístný kód z ověřovací aplikace a stiskněte **Ověřit kód**. Platnost jednotlivých kódů se tím neprodlužuje. Klávesou Escape zrušíte probíhající ověřování. Po odhlášení se znovu načtou profily a ověří server. Desktop neotevírá prohlížeč, WebView ani místní port.
 
-Je-li k dispozici několik prostředí bez výchozí volby, vyberte jedno podle názvu a stiskněte **Ověřit server**. Při chybě zkontrolujte VPN a připojení. Ověření lze zrušit a spustit znovu. Po neúspěšném přihlášení zadejte heslo a nový kód znovu. Používáte-li stejný účet v konzoli, nejprve tam ukončete relaci příkazem `disconnect`.
+Je-li k dispozici několik prostředí bez výchozí volby, vyberte jedno podle názvu a stiskněte **Ověřit server**. Při chybě zkontrolujte VPN a připojení. Ověření lze zrušit a spustit znovu. Po neúspěšném přihlášení zadejte heslo a nový kód znovu. Při přechodu z konzole ke stejné instanci nejprve ukončete relaci příkazem `disconnect`.
+
+V [režimu více instancí](docs/INSTANCES.md) spusťte další 4OpenAdmin pro každou další instanci. Export hostitele obsahuje pole `Instances` s názvy dostupnými před přihlášením. Při jeho vynechání nabídne aplikace povolené instance ve stejném okně po ověření účtu. Jedinou povolenou otevře rovnou. Přístup kontroluje Orchestrator. Stránka **Instance** obsahuje registrované služby a historii kontrol. Živý stav poskytuje agent zatím pouze pro Patch. Následující postupy pro zásahy se týkají původní konfigurace bez výběru instance.
 
 ## Služby
 
@@ -20,7 +22,7 @@ Po potvrzení zůstanete na stránce **Služby**. Průběh i výsledek najdete n
 
 V **Topologii** přepínejte služby šipkami u názvu. Vlevo jsou vazby vybrané služby, vpravo služby, které může ovlivnit. Kliknutím na kartu otevřete **Závislosti**. Klávesou Esc se vrátíte. Neověřená registrace Mapy ve Worldu sama o sobě neznamená výpadek. Simulace neprovádí zásahy a nemění nastavení AutoStartu.
 
-**Historie** ukazuje nejvýše 30 změn stavu nebo popisu problému pozorovaných během přihlášení včetně úvodního stavu. Nová instance TControlu nebo odhlášení tento místní záznam vymaže. Pro evidenci provedených akcí otevřete **Moje zásahy**.
+**Historie** ukazuje nejvýše 30 změn stavu nebo popisu problému pozorovaných během přihlášení včetně úvodního stavu. Nová instance Orchestratoru nebo odhlášení tento místní záznam vymaže. Pro evidenci provedených akcí otevřete **Moje zásahy**.
 
 Na kartě **Výkon** zvolte 5, 15 nebo 60 minut. Mezera v grafu označuje chybějící měření nebo změnu spojení. Historie se sbírá v paměti po dobu relace. CPU, RAM a zatížení sítě se vztahují k místnímu hostiteli.
 
@@ -36,11 +38,11 @@ Zastavení Worldu najdete také přes službu Map zahrnutou v plánu. V detailu 
 
 ## Jednorázové nastavení pro správce
 
-1. Pro vyhodnocení podmínek nasaďte TControl.Host 2.0.0-preview.9. Přechod z preview.8 nevyžaduje migraci. Stávající soubor profilů zůstává platný. Před aktualizací nechte doběhnout frontu, zastavte hostitele a zálohujte databázi správy. Při přechodu ze starší verze než preview.8 spusťte nový host s `--init-db` pro doplnění `ServiceHistoryIndex` a indexů auditu. Na preview.7 lze vyhledat vlastní operaci podle ID a zobrazit nejvýše 100 posledních událostí auditu. Na preview.6 zůstane ovládání služeb vypnuté. Při připojení k preview.5 bude ověření stavu služeb omezené. Starší služba TControl.Server na TCP 3615 toto přihlášení nepodporuje. Pro jedno prostředí provozujte jediného správce. Nastavte HTTPS, důvěryhodný certifikát a veřejné jméno služby v `Identity__Issuer`. Zkontrolujte, že DNS funguje také přes VPN.
+1. Nasaďte [4OpenOrchestrator 0.5.2](../../Servers/4OpenOrchestrator/FourOpen.Orchestrator.Host/README.md). Při nové instalaci nebo přechodu z 0.5.0 spusťte po záloze před prvním startem `--init-db`. Úplné schéma 0.5.1 zůstává stejné. Příkaz vytvoří registr instancí a služeb. Doplní tabulky rezervací a schválených uzlů. Stávající soubor profilů zůstává platný. Před aktualizací nechte doběhnout frontu, zastavte hostitele a zálohujte databázi správy. Při přechodu ze starší verze než preview.8 spusťte nový host s `--init-db` pro doplnění `ServiceHistoryIndex` a indexů auditu. Na preview.7 lze vyhledat vlastní operaci podle ID a zobrazit nejvýše 100 posledních událostí auditu. Na preview.6 zůstane ovládání služeb vypnuté. Při připojení k preview.5 bude ověření stavu služeb omezené. Starší služba FourOpen.Orchestrator.Core na TCP 3615 toto přihlášení nepodporuje. Pro jedno prostředí provozujte jediného správce. Nastavte HTTPS, důvěryhodný certifikát a veřejné jméno služby v `Identity__Issuer`. Zkontrolujte, že DNS funguje také přes VPN.
 2. V prostředí se stejnou konfigurací jako hostitel vytvořte profil. Níže uvedená doména je pouze příklad. Výstup obsahuje název a issuer. Neobsahuje klíče, hesla ani připojení k databázi.
 
 ```bash
-Identity__Issuer=https://control.example.org/ dotnet TControl.Host.dll --export-profile "4Open • Produkce" > 4openadmin.profiles.json
+Identity__Issuer=https://control.example.org/ dotnet FourOpen.Orchestrator.Host.dll --export-profile "4Open • Produkce" > 4openadmin.profiles.json
 ```
 
 3. Ověřte vytvořený soubor a bezpečně jej přeneste vedle `4OpenAdmin.Avalonia.dll`. Zápis povolte jen správci. Profil určuje, kam aplikace může odeslat přihlašovací údaje. V řízené instalaci můžete místo toho nastavit `FOUROPENADMIN_PROFILES` na absolutní cestu k souboru v UTF-8. Chybějící nebo neplatný explicitní soubor přihlášení zastaví. Aktuální pracovní adresář se k vyhledání profilu nepoužívá.
@@ -65,7 +67,7 @@ Použijte pouze cíle téže služby v jednom prostředí. Klient vybírá mezi 
 
 Klient kontroluje certifikát a metadata `/.well-known/openid-configuration` včetně přesného issueru, cest k autorizaci a výměně kódu, S256 a rozsahů openid, offline_access a control. Nepovoluje přesměrování HTTP. Pokud starší hostitel vrátí HTML místo nativní výzvy, heslo se neodešle.
 
-Jde o vlastní přihlašovací rozhraní mezi 4OpenAdmin a TControl.Host. Desktop zpracovává heslo a MFA v paměti. Maskovaná pole mají vypnutou historii úprav a po odeslání nebo změně prostředí se vyprázdní. Hodnoty se neukládají do profilu ani do aplikačního logu. Okamžité přepsání všech kopií řetězců v paměti .NET nelze zaručit. Vypněte záznam těl požadavků a citlivých hlaviček i na případném proxy serveru.
+Jde o vlastní přihlašovací rozhraní mezi 4OpenAdmin a FourOpen.Orchestrator.Host. Desktop zpracovává heslo a MFA v paměti. Maskovaná pole mají vypnutou historii úprav a po odeslání nebo změně prostředí se vyprázdní. Hodnoty se neukládají do profilu ani do aplikačního logu. Okamžité přepsání všech kopií řetězců v paměti .NET nelze zaručit. Vypněte záznam těl požadavků a citlivých hlaviček i na případném proxy serveru.
 
 Klient získá výzvu s CSRF tokenem přes `GET /connect/authorize` s hlavičkou `X-4OpenAdmin-Native: 2`. Údaje odešle přes HTTPS na stejný server s odpovídající cookie. Platí kontroly účtu, MFA a limit pokusů. Pro registrovaný druhý faktor server po ověření hesla vrátí HTTP 202 a náhodný jednorázový identifikátor. Druhý požadavek obsahuje kód, identifikátor a původní parametry autorizace. Heslo se neposílá znovu. Chybný kód spotřebuje výzvu. Při vypršení výzvy nebo restartu serveru je nutné nové přihlášení. Autorizační odpověď OpenIddict zpracuje přímo v paměti, ověří registrované URI a state a vymění jednorázový kód s PKCE S256. Na návratovou adresu nic neposílá. Otevře jednu osobní relaci SignalR pro čtení a povolené změny. Obnova používá tokeny pouze v paměti.
 

@@ -3,10 +3,10 @@ using System.Net.Sockets;
 using System.Security.Authentication;
 using FourOpen.Admin.Client;
 using Microsoft.Extensions.Logging.Abstractions;
-using TControl.Protocol;
-using TControl.Server.Control;
-using TControl.Server.Net;
-using TControl.Server.Ops;
+using FourOpen.Orchestrator.Protocol;
+using FourOpen.Orchestrator.Core.Control;
+using FourOpen.Orchestrator.Core.Net;
+using FourOpen.Orchestrator.Core.Ops;
 
 namespace FourOpen.Admin.IntegrationTests;
 
@@ -198,7 +198,7 @@ internal sealed class ControlHost : IAsyncDisposable, IOperatorAuthenticator,
             Name = "München", ServerId = 1, Status = Proto.SvcRunning
         };
         var control = new ControlService(state, null, NullLogger<ControlService>.Instance, this, this, this, this,
-            new TControl.Server.ControlServerOptions { LocalMachineId = 1 });
+            new FourOpen.Orchestrator.Core.ControlServerOptions { LocalMachineId = 1 });
         var socket = await _listener.AcceptSocketAsync(ct);
         var connection = new PacketConnection(socket, NullLogger.Instance);
         control.OnManagerConnected(connection);

@@ -21,17 +21,16 @@ public sealed partial class Workspace
             AddResult(id, status, detail, pending);
             if (!pending) NotifyResult(NotificationKind.Operation, id, status, "Starší zásah služby");
         };
-        Operations.Navigate += id =>
-        {
-            if (Services.Inspecting) Services.CloseDetailCommand.Execute(null);
-            Services.ResetCommand.Execute(null);
-            Services.Selected = Services.Rows.FirstOrDefault(x => x.Id == id);
-            if (Services.Selected != null) Page = 0;
-        };
         History.CollectionChanged += (_, _) =>
         {
             Announcements = History.Where(h => !h.ServiceAction).ToArray();
             Operations.UpdateRecent(History);
+        };
+        Operations.Navigate += id => InspectTarget(id);
+        _history.Changed += () => OnPropertyChanged(nameof(BackLabel));
+        Services.EnteringDetail += () =>
+        {
+            if (!_restoring && Page == 0 && SignedIn) _history.Record(Capture());
         };
     }
 
@@ -79,8 +78,9 @@ public sealed partial class Workspace
 
     partial void OnPageChanged(int value)
     {
-        if (value == 5) Security.RefreshCommand.Execute(null);
-        else Security.ClearPrivate();
+        Security.Synchronize(_context, value == 5);
+        Agents.Synchronize(_session, _context, value == 6);
+        Home.Refresh();
         if (value != 3) AnnouncementFocus = null;
         if (value == 3 && !_openingResult && !(Busy && ShowingServices)) LoadTab();
     }

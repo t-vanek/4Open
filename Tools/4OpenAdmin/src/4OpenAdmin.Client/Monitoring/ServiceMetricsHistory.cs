@@ -1,8 +1,11 @@
-using FourOpen.Control.Contracts.V2;
+using FourOpen.Orchestrator.Contracts.V2;
 
 namespace FourOpen.Admin.Client;
 
-public readonly record struct MetricPoint(DateTimeOffset At, uint Users, uint Sessions, uint Ping, bool Gap);
+public readonly record struct MetricPoint(DateTimeOffset At, uint Users, uint Sessions, uint Ping, bool Gap)
+{
+    public long? Accepted { get; init; }
+}
 
 // One ring per service in the signed-in workspace. Keep at most one observation per five seconds.
 public sealed class ServiceMetricsHistory
@@ -31,7 +34,7 @@ public sealed class ServiceMetricsHistory
             _gap = gap;
             return;
         }
-        _buffer[_next] = new(sample.ReceivedAt, sample.Users, sample.Sessions, sample.PingMs, gap);
+        _buffer[_next] = new(sample.ReceivedAt, sample.Users, sample.Sessions, sample.PingMs, gap) { Accepted = sample.Log?.Accepted };
         _next = (_next + 1) % Capacity;
         _count = Math.Min(_count + 1, Capacity);
         _link = service.LinkGeneration;

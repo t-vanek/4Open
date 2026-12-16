@@ -6,6 +6,6 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../../../Servers/TControlSvr.Net/TControl.Server/TControl.Server.csproj" />
+    <ProjectReference Include="../../../../Servers/4OpenOrchestrator/FourOpen.Orchestrator.Core/FourOpen.Orchestrator.Core.csproj" />
   </ItemGroup>
 </Project>

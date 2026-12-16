@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Threading.Channels;
 using Microsoft.Extensions.Logging.Abstractions;
+using TWorld.Protocol;
 using TWorld.Server.Net;
 using TWorld.Server.World;
 using TWorld.Server.Security;
@@ -61,6 +62,22 @@ public sealed class WorldTestHost : IAsyncDisposable
             catch (SocketException) { await Task.Delay(50, _cts.Token); }
         }
         throw new TimeoutException("Server did not start listening.");
+    }
+
+    // A monitor reply is produced on the same single-reader queue as Map traffic. Wait for
+    // dispatch to finish before reading state, including handlers that send before cleanup.
+    public async Task WaitForMapCountAsync(uint count)
+    {
+        using var ctrl = await ConnectAsync();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        while (true)
+        {
+            ctrl.Send(new PacketWriter(Msg.CT_SERVICEMONITOR_ACK).WriteUInt32(123));
+            var reply = ctrl.Receive(TimeSpan.FromSeconds(5));
+            if (reply.Id == Msg.CT_SERVICEMONITOR_REQ && reply.ReadUInt32() == 123 && reply.ReadUInt32() == count)
+                return;
+            await Task.Delay(10, timeout.Token);
+        }
     }
 
     private static int FreeTcpPort()

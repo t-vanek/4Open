@@ -31,7 +31,7 @@ Projekt zahrnuje klienta v C++, pět serverů v .NET 10 a nástroje pro správu 
 | Upravit grafiku nebo ovládání | Projděte si [sestavení klienta](Client/BUILD-CMAKE.md) a [nastavení grafiky](PATCHNOTES.md#grafika-482). |
 | Opravit herní mechaniku | Začněte u [serveru Map](Servers/TMapSvr.Net/README.md) a ověřte chování proti [podkladům Gameforge](Gameforge/). |
 | Spravovat místní server | Otevřete [návod ke konzoli Happy](Tools/Happy.Rust/README.md). |
-| Vyvíjet 4OpenAdmin a TControl v2 | Začněte [místním spuštěním, testy a plánem vývoje](Tools/4OpenAdmin/docs/README.md). |
+| Vyvíjet 4OpenAdmin a 4OpenOrchestrator | Začněte [místním spuštěním, testy a plánem vývoje](Tools/4OpenAdmin/docs/README.md). |
 
 ## Stav vývoje
 
@@ -64,7 +64,7 @@ flowchart LR
 | [Login](Servers/TLoginSvr.Net/README.md) | Přihlášení, vytváření a výběr postavy |
 | [Map](Servers/TMapSvr.Net/README.md) | Pohyb, souboje, úkoly a interakce na mapě |
 | [World](Servers/TWorldSvr.Net/README.md) | Koordinace map a událostí napříč světem |
-| [Control](Servers/TControlSvr.Net/README.md) | Dohled nad servery a správcovské příkazy |
+| [4OpenOrchestrator](Servers/4OpenOrchestrator/README.md) | Dohled nad servery a správcovské příkazy |
 
 ## Vývoj a testy
 

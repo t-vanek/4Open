@@ -1,0 +1,13 @@
+<Styles xmlns="https://github.com/avaloniaui">
+  <Style Selector="Button">
+    <Setter Property="ToolTip.ShowOnDisabled" Value="True"/>
+  </Style>
+  <Style Selector="ToolTip">
+    <Setter Property="MaxWidth" Value="360"/>
+    <Setter Property="CornerRadius" Value="7"/>
+    <Setter Property="Padding" Value="12,8"/>
+  </Style>
+  <Style Selector="ToolTip /template/ ContentPresenter">
+    <Setter Property="TextWrapping" Value="Wrap"/>
+  </Style>
+</Styles>

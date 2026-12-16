@@ -1,5 +1,5 @@
 using FourOpen.Admin.Client;
-using TControl.Protocol;
+using FourOpen.Orchestrator.Protocol;
 
 namespace FourOpen.Admin.Client.Tests;
 

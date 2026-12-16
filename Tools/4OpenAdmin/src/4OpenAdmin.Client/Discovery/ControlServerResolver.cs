@@ -1,3 +1,4 @@
+using FourOpen.Orchestrator.Contracts.V2;
 using DnsClient;
 using DnsClient.Protocol;
 using System.Net;
@@ -7,7 +8,7 @@ namespace FourOpen.Admin.Client.Discovery;
 
 public sealed class ControlServerResolver : IControlServerResolver
 {
-    private sealed record Profile(string Name, Uri[] Issuers, string? Domain);
+    private sealed record Profile(string Name, Uri[] Issuers, string? Domain, IReadOnlyList<AgentChoice> Instances);
     internal sealed record Target(string Host, int Port, int Priority, int Weight);
     private readonly Dictionary<string, Profile> _profiles = new(StringComparer.OrdinalIgnoreCase);
     private readonly Func<string, CancellationToken, Task<Target[]>> _lookup;
@@ -39,12 +40,25 @@ public sealed class ControlServerResolver : IControlServerResolver
                 ? Uri.CheckHostName(zone) != UriHostNameType.Dns || !zone.Contains('.') || zone.EndsWith('.')
                 : p.Issuers.Length != 1) throw InvalidConfig();
             var issuers = p.Issuers.Select(ParseIssuer).ToArray();
-            if (!_profiles.TryAdd(p.Name, new(p.Name, issuers, p.SrvDomain))) throw InvalidConfig();
+            var nodes = p.Instances;
+            if (nodes == null || nodes.Length > 255 || nodes.Any(n => n?.Target == null ||
+                    n.Target.NodeId == Guid.Empty || n.Target.ServiceId is < 1281 or > 1535 ||
+                    !ValidLabel(n.Name) || !ValidLabel(n.Target.EnvironmentId)) ||
+                nodes.Select(n => n.Target.EnvironmentId).Distinct().Count() > 1 ||
+                nodes.Select(n => n.Target.NodeId).Distinct().Count() != nodes.Length ||
+                nodes.Select(n => n.Target.ServiceId).Distinct().Count() != nodes.Length ||
+                nodes.Select(n => n.Name).Distinct(StringComparer.OrdinalIgnoreCase).Count() != nodes.Length)
+                throw InvalidConfig();
+            if (!_profiles.TryAdd(p.Name, new(p.Name, issuers, p.SrvDomain, Array.AsReadOnly(nodes.ToArray()))))
+                throw InvalidConfig();
         }
         Profiles = Array.AsReadOnly(_profiles.Keys.ToArray());
         if (options.DefaultProfile != null && !_profiles.ContainsKey(options.DefaultProfile)) throw InvalidConfig();
         DefaultProfile = options.DefaultProfile ?? (Profiles.Count == 1 ? Profiles[0] : null);
     }
+
+    private static bool ValidLabel(string? label) => label is { Length: > 0 and <= 64 } &&
+        label.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.');
 
     private static DiscoveryException InvalidConfig() => new(DiscoveryError.Configuration);
 
@@ -101,7 +115,7 @@ public sealed class ControlServerResolver : IControlServerResolver
             var issuer = await Resolve(selected, limit.Token);
             await ServerIdentityValidator.VerifyAsync(_http, issuer, limit.Token);
             limit.Token.ThrowIfCancellationRequested();
-            return new(Profiles, new(selected.Name, issuer));
+            return new(Profiles, new(selected.Name, issuer) { Instances = selected.Instances });
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         { throw new DiscoveryException(DiscoveryError.Timeout); }

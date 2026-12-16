@@ -1,4 +1,5 @@
 <Styles xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <StyleInclude Source="Hints.axaml"/>
   <Style Selector="TextBlock.title">
     <Setter Property="FontSize" Value="32"/>
     <Setter Property="FontWeight" Value="Bold"/>

@@ -1,13 +1,27 @@
-# 4OpenAdmin.Client 0.2.0-preview.9
+# 4OpenAdmin.Client 0.6.2
+
+[Automatic recovery and maintenance](docs/REMOTE-CONTROL.md) are optional per instance. Upgrade the database with `--init-db`. Set `EnableAutomation` alongside `EnableControl`, grant `agents.automation` and `services.start`, then enable recovery on each chosen service. Manual Stop cancels recovery. A Map waits for its own World.
+
+[Remote control through 4OpenAgent](docs/REMOTE-CONTROL.md) adds reviewed Start, Stop and Restart actions for existing Docker containers. Upgrade the host, run `--init-db` and enable control separately for the instance, agent and operator role. The API, desktop and console use the same service plans and per-instance history.
+
+The desktop keeps one navigation history per signed-in instance. A service has the same path from a channel, a process or an alert. Use Alt+Up for the parent and Alt+Left to return to the previous selection.
+
+Open the [instance overview or infrastructure view](docs/DOMAINS.md) in Avalonia or run `overview` and `infrastructure` in the V2 console. The corresponding client methods are `IInstanceReader.GetInstanceOverviewAsync()` and `IInfrastructureReader.GetInfrastructureAsync()`.
+
+Read the current instance using `IInstanceReader.GetInstanceAsync()` or the V2 console command `instance`. See [infrastructure metrics and upgrade notes](docs/INFRASTRUCTURE.md).
 
 [Local setup and tests](docs/README.md) · [Architecture](docs/ARCHITECTURE.md) · [Decisions](docs/DECISIONS.md) · [Roadmap](docs/ROADMAP.md) (Czech)
 
-Avalonia 0.1.10 discovers a trusted TControl.Host preview.9 instance on startup and after logout.
+Avalonia 0.6.2 discovers a trusted 4OpenOrchestrator 0.6.1 instance on startup and after logout.
 Use [the deployment guide](DISCOVERY.md) to install a profile for LAN or VPN use.
 Without an installed profile the only default is https://localhost:7443/.
 The operator signs in directly in Avalonia, including MFA, without a browser or local listener.
-The desktop uses the same personal session as the console. Sign out of one
-before opening the other. Start it with `dotnet run --project src/4OpenAdmin.Avalonia -c Release`.
+With [instance selection](docs/INSTANCES.md) enabled, choose **Instance** above the username.
+The [server overview](docs/HERNI-SERVER.md) displays World activity, channel occupancy, map assignments and service health.
+Each window has one session. The same operator can open another window for a different agent.
+The console shares the limit of one session per operator and instance. The original configuration
+still allows one session per account. Instance sessions show the registered service inventory. Each registered service has independent process and CT status. On-demand journalled checks are available for Patch.
+`IAgentDiagnostics.GetAgentDiagnosticsAsync` returns the optional `Instance` on the diagnostics page. Each visible service has a stable ID, kind, group, local server number, display name and optional World ID. `MonitoringSupported` indicates a capability. Use the actual observation to determine process health. Start it with `dotnet run --project src/4OpenAdmin.Avalonia -c Release`.
 The desktop requires a graphical environment. Headless rendering tests run in 4OpenAdmin.Avalonia.Tests.
 The embedded Assets/4Open.png is the original .github/assets/4Open-README.png from this repository.
 The source archive includes it so the desktop can build independently of the website and GitHub assets.
@@ -19,7 +33,27 @@ connection is interrupted. Sent means that the transport write completed. The ga
 for player display. The client never resends a message after a lost response. See the host README
 for game group restrictions, permissions and the required database upgrade.
 
+## Remote service monitoring
+
+When upgrading a deployment with agents from 0.4.2, back up the control database and run the new host with `--init-db` before restarting it. See the [agent guide](../../Servers/4OpenAgent/README.md) for certificate rotation and recovery testing.
+
+[4OpenAgent](../../Servers/4OpenAgent/README.md) monitors Login, Patch, TLog, World and each Map in the selected instance. The Instance page also shows Map registration and player counts from fresh World reports. The service view separates the node report from the direct CT response. Search for the configured node name to see its current status. Remote actions are disabled by default. The local Compose profile remains unchanged.
+
+Open **Nástroje → Dohled agenta** from the overview or the remote Patch details to inspect the last report, journal health and the last 20 checks. Use **Najít podle ID** to look up an older check. **Ověřit Patch** requests a single observation and records the result. It cannot change the remote process.
+
+For library clients, check `IAgentDiagnostics.SupportsAgentDiagnostics` after opening the session. Call `GetAgentDiagnosticsAsync` with a fresh request ID and an optional operation ID. To request a check, pass a fresh request ID, a unique operation ID, the returned node ID and binding revision to `RequestAgentProbeAsync`. Keep the operation ID to recover the outcome after a lost reply. The server requires `services.read`, group 0 and `agents.read` for both calls, plus `agents.probe` to queue a check.
+
 ## Service dependencies and charts
+
+The Dependencies tab shows individual Map registrations reported by an updated TWorld.Server. Each entry includes an instance number, a count of main characters and the time Orchestrator received the report. An older World or Orchestrator still provides aggregate counts. No Map server update is required.
+
+The local admin profile includes Login, Patch and TLog in group 0. Run the setup script with -Admin again before rebuilding the Compose profile. The V2 console command "global" prints host metadata and group 0 telemetry. Stop and restart still require review and confirmation.
+
+Use desktop 0.6.2 with 4OpenOrchestrator and 4OpenAgent 0.6.1. Upgrading the desktop from 0.6.1 requires no schema change. Open **Spravovat** on any service tab to preview a command, review its impact and confirm it. See [the operator guide](docs/REMOTE-CONTROL.md).
+
+Both components check the impact of a stop or restart. A transition from zero players to a positive count or loss of a known count requires a new preview. The server checks every target again before dispatch. Ordinary changes in a positive count update the display without invalidating the plan. Drain the queue, stop the old host and back up the control database. On a new installation or upgrade from 0.5.0 run `--init-db` before startup to install the permanent registry. The 0.5.1 schema is unchanged.
+
+The accepted report includes `Plan.PlannedSteps` and each reported effect carries the corresponding `StepId`. Older reports may lack these fields. A lost response must be reconciled by operation ID. A conflicting request returns `Busy` while the operation runs or `ReviewRequired` after an uncertain result. Follow the [host recovery procedure](../../Servers/4OpenOrchestrator/FourOpen.Orchestrator.Host/README.md) before allowing automatic restarts.
 
 The four counters filter the whole environment. Outages can also require action, so the counts overlap.
 A stale snapshot hides live counts and disables management actions. The priority banner remains visible across
@@ -31,9 +65,9 @@ Only unread exceptional results from the operator’s own submissions or restore
 Live service issues remain visible independently of read status.
 
 Open **Služby → Topologie** to follow dependencies on the left and inspect affected services on the right.
-The arrows beside the service name browse the filtered set. Selecting a node opens its detail.
+Selecting a node opens its detail. The service sidebar switches targets without changing the table filters.
 Unverified Map registration by itself does not indicate an outage.
-See the [host configuration](../../Servers/TControlSvr.Net/TControl.Host/README.md) for rule types and examples.
+See the [host configuration](../../Servers/4OpenOrchestrator/FourOpen.Orchestrator.Host/README.md) for rule types and examples.
 The report is advisory only. Existing AutoStart, restart settings and confirmed actions operate independently.
 The same SignalR session carries optional policy telemetry. Preview.8 still supports the monitoring view.
 
@@ -55,9 +89,9 @@ Brief changes between snapshots and events while the application is closed can b
 Operation history, the pending operation journal and audit remain separate. No extra connection,
 server upgrade or database migration is required for the bell.
 
-## TControl v2
+## 4OpenOrchestrator · API v2
 
-The new `AdminSessionV2` connects to [TControl.Host](../../Servers/TControlSvr.Net/TControl.Host/README.md)
+The new `AdminSessionV2` connects to [FourOpen.Orchestrator.Host](../../Servers/4OpenOrchestrator/FourOpen.Orchestrator.Host/README.md)
 over HTTPS and WebSockets. Start the console with
 `dotnet run --project src/4OpenAdmin.Console -c Release -- --server https://localhost:7443`.
 The standalone console also accepts `--discover` and `--discover --profile NAME`.
@@ -96,8 +130,8 @@ and timeouts first. Missing measurements sort last in both directions. Use the g
 selector to split results by group (default), operational state, type, host or response status. The selected
 order applies within each section. Clearing filters preserves sorting and grouping.
 
-A dash indicates missing or stale data. The navigation sidebar offers environment-wide AutoStart.
-The selected service offers Start, Stop, Reconnect and automatic restart policy. Review the
+A dash indicates missing or stale data. The full services view offers environment-wide AutoStart for supported local processes.
+The management panel shows commands supported by the selected service and the operator’s permissions. Review the
 impact, including other managed services in the same group when stopping a World process.
 
 ### Service history and audit in preview.8
@@ -128,7 +162,7 @@ Refresh from the first page after changing filters or receiving `InvalidCursor`.
 ### Service management since preview.7
 
 Drain the old queue, stop the host, back up the control database and run the new host with
-`--init-db` before restarting it. See [the upgrade instructions](../../Servers/TControlSvr.Net/TControl.Host/README.md).
+`--init-db` before restarting it. See [the upgrade instructions](../../Servers/4OpenOrchestrator/FourOpen.Orchestrator.Host/README.md).
 The upgraded console and desktop require `SupportsServicePlans` for service writes. Earlier
 hosts remain usable for monitoring. Older V2 writes to the new host receive `PreviewRequired`.
 
@@ -161,7 +195,7 @@ Do not log tokens or resume proofs. No connection falls back from v2 to TCP.
 
 
 A .NET 10 client library and diagnostic console for the manager endpoint of
-TControlSvr.Net. This release covers login, topology, service status, live
+4OpenOrchestrator. This release covers login, topology, service status, live
 samples, preversion metadata queries and the global auto-start setting.
 The client runs without a GUI or a direct database connection.
 
@@ -210,8 +244,8 @@ receipt by this client, not the age of the server's own observation.
 ## Use the library
 
 Reference `src/4OpenAdmin.Client/4OpenAdmin.Client.csproj`. Its only project
-dependency is the existing TControl.Protocol. The integration tests also build
-TControl.Server and TControl.Data. Do not copy production configurations into tests.
+dependency is the existing FourOpen.Orchestrator.Protocol. The integration tests also build
+FourOpen.Orchestrator.Core and FourOpen.Orchestrator.Data. Do not copy production configurations into tests.
 
 ```csharp
 using FourOpen.Admin.Client;
@@ -544,7 +578,7 @@ The protocol keeps frame and topology state for one connection.
   `InvalidDataException`. Return null until topology is complete or for
   unrelated broadcasts. Set `AdminUpdate.IsServiceList` only for actual
   service-list replies. Other updates must leave pending refreshes untouched.
-- `ControlProtocol` uses TControl.Protocol and exposes typed service states
+- `ControlProtocol` uses FourOpen.Orchestrator.Protocol and exposes typed service states
   through `ServiceInfo.Status`. The existing numeric `StatusCode` is retained.
   Changing the transport does not change the Control packet layout. The
   built-in TCP implementation still sends plaintext.

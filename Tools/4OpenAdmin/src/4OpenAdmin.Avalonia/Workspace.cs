@@ -2,7 +2,7 @@ using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using FourOpen.Admin.Client;
-using FourOpen.Control.Contracts.V2;
+using FourOpen.Orchestrator.Contracts.V2;
 
 namespace FourOpen.Admin.Desktop;
 
@@ -37,9 +37,39 @@ public sealed partial class Workspace : ObservableObject
     private readonly CancellationTokenSource _stop = new();
     private IDesktopAdminSession? _session;
     private AnnouncementPreview? _plan;
-    private long _generation;
+    private SessionContext _context;
     public ServicesViewModel Services { get; } = new();
     public SecurityPanel Security { get; } = new();
+    public RealmPanel Realms { get; } = new();
+
+    [RelayCommand]
+    private void ShowRealm()
+    {
+        if (CanBrowse && !Reviewing) Navigate(Route);
+    }
+
+    internal void ChooseRealm(byte group)
+    {
+        // Use the same snapshot as Services.AllServices until the next monitoring tick.
+        if (_session is not { } session || !session.Permissions.Contains("services.read") ||
+            Realms.Frame is not { } frame || session.Generation != frame.Generation) return;
+        if (Route.Area != DomainArea.Realm || Route.Group != group)
+        {
+            Navigate(new(DomainArea.Realm, Group: group));
+            return;
+        }
+        Realms.Select(group);
+        Realms.Update(session, frame, this);
+        Notifications.Center.UpdateChannels(Realms);
+    }
+
+    public AgentPanel Agents { get; } = new();
+
+    [RelayCommand]
+    private void OpenAgents()
+    {
+        if (Agents.Supported) Page = 6;
+    }
     public ConnectionPanel Connection { get; private set; } = new();
     private bool _refreshPending;
     internal event Action? SignedOut;
@@ -63,6 +93,9 @@ public sealed partial class Workspace : ObservableObject
     [ObservableProperty] private string itemId = "";
     [ObservableProperty] private string itemName = "";
     [ObservableProperty] private ItemRow[] matches = [];
+    [ObservableProperty] private bool resultsStale;
+
+    partial void OnMatchesChanged(ItemRow[] value) => ResultsStale = false;
     [ObservableProperty] private string text = "";
     [ObservableProperty] private bool allGroups;
     [ObservableProperty] private string previewText = "";
@@ -114,18 +147,42 @@ public sealed partial class Workspace : ObservableObject
         if (session.Completion.IsCompleted)
         {
             Live = false;
+            Agents.Synchronize(null, default, false);
+            Security.Attach(null);
             Notifications.Reset();
             CancelService();
             Services.Clear();
+            Realms.Clear();
+            ResetDomains();
             Invalidate();
             if (!Busy) { await Logout(); Message = "Relace skončila. Přihlaste se znovu."; }
             return;
         }
         var frame = session.ReadMonitoring();
+        var context = SessionContext.From(frame);
+        var changed = _context != context;
+        if (changed && Matches.Length != 0) ResultsStale = true;
+        CheckNavigation(session, frame, _context.Generation != context.Generation || _context.ServerEpoch != context.ServerEpoch);
+        _context = context;
+        Agents.Synchronize(session, context, Page == 6);
+        if (Page == 6 && !Agents.Supported) Page = 0;
+        Security.Synchronize(context, Page == 5);
+        if (Page == 5 && !Security.Supported) Page = 0;
         Connection.Update(frame, session as IConnectionDiagnostics, Page == 4);
         var management = session as IServiceManagement;
         var monitoring = session.Permissions.Contains("services.read");
-        Services.Update(frame, monitoring && management?.SupportsServicePlans == true ? session.Permissions : [], management);
+        Services.Update(frame, monitoring && management?.SupportsServicePlans == true ? session.Permissions : [], management,
+            group => monitoring && CanSee(session, group));
+        if (monitoring)
+        {
+            Realms.Update(session, frame, this);
+            UpdateDomains(session, frame);
+        }
+        else
+        {
+            if (Realms.Available) Realms.Clear();
+            if (CanBrowse) ResetDomains();
+        }
         var choices = frame.Groups.Where(g => g.Key > 0).OrderBy(g => g.Key)
             .Select(g => new TargetGroup(g.Key, g.Value)).ToArray();
         if (!TargetGroups.SequenceEqual(choices))
@@ -139,7 +196,8 @@ public sealed partial class Workspace : ObservableObject
         }
         UpdateServiceActions(frame);
         BindHistory(session);
-        Notifications.Center.Update(frame, monitoring, monitoring && CanReadServices, CanReadGame);
+        Notifications.Center.Update(frame, monitoring, monitoring && CanReadServices, CanReadGame, Services.AllServices);
+        Notifications.Center.UpdateChannels(Realms);
         if (!monitoring) Notifications.ShowingConnection = false;
         if (!monitoring && Services.Inspecting) Services.CloseDetailCommand.Execute(null);
         LastSeen = $"Poslední snímek  {frame.CapturedAt.ToLocalTime():HH:mm:ss}";
@@ -150,17 +208,20 @@ public sealed partial class Workspace : ObservableObject
         if (!CanAnnounce) { AnnouncementGroup = null; Text = ""; Invalidate(); }
         if (!CanBroadcast) AllGroups = false;
         if (Page == 1 && !CanSearch || Page == 2 && !CanAnnounce || Page == 3 && !CanRead) Page = 0;
-        if (frame.Source != MonitoringSource.Live)
+        if (!monitoring && Page == 0) Page = 4;
+        bool hadBack = CanGoBack, hadForward = CanGoForward;
+        _history.Prune(route => Valid(route, frame));
+        if (hadBack != CanGoBack || hadForward != CanGoForward) Home.Refresh();
+        if (!context.DataIsFresh)
         {
             Live = false;
             Invalidate();
             await PollServices(session, frame);
             return;
         }
-        if (!Live || _generation != frame.Generation)
+        if (!Live || changed)
         {
             _refreshPending = true;
-            _generation = frame.Generation;
             Invalidate();
             Live = true;
         }
@@ -219,7 +280,7 @@ public sealed partial class Workspace : ObservableObject
         ResultHint = "";
         var generation = s.Generation;
         var result = await s.FindItemsAsync(new(Guid.NewGuid(), groupId, item, ItemName), _stop.Token);
-        if (s != _session || generation != s.Generation || !CanSearch || target != ItemGroup) return;
+        if (s != _session || !_context.IsCurrent(_session!) || generation != s.Generation || !CanSearch || target != ItemGroup) return;
         ResultHint = "Ve zvolené skupině nebyly nalezeny žádné předměty.";
         Matches = result.Worlds.SelectMany(w => w.Items.Length > 0
             ? w.Items.Select(i => new ItemRow(ServiceName(w.ServiceId), i.ItemId.ToString(),
@@ -249,7 +310,7 @@ public sealed partial class Workspace : ObservableObject
         var generation = s.Generation;
         var query = new PreviewAnnouncementQuery(Guid.NewGuid(), AllGroups ? null : AnnouncementTargetId, AllGroups, Text);
         var plan = await s.PreviewAnnouncementAsync(query, _stop.Token);
-        if (_session != s || !CanAnnounce || !Live || s.LiveSnapshot == null || generation != s.Generation || query.Text != Text ||
+        if (_session != s || !CanAnnounce || !Live || !_context.IsCurrent(_session!) || generation != s.Generation || query.Text != Text ||
             query.AllGroups != AllGroups || !AllGroups && query.GroupId != AnnouncementTargetId) return;
         if (!AllGroups && plan.Targets.Any(t => t.GroupId != query.GroupId))
         {
@@ -288,7 +349,7 @@ public sealed partial class Workspace : ObservableObject
         if (!CanAnnounce || !s.Permissions.Contains("announcements.send") ||
             !s.Permissions.Contains("game.operations.read.own") || AllGroups && !s.Permissions.Contains("announcements.send.all") ||
             !Ready || _plan is not { } plan || plan.ExpiresUtc <= DateTimeOffset.UtcNow ||
-            _generation != s.Generation) { Invalidate(); return; }
+            !_context.IsCurrent(_session!)) { Invalidate(); return; }
         Invalidate();
         var id = Guid.NewGuid();
         OperationId = id.ToString();
@@ -319,6 +380,10 @@ public sealed partial class Workspace : ObservableObject
     {
         if (_session is not { } session) return;
         _session = null;
+        Realms.Clear();
+        ResetDomains();
+        _context = default;
+        Agents.Synchronize(null, default, false);
         Security.Attach(null);
         Connection = new();
         OnPropertyChanged(nameof(Connection));

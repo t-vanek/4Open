@@ -1,6 +1,6 @@
 using CommunityToolkit.Mvvm.Input;
 using FourOpen.Admin.Client;
-using FourOpen.Control.Contracts.V2;
+using FourOpen.Orchestrator.Contracts.V2;
 
 namespace FourOpen.Admin.Desktop;
 
@@ -13,6 +13,7 @@ public sealed partial class Workspace
     private void ResetManagement()
     {
         CancelService();
+        SubmittingService = ManagingService = ChoosingService = false;
         ClearSubmission();
         CanAudit = CanReadGame = CanReadServices = CanRead = false;
         SelectTab("");
@@ -46,8 +47,15 @@ public sealed partial class Workspace
     [RelayCommand]
     private Task ConfirmService() => Run(async session =>
     {
-        if (_review is not { } plan || session is not IServiceManagement api) return;
-        bool valid = Valid(_session!.ReadMonitoring(), plan);
+        if (!Reviewing || ImpactChanged || _review is not { } plan || session is not IServiceManagement api) return;
+        var current = _session!.ReadMonitoring();
+        bool valid = Valid(current, plan);
+        if (valid && Destructive)
+        {
+            UpdateImpact(current, plan);
+            if (ImpactChanged) return;
+        }
+        SubmittingService = valid;
         CancelService();
         if (!valid) { Message = "Náhled již není platný."; return; }
         var id = Guid.NewGuid();
@@ -59,6 +67,7 @@ public sealed partial class Workspace
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
+            SubmittingService = false;
             Message = "Nelze uložit identifikátor operace pro případ výpadku. Příkaz nebyl odeslán.";
             return;
         }
@@ -76,8 +85,9 @@ public sealed partial class Workspace
             if (_session != session) return;
             AddResult(id, result.State, ActionName(plan) + "   ·   načítám podrobnosti", true);
         }
-        catch (ControlException ex) when (ex.Code is "Forbidden" or "PlanExpired" or "PlanConsumed" or "Busy"
-            or "InvalidRequest" or "MonitoringStale" or "UpgradeRequired" or "OperationConflict")
+        catch (ControlException ex) when (ex.Code is "Forbidden" or "PlanExpired" or "PlanConsumed" or "Busy" or "ReviewRequired"
+            or "InvalidRequest" or "MonitoringStale" or "UpgradeRequired" or "OperationConflict"
+            or "TargetChanged" or "InvalidPlan" or "Conflict" or "WorldUnavailable")
         {
             if (_session != session) return;
             AddResult(id, "Rejected", ReasonText(ex.Code), false);
@@ -88,6 +98,7 @@ public sealed partial class Workspace
         {
             if (_session == session) AddResult(id, "Ověřuji výsledek", "Odpověď nedorazila. Příkaz se nebude opakovat.", true);
         }
+        finally { SubmittingService = false; }
     });
 
     private Task PollServices(IDesktopAdminSession session, MonitoringFrame frame)
@@ -102,6 +113,12 @@ public sealed partial class Workspace
                     {
                         AddResult(id, "Unverified", "Ověřte později podle ID. Příkaz se neopakuje.", false);
                         NotifyResult(NotificationKind.Operation, id, "Unverified", "Zásah služby  ·  Ověřte později podle ID.");
+                    },
+                    id =>
+                    {
+                        AddResult(id, "Rejected", ReasonText("InvalidPlan"), false);
+                        NotifyResult(NotificationKind.Operation, id, "Rejected", ReasonText("InvalidPlan"));
+                        Finish(id);
                     });
                 foreach (var id in _tracker.Restore())
                 {
@@ -139,6 +156,8 @@ public sealed partial class Workspace
             {
                 "Start" => "proces spuštěn", "Stop" => "proces zastaven", "Disconnect" => "původní spojení uzavřeno",
                 "Restart" => "kontejner restartován",
+                "Recovery" => plan.Enabled == true ? "automatická obnova zapnutá" : "automatická obnova vypnutá",
+                "Maintenance" => plan.Enabled == true ? "údržba zahájena" : "údržba ukončena",
                 "EnableRestart" => "restart povolen", "DisableRestart" => "restart zakázán", _ => step.Effect
             };
             string outcome = !step.Success ? "neprovedeno" : effect + (step.Persisted switch
@@ -161,10 +180,13 @@ public sealed partial class Workspace
         {
             var target = plan.Targets.Single(t => t.ServiceId == plan.ServiceId);
             var since = report.StartedUtc ?? report.AcceptedUtc;
-            if (frame.Cursor.ServerEpoch != plan.ServerEpoch)
+            if (plan.Agent != null && frame.Services.TryGetValue(plan.ServiceId, out var remote) &&
+                remote.LinkState == "NotConfigured" && remote.Binding?.RegisteredId == target.Lifecycle)
+                lines.Add("4OpenAgent ověřil běh procesu. Kontrola odezvy služby není nastavená.");
+            else if (frame.Cursor.ServerEpoch != plan.ServerEpoch)
             {
                 unverified = true;
-                lines.Add("TControl byl restartován. Nové spojení nelze ověřit.");
+                lines.Add("Orchestrator byl restartován. Nové spojení nelze ověřit.");
             }
             else if (frame.Source == MonitoringSource.Live && frame.Services.TryGetValue(plan.ServiceId, out var service) &&
                 service.LinkGeneration > target.LinkGeneration && frame.Samples.TryGetValue(plan.ServiceId, out var sample) &&
@@ -194,7 +216,9 @@ public sealed partial class Workspace
         {
             bool restartFailed = result.ReasonCode == "RestartNotPersisted" || report.Steps.Any(x => x.Persisted == false);
             var subject = targetName ?? "AutoStart";
-            var context = unverified || result.State == "Unknown"
+            var context = result.ReasonCode is "ReviewRequired" or "ManuallyReviewed"
+                ? $"{subject}   ·   {ReasonText(result.ReasonCode)}"
+                : unverified || result.State == "Unknown"
                 ? $"{subject}   ·   Před dalším pokynem ověřte aktuální stav. Příkaz se nebude opakovat."
                 : result.ReasonCode is { } code && ReasonText(code) != code
                     ? $"{subject}   ·   {ReasonText(code)}"
@@ -219,17 +243,22 @@ public sealed partial class Workspace
         "NotStopped" => "Proces už běží nebo je služba stále připojená. Ověřte její stav.",
         "NotManaged" => "Proces spravuje jiný systém. Ověřte ho přímo na serveru.",
         "Unchanged" => "Toto nastavení už platí. Není potřeba další zásah.",
-        "DependencyUnavailable" => "TControl nemohl požadavek dokončit. Ověřte dostupnost serveru.",
-        "TargetChanged" => "Cíl nebo stav služby se změnil. Vytvořte nový náhled.",
+        "DependencyUnavailable" => "Orchestrator nemohl požadavek dokončit. Ověřte dostupnost serveru.",
+        "WorldUnavailable" => "Nejdříve ověřte, že běží World příslušného serveru.",
+        "Conflict" => "Identifikátor už patří jinému zásahu. Ověřte výsledek v historii.",
+        "TargetChanged" => "Změnil se cíl, stav služby nebo dopad na hráče. Vytvořte nový náhled.",
         "VersionConflict" => "Nastavení změnil jiný operátor. Vytvořte nový náhled.",
         "PlanExpired" => "Platnost pokynu skončila.", "PlanConsumed" => "Náhled byl již použit.",
         "Busy" => "Probíhá jiná operace. Zkuste to později.",
+        "ManuallyReviewed" => "Správce po kontrole uvolnil rezervaci. Původní výsledek zůstává neověřený.",
+        "ReviewRequired" => "Předchozí zásah má nejistý výsledek. Správce musí ověřit stav služby a uvolnit rezervaci na serveru.",
+        "InvalidPlan" or "ReservationMismatch" => "Server zastavil zásah před provedením. Zkontrolujte historii a připravte nový náhled.",
         "Forbidden" => "Chybí oprávnění k této akci nebo skupině.",
         "RestartNotPersisted" => "Při tomto zásahu se nepodařilo uložit nastavení restartu.",
         "WorldRestartDisabled" => "Nejdříve obnovte automatický restart Worldu v této skupině.",
-        "UnverifiedProcess" => "TControl nemohl ověřit identitu procesu.",
+        "UnverifiedProcess" => "Orchestrator nemohl ověřit identitu procesu.",
         "NoConnection" => "Služba nemá aktivní spojení.",
-        "MonitoringStale" => "Čekáme na aktuální snímek TControlu.",
+        "MonitoringStale" => "Čekáme na aktuální snímek Orchestratoru.",
         "CheckService" or "Unconfirmed" => "Výsledek není jistý. Zkontrolujte službu. Příkaz se neopakuje.",
         "ServiceUnavailableOrUnchanged" => "Příkaz se nepodařilo provést.",
         _ => reason

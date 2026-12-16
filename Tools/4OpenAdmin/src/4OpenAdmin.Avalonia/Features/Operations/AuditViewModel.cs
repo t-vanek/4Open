@@ -1,6 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using FourOpen.Admin.Client;
-using FourOpen.Control.Contracts.V2;
+using FourOpen.Orchestrator.Contracts.V2;
 
 namespace FourOpen.Admin.Desktop;
 
@@ -61,7 +61,7 @@ public sealed partial class AuditViewModel : PagedViewModel
             {
                 Rows = page.Entries.Select(x => new AuditRow(DateTime.SpecifyKind(x.OccurredUtc, DateTimeKind.Utc),
                     x.OperatorId, x.Action, x.Outcome, x.RequestId, x.OperationId)).ToArray();
-                Notice = "Starší TControl • posledních 100 událostí bez filtrů";
+                Notice = "Starší Orchestrator • posledních 100 událostí bez filtrů";
             };
         });
 

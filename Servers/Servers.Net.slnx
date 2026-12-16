@@ -1,6 +1,11 @@
 <Solution>
   <Folder Name="/Shared/">
     <Project Path="FourOpen.Mail/FourOpen.Mail.csproj" />
+    <Project Path="FourOpen.Monitoring/FourOpen.Monitoring.csproj" />
+  </Folder>
+  <Folder Name="/Log/">
+    <Project Path="TLogSvr.Net/TLog.Server/TLog.Server.csproj" />
+    <Project Path="TLogSvr.Net/TLog.Server.Tests/TLog.Server.Tests.csproj" />
   </Folder>
   <Folder Name="/Login/">
     <Project Path="TLoginSvr.Net/TLogin.Protocol/TLogin.Protocol.csproj" />
@@ -33,13 +38,24 @@
     <Project Path="TPatchSvr.Net/TPatch.Server/TPatch.Server.csproj" />
     <Project Path="TPatchSvr.Net/TPatch.Server.Tests/TPatch.Server.Tests.csproj" />
   </Folder>
-  <Folder Name="/Control/">
-    <Project Path="TControlSvr.Net/TControl.TestProcess/TControl.TestProcess.csproj" />
-    <Project Path="TControlSvr.Net/TControl.Protocol/TControl.Protocol.csproj" />
-    <Project Path="TControlSvr.Net/TControl.Protocol.Tests/TControl.Protocol.Tests.csproj" />
-    <Project Path="TControlSvr.Net/TControl.Data/TControl.Data.csproj" />
-    <Project Path="TControlSvr.Net/TControl.Data.Tests/TControl.Data.Tests.csproj" />
-    <Project Path="TControlSvr.Net/TControl.Server/TControl.Server.csproj" />
-    <Project Path="TControlSvr.Net/TControl.Server.Tests/TControl.Server.Tests.csproj" />
+  <Folder Name="/4OpenOrchestrator/">
+    <Project Path="4OpenOrchestrator/FourOpen.Orchestrator.Contracts/FourOpen.Orchestrator.Contracts.csproj" />
+    <Project Path="4OpenOrchestrator/FourOpen.Orchestrator.Core/FourOpen.Orchestrator.Core.csproj" />
+    <Project Path="4OpenOrchestrator/FourOpen.Orchestrator.Core.Tests/FourOpen.Orchestrator.Core.Tests.csproj" />
+    <Project Path="4OpenOrchestrator/FourOpen.Orchestrator.Data/FourOpen.Orchestrator.Data.csproj" />
+    <Project Path="4OpenOrchestrator/FourOpen.Orchestrator.Data.Tests/FourOpen.Orchestrator.Data.Tests.csproj" />
+    <Project Path="4OpenOrchestrator/FourOpen.Orchestrator.Docker/FourOpen.Orchestrator.Docker.csproj" />
+    <Project Path="4OpenOrchestrator/FourOpen.Orchestrator.GameCommands/FourOpen.Orchestrator.GameCommands.csproj" />
+    <Project Path="4OpenOrchestrator/FourOpen.Orchestrator.Host/FourOpen.Orchestrator.Host.csproj" />
+    <Project Path="4OpenOrchestrator/FourOpen.Orchestrator.Host.Tests/FourOpen.Orchestrator.Host.Tests.csproj" />
+    <Project Path="4OpenOrchestrator/FourOpen.Orchestrator.Planning/FourOpen.Orchestrator.Planning.csproj" />
+    <Project Path="4OpenOrchestrator/FourOpen.Orchestrator.Operations/FourOpen.Orchestrator.Operations.csproj" />
+    <Project Path="4OpenOrchestrator/FourOpen.Orchestrator.Persistence/FourOpen.Orchestrator.Persistence.csproj" />
+    <Project Path="4OpenOrchestrator/FourOpen.Orchestrator.Protocol/FourOpen.Orchestrator.Protocol.csproj" />
+    <Project Path="4OpenOrchestrator/FourOpen.Orchestrator.Protocol.Tests/FourOpen.Orchestrator.Protocol.Tests.csproj" />
+    <Project Path="4OpenOrchestrator/FourOpen.Orchestrator.Security/FourOpen.Orchestrator.Security.csproj" />
+    <Project Path="4OpenOrchestrator/FourOpen.Orchestrator.TestProcess/FourOpen.Orchestrator.TestProcess.csproj" />
   </Folder>
+  <Project Path="4OpenOrchestrator/FourOpen.Agent.Contracts/FourOpen.Agent.Contracts.csproj" />
+  <Project Path="4OpenAgent/FourOpen.Agent.Worker/FourOpen.Agent.Worker.csproj" />
 </Solution>

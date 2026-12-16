@@ -8,7 +8,7 @@ using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using FourOpen.Admin.Client;
 using FourOpen.Admin.Client.Discovery;
-using FourOpen.Control.Contracts.V2;
+using FourOpen.Orchestrator.Contracts.V2;
 using Xunit;
 
 [assembly: AvaloniaTestApplication(typeof(FourOpen.Admin.Desktop.Tests.TestApp))]
@@ -22,7 +22,7 @@ public static class TestApp
 
 public partial class WorkspaceTests
 {
-    private sealed class FakeResolver(bool multiple = false) : IControlServerResolver
+    private sealed class FakeResolver(bool multiple = false, AgentChoice[]? instances = null) : IControlServerResolver
     {
         public int Attempts { get; private set; }
         public string? DefaultProfile => multiple ? null : Profiles[0];
@@ -31,7 +31,7 @@ public partial class WorkspaceTests
         {
             Attempts++;
             return Task.FromResult(new DiscoveryResult(Profiles, profile == null ? null :
-                new DiscoveredServer(profile, new Uri("https://control.example.org/"))));
+                new DiscoveredServer(profile, new Uri("https://control.example.org/")) { Instances = instances ?? [] }));
         }
     }
 
@@ -42,8 +42,8 @@ public partial class WorkspaceTests
         public int Writes { get; private set; }
         public bool LoseReply { get; set; }
         public Task<SessionEnd> Completion { get; } = new TaskCompletionSource<SessionEnd>().Task;
-        public IReadOnlyList<string> Permissions { get; init; } =
-            ["items.search", "announcements.send", "announcements.send.all", "game.operations.read.own"];
+        public IReadOnlyList<string> Permissions { get; set; } =
+            ["services.read", "items.search", "announcements.send", "announcements.send.all", "game.operations.read.own"];
         public ClusterSnapshot? LiveSnapshot => Online ? new(1, DateTimeOffset.UtcNow, false,
             System.Collections.Immutable.ImmutableDictionary<byte, string>.Empty,
             System.Collections.Immutable.ImmutableDictionary<byte, string>.Empty,
@@ -87,8 +87,11 @@ public partial class WorkspaceTests
         public Guid OperatorId { get; init; } = Guid.NewGuid();
         public Uri Server { get; init; } = new("https://control.example.org/");
         public bool SupportsServicePlans { get; set; } = true;
+        public AgentTarget? ControlTarget { get; init; }
         public IReadOnlyList<byte>? AllowedServiceGroups { get; set; }
         public ServiceActionPlan? Reviewed;
+        public string? Rejection { get; init; }
+        public bool InvalidPlan { get; init; }
         public int Submissions;
         public int Reads;
         public ServiceActionReport? Saved;
@@ -105,24 +108,32 @@ public partial class WorkspaceTests
             }).ToImmutableDictionary(s => s.Id) };
         }
 
-        public Task<ServiceActionPlan> PreviewServiceActionAsync(ServiceActionQuery q, CancellationToken token)
+        public virtual Task<ServiceActionPlan> PreviewServiceActionAsync(ServiceActionQuery q, CancellationToken token)
         {
             var frame = ReadMonitoring();
             var group = q.ServiceId == 101 && q.Action == "Stop" && frame.Services[101].ControlMode == "Managed";
-            var targets = frame.Services.Values.Where(s => q.ServiceId == 0 || q.ServiceId == s.Id || group && s.GroupId == 1)
+            var world = frame.Services.GetValueOrDefault(q.ServiceId);
+            var impact = q.Agent != null && q.Action is "Stop" or "Restart" && world?.TypeId == (byte)InstanceServiceKind.World;
+            var targets = frame.Services.Values.Where(s => q.ServiceId == 0 || q.ServiceId == s.Id || group && s.GroupId == 1 ||
+                    impact && s.GroupId == world!.GroupId && s.TypeId == (byte)InstanceServiceKind.Map)
                 .OrderBy(s => s.Id).Select(s => new ServiceActionTarget(s.Id, s.Name, s.GroupId, s.StatusCode,
                     s.ControlMode == "Managed", s.RestartEnabled == true, s.RestartPersisted == true, s.LinkState == "Connected", 3,
-                    Guid.NewGuid(), Guid.NewGuid(),
-                    s.Id == 102 ? null : 125, frame.ServerNow)
-                    { Container = s.ControlMode == "Docker" ? s.HostLabel : null }).ToArray();
+                    s.Binding?.RegisteredId ?? Guid.NewGuid(), s.Binding?.ProcessIdentity ?? Guid.NewGuid(),
+                    s.Id == 102 || s.Activity != ServiceActivity.Players ? null :
+                        q.Agent == null ? 125u : frame.Samples.GetValueOrDefault(s.Id)?.Users, frame.ServerNow)
+                    {
+                        Container = s.ControlMode == "Docker" ? s.HostLabel : null, Activity = s.Activity,
+                        Connections = s.Activity == ServiceActivity.Connections ? frame.Samples.GetValueOrDefault(s.Id)?.Sessions : null
+                    }).ToArray();
             Reviewed = new(Guid.NewGuid(), frame.Cursor.ServerEpoch, frame.ServerNow.AddSeconds(30), q.ServiceId,
-                q.Action, q.Enabled, frame.AutoStart, group, targets, 45);
+                q.Action, q.Enabled, frame.AutoStart, group, targets, 45) { Agent = q.Agent, Automation = frame.Services.GetValueOrDefault(q.ServiceId)?.Automation };
             return Task.FromResult(Reviewed);
         }
 
-        public Task<Operation> ExecuteServiceActionAsync(ConfirmServiceAction cmd, CancellationToken token)
+        public virtual Task<Operation> ExecuteServiceActionAsync(ConfirmServiceAction cmd, CancellationToken token)
         {
             Submissions++;
+            if (Rejection != null) throw new ControlException(Rejection);
             var now = Frame!.ServerNow;
             var partial = Reviewed!.WholeGroup;
             Saved = new(new(cmd.OperationId, partial ? "Partial" : "Applied", null, partial ? "RestartNotPersisted" : null),
@@ -143,6 +154,7 @@ public partial class WorkspaceTests
         public Task<ServiceActionReport> GetServiceActionReportAsync(Guid id, CancellationToken token)
         {
             Reads++;
+            if (InvalidPlan) throw new ControlException("InvalidPlan");
             if (Missing) throw new ControlException("NotFound");
             Assert.Equal(Saved!.Result.OperationId, id);
             return Task.FromResult(Saved);
@@ -175,13 +187,22 @@ public partial class WorkspaceTests
         Assert.False(vm.Reviewing);
         await vm.ConfirmServiceCommand.ExecuteAsync(null);
         await vm.PreviewServiceCommand.ExecuteAsync("Reconnect");
-        session.Frame = session.Frame! with { Generation = 2 };
+        session.Generation = 2;
+        session.Frame = session.Frame! with { Generation = session.Generation };
         await vm.Tick();
         Assert.False(vm.Reviewing);
+        Assert.Null(vm.Services.Selected);
+        Assert.True(vm.InspectTarget(101));
         await vm.PreviewServiceCommand.ExecuteAsync("Stop");
+        Assert.True(vm.Reviewing);
         session.Frame = session.Frame! with { ServerNow = session.Frame.ServerNow.AddSeconds(31) };
         await vm.Tick();
         Assert.False(vm.Reviewing);
+        Assert.True(vm.ReviewExpired);
+        Press(window, PhysicalKey.Escape);
+        Assert.True(vm.ManagingService);
+        Press(window, PhysicalKey.Escape);
+        Assert.False(vm.PanelOpen);
         await vm.PreviewServiceCommand.ExecuteAsync("AutoStart");
         Assert.True(vm.Reviewing);
         session.Online = false;
@@ -244,7 +265,7 @@ public partial class WorkspaceTests
         await vm.ConfirmServiceCommand.ExecuteAsync(null);
         await vm.Tick();
         var f = session.Frame!;
-        var sample = new FourOpen.Control.Contracts.V2.ServiceSample(101, f.ServerNow, 1, 0, 0, 0, null, 2, 0, null);
+        var sample = new FourOpen.Orchestrator.Contracts.V2.ServiceSample(101, f.ServerNow, 1, 0, 0, 0, null, 2, 0, null);
         session.Frame = f with { Services = f.Services.SetItem(101, f.Services[101] with { LinkGeneration = 4 }),
             Samples = f.Samples.SetItem(101, sample with { LinkGeneration = 3 }) };
         await vm.Tick();
@@ -266,7 +287,7 @@ public partial class WorkspaceTests
         Assert.True(vm.Live);
         Assert.False(vm.CanAuto);
         Assert.False(vm.CanStop);
-        Assert.Contains("preview.7", vm.StopHint);
+        Assert.Contains("aktualizujte Orchestrator", vm.StopHint);
         await vm.PreviewServiceCommand.ExecuteAsync("Stop");
         Assert.Null(session.Reviewed);
         await vm.Close();
@@ -323,7 +344,7 @@ public partial class WorkspaceTests
             .Select(s => s with { ControlMode = "Managed", StatusCode = 4, LinkGeneration = 7,
                 MachineId = 2, ConnectedAtUtc = now.AddHours(-1) }).ToImmutableDictionary(s => s.Id);
         var samples = services.Values.ToImmutableDictionary(s => s.Id, s =>
-            new FourOpen.Control.Contracts.V2.ServiceSample(s.Id,
+            new FourOpen.Orchestrator.Contracts.V2.ServiceSample(s.Id,
                 now.AddSeconds(s.Id switch { 202 => -180, 201 => -120, _ => -1 }),
                 1, s.Id switch { 101 => 248, 102 => 0, 103 => 120, 202 => 128, _ => 36 },
                 1, 154, now, 9, 1, now) { LinkGeneration = 7 });
@@ -409,15 +430,21 @@ public partial class WorkspaceTests
         var list = window.GetVisualDescendants().OfType<ListBox>().Single(x => x.Name == "ServiceList");
         Assert.Equal(200, list.ItemCount);
         Assert.InRange(list.GetVisualDescendants().OfType<ListBoxItem>().Count(), 1, 30);
-        list.SelectedIndex = 179;
         list.ScrollIntoView(179);
+        window.UpdateLayout();
+        Assert.NotNull(list.ContainerFromIndex(179));
+        list.SelectedIndex = 179;
+        Dispatcher.UIThread.RunJobs();
         window.UpdateLayout();
         var selected = list.SelectedItem;
         Assert.NotNull(selected);
         await vm.Tick();
         window.UpdateLayout();
         Assert.Same(selected, list.SelectedItem);
-        Assert.NotNull(list.ContainerFromIndex(179));
+        var rail = window.GetVisualDescendants().OfType<ItemsControl>().Single(c => c.Name == "RailItems" && c.IsEffectivelyVisible);
+        Assert.Equal(200, rail.ItemCount);
+        Assert.InRange(rail.GetRealizedContainers().Count(), 1, 30);
+        Assert.NotNull(rail.ContainerFromItem(selected));
         vm.Services.Query = "Map 180";
         Assert.Same(selected, Assert.Single(vm.Services.Rows));
         window.Close();
@@ -533,17 +560,28 @@ public partial class WorkspaceTests
         window.Show();
         var session = new FakeSession();
         await vm.Attach(session);
-        var menu = window.FindControl<ListBox>("Navigation")!;
+        Assert.True(window.FindControl<ApplicationShell>("NavigationBar")!.IsEffectivelyVisible);
+        MenuFlyout OpenTools()
+        {
+            ClickDomain(window, "modules");
+            var button = Assert.Single(window.GetVisualDescendants().OfType<Button>(), b => b.Name == "modules");
+            var flyout = Assert.IsType<MenuFlyout>(button.Flyout);
+            Assert.True(flyout.IsOpen);
+            return flyout;
+        }
+        var tools = OpenTools();
+        Assert.Contains(tools.Items.OfType<MenuItem>(), x => x.Name == "goto_module1");
+        tools.Hide();
         var views = new[] { "ServicesView", "ItemsView", "AnnouncementView", "HistoryView" };
         for (var i = 0; i < views.Length; i++)
         {
-            menu.SelectedIndex = i;
+            vm.OpenModule(i);
             window.UpdateLayout();
             Assert.Equal(i, vm.Page);
             foreach (var name in views)
                 Assert.Equal(views[i] == name, window.FindControl<Grid>(name)!.IsEffectivelyVisible);
         }
-        menu.SelectedIndex = 0;
+        vm.OpenModule(0);
         vm.Services.Query = "rELay";
         Assert.Equal("Relay 01", Assert.Single(vm.Services.Rows).Name);
         vm.Services.Query = "Jih";
@@ -552,7 +590,7 @@ public partial class WorkspaceTests
         Assert.Empty(vm.Services.Rows);
         vm.Services.Query = "";
         Render(window, "services-small");
-        menu.SelectedIndex = 2;
+        vm.OpenModule(2);
         vm.AnnouncementGroup = vm.TargetGroups.First();
         vm.Text = "Restart serveru za 15 minut.";
         await vm.PreviewCommand.ExecuteAsync(null);
@@ -566,10 +604,15 @@ public partial class WorkspaceTests
         await vm.LogoutCommand.ExecuteAsync(null);
         await vm.Attach(new FakeSession { Permissions = ["services.read"] });
         Render(window, "restricted-small");
-        Assert.Equal(0, menu.SelectedIndex);
-        Assert.False(window.FindControl<ListBoxItem>("ItemsPage")!.IsEffectivelyEnabled);
-        Assert.False(window.FindControl<ListBoxItem>("AnnouncementPage")!.IsEffectivelyEnabled);
-        Assert.False(window.FindControl<ListBoxItem>("HistoryPage")!.IsEffectivelyEnabled);
+        tools = OpenTools();
+        Assert.DoesNotContain(tools.Items.OfType<MenuItem>(), x => x.Name is "goto_module1" or "goto_module2" or "goto_module3");
+        tools.Hide();
+        foreach (var page in new[] { 1, 2, 3 })
+        {
+            Assert.False(vm.Allowed(page));
+            vm.OpenModule(page);
+            Assert.Equal(0, vm.Page);
+        }
         window.Close();
     }
 

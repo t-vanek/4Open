@@ -1,11 +1,11 @@
 using FourOpen.Admin.Client;
-using FourOpen.Control.Contracts.V2;
+using FourOpen.Orchestrator.Contracts.V2;
 
 namespace FourOpen.Admin.Desktop;
 
 // One per authenticated workspace. Tracking can only read, never re-submit a command.
 internal sealed class OperationTracker(ServiceJournal journal, IServiceManagement api,
-    Action<ServiceActionReport, MonitoringFrame> display, Action<Guid> unverified) : IDisposable
+    Action<ServiceActionReport, MonitoringFrame> display, Action<Guid> unverified, Action<Guid> invalidPlan) : IDisposable
 {
     private sealed class Watch
     {
@@ -57,6 +57,12 @@ internal sealed class OperationTracker(ServiceJournal journal, IServiceManagemen
                 if (frame.ServerNow < watch.Next) continue;
                 ServiceActionReport details;
                 try { details = await api.GetServiceActionReportAsync(id, token); }
+                catch (ControlException ex) when (ex.Code == "InvalidPlan")
+                {
+                    if (!Current() || _watch.GetValueOrDefault(id) != watch) return;
+                    invalidPlan(id);
+                    continue;
+                }
                 catch (Exception)
                 {
                     if (!Current() || _watch.GetValueOrDefault(id) != watch) return;

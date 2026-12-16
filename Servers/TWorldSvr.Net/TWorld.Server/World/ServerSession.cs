@@ -12,6 +12,9 @@ public sealed class ServerSession
 {
     public ServerSession(PacketConnection conn) => Conn = conn;
 
+    // Scoped to this World process. A reconnect reusing WId gets a new generation.
+    private static long _lastGeneration;
+    public long Generation { get; } = Interlocked.Increment(ref _lastGeneration);
     public PacketConnection Conn { get; }
     public ushort WId { get; set; }
     public HashSet<byte> Channels { get; } = new();

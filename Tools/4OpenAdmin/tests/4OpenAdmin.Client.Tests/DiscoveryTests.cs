@@ -1,3 +1,4 @@
+using FourOpen.Orchestrator.Contracts.V2;
 using System.Net;
 using System.Text;
 using System.Web;
@@ -33,6 +34,22 @@ public sealed class DiscoveryTests
         Func<string, CancellationToken, Task<ControlServerResolver.Target[]>>? dns = null, int timeoutMs = 3000)
         => new(config ?? new([Production]), http, dns ?? ((_, _) => throw new InvalidOperationException()),
             TimeSpan.FromMilliseconds(timeoutMs));
+
+    [Fact]
+    public async Task TrustedInstancesAreCopiedAndAmbiguousNamesOrIdsRejected()
+    {
+        var a = new AgentChoice(new("lab", Guid.NewGuid(), 1281), "Praha");
+        var b = new AgentChoice(new("lab", Guid.NewGuid(), 1282), "Brno");
+        using var http = new HttpClient(new Handler(_ => Json(Metadata)));
+        var profile = Production with { Instances = [a, b] };
+        var resolver = Resolver(http, new([profile]));
+        profile.Instances[0] = b;
+        var server = (await resolver.DiscoverAsync()).Server!;
+        Assert.Equal(a, server.Instances[0]);
+        foreach (var invalid in new[] { b with { Name = "praha" }, b with { Target = a.Target },
+            b with { Target = b.Target with { EnvironmentId = "prod" } } })
+            Assert.Throws<DiscoveryException>(() => Resolver(http, new([Production with { Instances = [a, invalid] }])));
+    }
 
     [Fact]
     public async Task MultipleProfilesRequireSelectionBeforeAnyRequest()

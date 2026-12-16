@@ -57,7 +57,9 @@ services:
     restart: unless-stopped
 
   loginsvr:
-    build: ./Servers/TLoginSvr.Net
+    build:
+      context: ./Servers
+      dockerfile: TLoginSvr.Net/Dockerfile
     container_name: araz-loginsvr
     depends_on:
       mssql-importer:
@@ -125,7 +127,9 @@ services:
     restart: unless-stopped
 
   patchsvr:
-    build: ./Servers/TPatchSvr.Net
+    build:
+      context: ./Servers
+      dockerfile: TPatchSvr.Net/Dockerfile
     container_name: araz-patchsvr
     depends_on:
       mssql-importer:
@@ -145,7 +149,7 @@ services:
     restart: unless-stopped
 
   controlsvr:
-    build: ./Servers/TControlSvr.Net
+    build: ./Servers/4OpenOrchestrator
     container_name: araz-controlsvr
     depends_on:
       mssql-importer:

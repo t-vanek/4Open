@@ -8,7 +8,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using FourOpen.Admin.Client;
 using Xunit;
-using Sample = FourOpen.Control.Contracts.V2.ServiceSample;
+using Sample = FourOpen.Orchestrator.Contracts.V2.ServiceSample;
 
 namespace FourOpen.Admin.Desktop.Tests;
 
@@ -144,6 +144,7 @@ public partial class WorkspaceTests
         Assert.Same(world, view.Selected);
         Assert.True(vm.Reviewing);
         Assert.Same(rows, vm.ReviewRows);
+        Assert.Equal("150", Assert.Single(rows, r => r.Stopping).Players);
         Assert.Contains("World 01", Assert.Single(rows, r => r.Stopping).Service);
 
         session.Frame = session.Frame with
@@ -206,29 +207,23 @@ public partial class WorkspaceTests
         window.UpdateLayout();
         var list = window.GetVisualDescendants().OfType<ListBox>().Single(x => x.Name == "ServiceList");
         var selected = vm.Services.Rows[1];
+        var header = window.GetVisualDescendants().OfType<Button>().Single(x => x.Name == "SortPlayers");
+        ClickDomain(window, "SortPlayers");
+        Assert.Equal("Hráči ↑", header.Content);
+        Assert.Same(selected, vm.Services.Rows[0]);
         list.SelectedItem = selected;
+        window.UpdateLayout();
+        Assert.False(header.IsEffectivelyVisible);
+        Assert.Equal(0, list.SelectedIndex);
         var selectionChanges = 0;
         vm.Services.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(ServicesViewModel.Selected)) selectionChanges++;
         };
-        var header = window.GetVisualDescendants().OfType<Button>().Single(x => x.Name == "SortPlayers");
-        void Click()
-        {
-            window.UpdateLayout();
-            var point = header.TranslatePoint(new Point(18, 18), window)!.Value;
-            window.MouseMove(point, RawInputModifiers.None);
-            window.MouseDown(point, MouseButton.Left, RawInputModifiers.None);
-            window.MouseUp(point, MouseButton.Left, RawInputModifiers.None);
-            Dispatcher.UIThread.RunJobs();
-            window.UpdateLayout();
-            Assert.Same(selected, vm.Services.Selected);
-            Assert.Same(selected, list.SelectedItem);
-        }
-        Click();
-        Assert.Equal("Hráči ↑", header.Content);
-        Assert.Equal(0, list.SelectedIndex);
-        Click();
+        vm.Services.SortCommand.Execute(ServiceColumn.Players);
+        Assert.Equal("Hráči ↓", header.Content);
+        Assert.Same(selected, vm.Services.Selected);
+        Assert.Same(selected, list.SelectedItem);
         Assert.Equal(2, list.SelectedIndex);
         var group = window.GetVisualDescendants().OfType<ComboBox>().Single(x => x.Name == "GroupingBox");
         group.SelectedIndex = 1;

@@ -1,0 +1,28 @@
+{
+  "Profiles": [
+    {
+      "Name": "4Open Lab",
+      "Issuers": [
+        "https://control.example.org/"
+      ],
+      "Instances": [
+        {
+          "Target": {
+            "EnvironmentId": "lab",
+            "NodeId": "1b198c0c-2a06-4ded-bba4-b68230959d09",
+            "ServiceId": 1281
+          },
+          "Name": "Praha-01"
+        },
+        {
+          "Target": {
+            "EnvironmentId": "lab",
+            "NodeId": "31f25514-62fa-4d4b-ad82-830b3d051475",
+            "ServiceId": 1282
+          },
+          "Name": "Brno-02"
+        }
+      ]
+    }
+  ]
+}

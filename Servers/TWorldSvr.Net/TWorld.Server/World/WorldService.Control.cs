@@ -48,6 +48,27 @@ public sealed partial class WorldService
         w.WriteUInt32((uint)_state.Servers.Count);
         w.WriteUInt32((uint)_state.Characters.Count);
         w.WriteUInt32((uint)_state.ActiveUsers.Count);
+        // Old control peers receive the original four DWORDs, byte for byte.
+        var format = r.Remaining == sizeof(uint) ? r.ReadUInt32() : 0;
+        if (format is Proto.MapRegistrationV1 or Proto.MapChannelsV1)
+        {
+            const byte mapType = 4; // SVRGRP_MAPSVR in the high byte of WId.
+            var maps = _state.Servers.Values.Where(s => s.ServerType == mapType).OrderBy(s => s.ServerId).ToArray();
+            // Count each character once, even during a handoff with multiple connections.
+            Span<uint> players = stackalloc uint[256];
+            players.Clear();
+            foreach (var character in _state.Characters.Values) players[character.MainId]++;
+            w.WriteUInt32(format).WriteUInt16((ushort)maps.Length);
+            Span<byte> bits = stackalloc byte[32];
+            foreach (var map in maps)
+            {
+                w.WriteByte(map.ServerId).WriteUInt32(players[map.ServerId]).WriteInt64(map.Generation);
+                if (format != Proto.MapChannelsV1) continue;
+                bits.Clear();
+                foreach (var id in map.Channels) bits[id / 8] |= (byte)(1 << (id % 8));
+                foreach (var value in bits) w.WriteByte(value);
+            }
+        }
         session.Send(w.ToArray());
     }
 

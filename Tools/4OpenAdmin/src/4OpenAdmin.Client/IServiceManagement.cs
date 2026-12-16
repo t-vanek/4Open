@@ -1,10 +1,11 @@
-using FourOpen.Control.Contracts.V2;
+using FourOpen.Orchestrator.Contracts.V2;
 
 namespace FourOpen.Admin.Client;
 
 public interface IServiceManagement
 {
     bool SupportsServicePlans { get; }
+    AgentTarget? ControlTarget => null;
     IReadOnlyList<byte>? AllowedServiceGroups => null;
     bool AllowsServiceGroup(byte? group) =>
         AllowedServiceGroups is not { } allowed || group.HasValue && allowed.Contains(group.Value);

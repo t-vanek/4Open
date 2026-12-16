@@ -3,7 +3,7 @@ using System.Collections.Immutable;
 using System.Net.NetworkInformation;
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
-using FourOpen.Control.Contracts.V2;
+using FourOpen.Orchestrator.Contracts.V2;
 using Microsoft.AspNetCore.Http.Connections;
 using Microsoft.AspNetCore.Http.Connections.Client;
 using Microsoft.AspNetCore.SignalR.Client;
@@ -15,8 +15,10 @@ public sealed class ControlException(string code) : Exception(code)
     public string Code { get; } = code;
 }
 
+public delegate Task<AgentChoice> SelectAgentAsync(IReadOnlyList<AgentChoice> nodes, CancellationToken token);
+
 /// <summary>One authenticated WebSocket. A command is never replayed by the reconnect loop.</summary>
-public sealed class AdminSessionV2 : IDesktopAdminSession, IServiceManagement, IServiceHistory, IAuditReader, IConnectionDiagnostics, IOperatorSecurity
+public sealed class AdminSessionV2 : IDesktopAdminSession, IServiceManagement, IServiceHistory, IAuditReader, IConnectionDiagnostics, IOperatorSecurity, IAgentDiagnostics, IRealmReader, IInstanceReader, IInfrastructureReader
 {
     private readonly HubConnection _hub;
     private readonly Lock _gate = new();
@@ -83,15 +85,15 @@ public sealed class AdminSessionV2 : IDesktopAdminSession, IServiceManagement, I
     public SessionDiagnostics Diagnostics => _diagnostics.Snapshot(new(_success + _failed + _pending,
         0, 0, _success, _failed, 0, _pending, null));
 
-    public static async Task<AdminSessionV2> SignInAsync(Uri server, CancellationToken token = default)
+    public static async Task<AdminSessionV2> SignInAsync(Uri server, CancellationToken token = default, SelectAgentAsync? select = null)
     {
         var grant = await BrowserLogin.AuthorizeAsync(server, token);
         var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(15) };
-        return await ConnectWithRenewal(server, grant, client, null, token);
+        return await ConnectWithRenewal(server, grant, client, null, token, select);
     }
 
     internal static async Task<AdminSessionV2> ConnectWithRenewal(Uri server, BrowserLogin.Grant grant,
-        HttpClient client, Action<HttpConnectionOptions>? configure, CancellationToken token)
+        HttpClient client, Action<HttpConnectionOptions>? configure, CancellationToken token, SelectAgentAsync? select = null, AgentTarget? initial = null)
     {
         try
         {
@@ -101,7 +103,7 @@ public sealed class AdminSessionV2 : IDesktopAdminSession, IServiceManagement, I
                 var latest = Volatile.Read(ref issued);
                 if (DateTimeOffset.UtcNow >= latest.Expires) throw new IOException("Waiting for token renewal.");
                 return Task.FromResult<string?>(latest.Grant.Access);
-            }, configure, token);
+            }, configure, token, select: select, initial: initial);
             session._renewal = session.Renew(client, server, () => Volatile.Read(ref issued), value => Volatile.Write(ref issued, value));
             return session;
         }
@@ -291,14 +293,18 @@ public sealed class AdminSessionV2 : IDesktopAdminSession, IServiceManagement, I
     public static Task<AdminSessionV2> ConnectAsync(Uri server, Func<Task<string?>> accessToken,
         bool messagePack, CancellationToken token = default) => ConnectAsync(server, accessToken, null, token, messagePack);
 
+    public static Task<AdminSessionV2> ConnectToAgentAsync(Uri server, Func<Task<string?>> accessToken,
+        SelectAgentAsync select, CancellationToken token = default) =>
+        ConnectAsync(server, accessToken, null, token, select: select);
+
     internal static async Task<AdminSessionV2> ConnectAsync(Uri server, Func<Task<string?>> accessToken,
-        Action<HttpConnectionOptions>? configure, CancellationToken token, bool messagePack = true)
+        Action<HttpConnectionOptions>? configure, CancellationToken token, bool messagePack = true, SelectAgentAsync? select = null, AgentTarget? initial = null)
     {
         var session = new AdminSessionV2(server, accessToken, configure, messagePack);
         try
         {
             await session._hub.StartAsync(token);
-            await session.Open(token);
+            await session.Open(token, select, initial);
             lock (session._gate) session._link.Opened();
             if (!OperatingSystem.IsBrowser())
             {
@@ -361,23 +367,38 @@ public sealed class AdminSessionV2 : IDesktopAdminSession, IServiceManagement, I
         _hub.On<EndNotice>("SessionEnded", _ => End(SessionEnd.RemoteClosed));
     }
 
-    private async Task Open(CancellationToken token)
+    public AgentChoice? SelectedAgent => _session?.SelectedAgent;
+
+    private async Task Open(CancellationToken token, SelectAgentAsync? select = null, AgentTarget? initial = null)
     {
+        var target = _session?.SelectedAgent?.Target ?? initial;
         Task<OpenedSession> Handshake(OpenedSession? previous)
         {
             var id = Guid.NewGuid();
             return Call<OpenedSession>("OpenSession", id,
-                new OpenSessionRequest(id, 2, previous?.SessionId, previous?.ResumeProof), token, true);
+                new OpenSessionRequest(id, 2, previous?.SessionId, previous?.ResumeProof) { Target = target, SupportsAgentControl = true, SupportsAgentAutomation = true }, token, true);
         }
         var previous = _session;
         OpenedSession opened;
         try { opened = await Handshake(previous); }
+        catch (ControlException ex) when (ex.Code == "AgentSelectionRequired" && previous == null && target == null)
+        {
+            var id = Guid.NewGuid();
+            var directory = await Call<AgentDirectory>(nameof(IAdminHubV2.ListAgentNodes), id, new Query(id), token, true);
+            if (directory.Nodes is not { Length: > 0 and <= 255 } nodes) throw new ControlException("Forbidden");
+            var selected = nodes.Length == 1 ? nodes[0] : select == null ? throw new ControlException("AgentSelectionRequired")
+                : await select(Array.AsReadOnly(nodes), token);
+            if (selected == null || !nodes.Contains(selected)) throw new ControlException("Forbidden");
+            target = selected.Target;
+            opened = await Handshake(null);
+        }
         catch (ControlException ex) when (ex.Code == "SessionExpired" && previous != null && previous.OperatorId != Guid.Empty)
         {
             // Host restart or expired reservation. Only the authenticated operator can open a fresh session.
             opened = await Handshake(null);
         }
-        if (previous != null && previous.OperatorId != opened.OperatorId) throw new ControlException("Forbidden");
+        if (target != opened.SelectedAgent?.Target || previous != null && previous.OperatorId != opened.OperatorId)
+            throw new ControlException("Forbidden");
         lock (_gate)
         {
             if (Completion.IsCompleted || _disposed != 0 || _lost.Task.IsCompleted) throw new ControlException("Disconnected");
@@ -603,6 +624,7 @@ public sealed class AdminSessionV2 : IDesktopAdminSession, IServiceManagement, I
         return Call<GameOperation>("GetGameOperation", id, new OperationQuery(id, operation), token);
     }
 
+    public AgentTarget? ControlTarget => SelectedAgent?.Target;
     public bool SupportsServicePlans => _session?.SupportsServicePlans == true && OperatorId != Guid.Empty;
     public IReadOnlyList<byte>? AllowedServiceGroups => _session?.AllowedServiceGroups;
     public Guid OperatorId => _session?.OperatorId ?? Guid.Empty;
@@ -614,10 +636,29 @@ public sealed class AdminSessionV2 : IDesktopAdminSession, IServiceManagement, I
         if (ReadMonitoring().Source != MonitoringSource.Live) throw new ControlException("MonitoringStale");
     }
 
-    public Task<ServiceActionPlan> PreviewServiceActionAsync(ServiceActionQuery query, CancellationToken token = default)
+    public async Task<ServiceActionPlan> PreviewServiceActionAsync(ServiceActionQuery query, CancellationToken token = default)
     {
         RequireServicePlans();
-        return Call<ServiceActionPlan>("PreviewServiceAction", query.RequestId, query, token);
+        var target = ControlTarget;
+        if (target != null)
+        {
+            var frame = ReadMonitoring();
+            if (query.Agent != null && query.Agent != target ||
+                !frame.Services.TryGetValue(query.ServiceId, out var service) ||
+                service.Binding is not { Driver: ServiceDriver.Agent, RegisteredId: Guid registered } binding ||
+                binding.NodeId != target.NodeId || !binding.Supports(query.Action) ||
+                query.RegisteredId != null && query.RegisteredId != registered ||
+                frame.AgentFor(service) is not { Link: AgentLink.Live } report ||
+                report.ControllableIdentity != binding.ProcessIdentity || report.RegisteredId != registered)
+                throw new ControlException("TargetChanged");
+            query = query with { Agent = target, RegisteredId = registered };
+        }
+        var plan = await Call<ServiceActionPlan>("PreviewServiceAction", query.RequestId, query, token);
+        if (plan.Agent != target || ControlTarget != target || target != null &&
+            (plan.ServiceId != query.ServiceId || plan.Action != query.Action || plan.Enabled != query.Enabled || plan.Automatic ||
+             plan.Targets.FirstOrDefault()?.Lifecycle != query.RegisteredId))
+            throw new ControlException("TargetChanged");
+        return plan;
     }
 
     public Task<Operation> ExecuteServiceActionAsync(ConfirmServiceAction command, CancellationToken token = default)
@@ -639,6 +680,100 @@ public sealed class AdminSessionV2 : IDesktopAdminSession, IServiceManagement, I
         var id = Guid.NewGuid();
         return Read<T>(method, id, new OperationQuery(id, operation), token);
     }
+
+    public bool SupportsRealms => _session?.SupportsRealms == true;
+
+    public bool AllowsRealmGroup(byte group)
+    {
+        lock (_gate)
+        {
+            if (_session == null) return false;
+            // Group visibility can change during the session. Use the latest authorized snapshot.
+            return _session.SelectedAgent != null
+                ? _state?.Groups.Any(g => g.Id == group) == true
+                : ((IServiceManagement)this).AllowsServiceGroup(group);
+        }
+    }
+
+    public Task<RealmDirectory> GetRealmAsync(byte group, CancellationToken token = default)
+    {
+        if (!SupportsRealms) throw new ControlException("UpgradeRequired");
+        var query = new RealmQuery(Guid.NewGuid(), group);
+        return Call<RealmDirectory>(nameof(IAdminHubV2.GetRealm), query.RequestId, query, token);
+    }
+
+    public bool SupportsInstance => _session?.SupportsInstance == true;
+
+    public bool SupportsInfrastructure => SupportsInstance;
+
+    public Task<InstanceSnapshot> GetInstanceAsync(CancellationToken token = default) =>
+        ReadDomain<InstanceSnapshot>(nameof(IAdminHubV2.GetInstance), ValidateInstance, token);
+
+    public async Task<InstanceOverview> GetInstanceOverviewAsync(CancellationToken token = default)
+    {
+        if (_session?.SupportsDomainViews != true) return InstanceOverview.From(await GetInstanceAsync(token));
+        return await ReadDomain<InstanceOverview>(nameof(IAdminHubV2.GetInstanceOverview), (result, target, _) =>
+        {
+            CheckTarget(result.Instance.InstanceId, result.Instance.EnvironmentId, result.Agent, target);
+            return result;
+        }, token);
+    }
+
+    public async Task<InfrastructureOverview> GetInfrastructureAsync(CancellationToken token = default)
+    {
+        if (_session?.SupportsDomainViews != true)
+        {
+            var legacy = await GetInstanceAsync(token);
+            return new(legacy.Instance.EnvironmentId, legacy.Agent, legacy.CapturedAtUtc, legacy.Infrastructure);
+        }
+        return await ReadDomain<InfrastructureOverview>(nameof(IAdminHubV2.GetInfrastructure), (result, target, now) =>
+        {
+            CheckTarget(result.Agent.NodeId, result.EnvironmentId, result.Agent, target);
+            return result with { Sample = result.Current(now) };
+        }, token);
+    }
+
+    private async Task<T> ReadDomain<T>(string method, Func<T, AgentTarget?, DateTimeOffset, T> validate,
+        CancellationToken token) where T : class
+    {
+        OpenedSession session;
+        lock (_gate)
+        {
+            session = _session ?? throw new ControlException("Disconnected");
+            if (!session.SupportsInstance) throw new ControlException("InstanceUnavailable");
+        }
+        var id = Guid.NewGuid();
+        var result = await Call<T>(method, id, new Query(id), token);
+        lock (_gate)
+        {
+            if (!_live || _gap || !ReferenceEquals(_session, session)) throw new ControlException("Disconnected");
+            return validate(result, session.SelectedAgent?.Target, _monitor.Read(true).ServerNow);
+        }
+    }
+
+    private static void CheckTarget(Guid node, string environment, AgentObservation agent, AgentTarget? target)
+    {
+        if (node == Guid.Empty || node != agent.NodeId || target != null &&
+            (node != target.NodeId || environment != target.EnvironmentId || agent.ServiceId != target.ServiceId))
+            throw new ControlException("TargetChanged");
+    }
+
+    internal static InstanceSnapshot ValidateInstance(InstanceSnapshot result, AgentTarget? target, DateTimeOffset now)
+    {
+        CheckTarget(result.Instance.InstanceId, result.Instance.EnvironmentId, result.Agent, target);
+        var system = new InfrastructureOverview(result.Instance.EnvironmentId, result.Agent, result.CapturedAtUtc, result.Infrastructure);
+        return result with { Infrastructure = system.Current(now) };
+    }
+
+    public bool SupportsAgentDiagnostics => _session?.SupportsAgentDiagnostics == true;
+
+    public Task<AgentDiagnosticsPage> GetAgentDiagnosticsAsync(AgentDiagnosticsQuery query, CancellationToken token = default) =>
+        SupportsAgentDiagnostics ? Call<AgentDiagnosticsPage>(nameof(IAdminHubV2.GetAgentDiagnostics), query.RequestId, query, token)
+            : throw new ControlException("UpgradeRequired");
+
+    public Task<AgentProbeItem> RequestAgentProbeAsync(AgentProbeRequest request, CancellationToken token = default) =>
+        SupportsAgentDiagnostics ? Call<AgentProbeItem>(nameof(IAdminHubV2.RequestAgentProbe), request.RequestId, request, token)
+            : throw new ControlException("UpgradeRequired");
 
     public bool SupportsServiceHistory => _session?.SupportsServiceHistory == true;
     public bool SupportsSecurity => _session?.SupportsSecurity == true;

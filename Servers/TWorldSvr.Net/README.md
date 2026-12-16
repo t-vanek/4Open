@@ -84,7 +84,7 @@ allowed admin commands. A Map cannot become Control or send Control-only command
 messages are refused from Maps. Two existing in-game GM/corps CT messages remain allowed for registered
 Maps. Control's event and castle commands are explicitly allowed. Violations close the connection.
 
-Configure matching clients in [Map](../TMapSvr.Net/README.md) and [Control](../TControlSvr.Net/README.md).
+Configure matching clients in [Map](../TMapSvr.Net/README.md) and [4OpenOrchestrator](../4OpenOrchestrator/README.md).
 Upgrade all three binaries/configurations together: legacy plaintext links are refused. Loopback tests
 cover successful traffic, role/identity violations, unknown certificates, wrong server names/pins and
 plaintext connections. Restored SQL databases and Linux execution still require deployment validation.
@@ -118,7 +118,7 @@ TWorld is **accept-only** and speaks **server↔server, plaintext** (no RC4/XOR 
 server, which encrypts client traffic). Its peers are:
 
 - **TMapSvr** over the `MW_*` plane (`MW_BASE 0x9001`) — the main plane.
-- **TControlSvr** over `CT_*` (`0x9301`). (There is no `TRelaySvr` in this release, so the `RW_*` relay plane
+- **4OpenOrchestrator** over `CT_*` (`0x9301`). (There is no `TRelaySvr` in this release, so the `RW_*` relay plane
   is intentionally not ported.)
 
 It listens on **port 3815** (`DEF_WORLDPORT`). The wire framing is the same 16-byte TNetLib header as
@@ -375,7 +375,7 @@ docker compose up --build worldsvr
 ```
 
 Brings up SQL Server (if not already), then the world server on port **3815**. **It will boot, load the
-nation, and listen — but stay idle until a map server connects**, because TMap/TControl are the
+nation, and listen — but stay idle until a map server connects**, because TMap/Orchestrator are the
 C++ cluster and aren't part of this stack.
 
 ### Console executable

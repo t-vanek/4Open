@@ -3,7 +3,7 @@ using Avalonia.Headless.XUnit;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using FourOpen.Admin.Client;
-using FourOpen.Control.Contracts.V2;
+using FourOpen.Orchestrator.Contracts.V2;
 using Xunit;
 
 namespace FourOpen.Admin.Desktop.Tests;
@@ -24,6 +24,13 @@ public partial class WorkspaceTests
         var vm = new Workspace { EnvironmentName = "4Open • Test" };
         await vm.Attach(session);
         var view = vm.Services;
+        Assert.Equal(201u, view.PriorityService!.Id);
+        Assert.Equal("Prověřit spojení", view.PriorityAction);
+        session.Frame = failed with { Services = failed.Services.SetItem(201, failed.Services[201] with { LinkState = "Connected" }) };
+        await vm.Tick();
+        Assert.Equal(102u, view.PriorityService!.Id);
+        session.Frame = session.Frame with { Samples = f.Samples };
+        await vm.Tick();
         Assert.Equal(103u, view.PriorityService!.Id);
         Assert.Equal("Ke kontrole", view.PriorityService.VisibleStatus);
         Assert.Contains("Opravit uložení", view.PriorityService.Issue!.Next);
@@ -39,6 +46,8 @@ public partial class WorkspaceTests
         window.UpdateLayout();
         Assert.True(window.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "RepairRestart").IsEffectivelyVisible);
         view.CloseDetailCommand.Execute(null);
+        session.Frame = failed;
+        await vm.Tick();
         view.AllIssuesCommand.Execute(null);
         Assert.Equal(3, view.Rows.Count);
         window.Width = 860;
@@ -78,7 +87,7 @@ public partial class WorkspaceTests
         await vm.Tick();
         Assert.False(vm.Reviewing);
         Assert.False(vm.CanStart || vm.CanStop || vm.CanReconnect || vm.CanRestart || vm.CanAuto);
-        Assert.Contains("Spojení s TControlem přerušeno", view.Message);
+        Assert.Contains("Spojení s Orchestratorem přerušeno", view.Message);
         Assert.Contains("Připojuji se znovu na pozadí", view.Message);
         Assert.True(vm.SignedIn);
         Assert.Null(view.PriorityService);

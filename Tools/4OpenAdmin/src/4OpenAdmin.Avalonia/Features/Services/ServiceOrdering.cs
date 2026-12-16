@@ -87,7 +87,7 @@ public sealed partial class ServicesViewModel
             ServiceColumn.Link => By(r => r.Link, Names),
             ServiceColumn.Status => By(Severity),
             ServiceColumn.Reply => Metric(r => r.ReplyAgeTicks),
-            ServiceColumn.Players => Metric(r => r.Good ? r.Last?.Users : null),
+            ServiceColumn.Players => Metric(r => r.Good && r.ShowPlayers ? r.Last?.Users : null),
             ServiceColumn.Ping => Metric(r => r.Good ? r.Last?.PingMs : null),
             _ => rows
         };

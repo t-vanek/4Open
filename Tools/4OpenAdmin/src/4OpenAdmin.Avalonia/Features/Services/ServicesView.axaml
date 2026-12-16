@@ -21,7 +21,6 @@
       <Setter Property="BorderThickness" Value="0"/>
       <Setter Property="Cursor" Value="Hand"/>
       <Setter Property="Command" Value="{Binding SortCommand}"/>
-      <Setter Property="ToolTip.Tip" Value="Řazení sloupce · vzestupně, sestupně, výchozí pořadí"/>
     </Style>
     <Style Selector="Button.sort:pointerover /template/ ContentPresenter">
       <Setter Property="Foreground" Value="{DynamicResource Gold}"/>
@@ -146,10 +145,25 @@
     <Style Selector="Border.changing"><Setter Property="Background" Value="#1E3856"/></Style>
     <Style Selector="Border.badge.changing TextBlock"><Setter Property="Foreground" Value="#9FCAFF"/></Style>
     <Style Selector="TextBlock.graphTitle"><Setter Property="Foreground" Value="{DynamicResource Muted}"/><Setter Property="FontSize" Value="13"/><Setter Property="HorizontalAlignment" Value="Center"/></Style>
-    <Style Selector="d|ServicesView.compact Border.statIcon"><Setter Property="IsVisible" Value="False"/></Style>
+    <Style Selector="d|ServicesView.compact:not(.narrow) Border.statIcon"><Setter Property="IsVisible" Value="False"/></Style>
     <Style Selector="d|ServicesView.compact Button.stat"><Setter Property="Padding" Value="10,5"/></Style>
     <Style Selector="d|ServicesView.compact Button.stat TextBlock.value"><Setter Property="FontSize" Value="20"/></Style>
     <Style Selector="d|ServicesView.compact TextBlock.name"><Setter Property="FontSize" Value="14"/></Style>
+    <Style Selector="TextBlock.status"><Setter Property="Foreground" Value="{DynamicResource Muted}"/></Style>
+    <Style Selector="TextBlock.status.up, TextBlock.fact.active"><Setter Property="Foreground" Value="{DynamicResource Jade}"/></Style>
+    <Style Selector="TextBlock.status.warn"><Setter Property="Foreground" Value="{DynamicResource Amber}"/></Style>
+    <Style Selector="TextBlock.status.down"><Setter Property="Foreground" Value="{DynamicResource Danger}"/></Style>
+    <Style Selector="TextBlock.sectionTitle"><Setter Property="FontSize" Value="17"/><Setter Property="FontWeight" Value="SemiBold"/></Style>
+    <Style Selector="TextBlock.fact">
+      <Setter Property="FontSize" Value="13"/><Setter Property="TextAlignment" Value="Right"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+    <Style Selector="Button.related">
+      <Setter Property="HorizontalAlignment" Value="Stretch"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="Background" Value="Transparent"/><Setter Property="BorderThickness" Value="0,0,0,1"/>
+      <Setter Property="BorderBrush" Value="#203145"/><Setter Property="CornerRadius" Value="0"/>
+      <Setter Property="Padding" Value="8,12"/>
+    </Style>
   </UserControl.Styles>
   <Grid RowDefinitions="Auto,*">
     <StackPanel>
@@ -159,13 +173,15 @@
     <Border Name="ServiceFeedback" Classes="incident" IsVisible="{Binding Message, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
         <TextBlock Classes="incident" Text="{Binding Message}"/>
-        <Button Grid.Column="1" Classes="link" Command="{Binding DismissServiceMessageCommand}" Content="Zavřít"/>
+        <Button ContentTemplate="{d:IconLabel CloseIcon}" ToolTip.Tip="Skrýt zprávu o poslední akci."
+            Grid.Column="1" Classes="link" Command="{Binding DismissServiceMessageCommand}" Content="Zavřít"/>
       </Grid>
     </Border>
     <Border Background="{DynamicResource Raised}" Padding="16,6" IsVisible="{Binding SubmissionText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
         <TextBlock Text="{Binding SubmissionText}" TextWrapping="Wrap" FontSize="13"/>
-        <Button Grid.Column="1" Classes="link" Command="{Binding OpenSubmissionCommand}" Content="Zobrazit zásah"/>
+        <Button ContentTemplate="{d:IconLabel BookIcon}" ToolTip.Tip="Otevřít záznam o odeslaném zásahu."
+            Grid.Column="1" Classes="link" Command="{Binding OpenSubmissionCommand}" Content="Zobrazit zásah"/>
       </Grid>
     </Border>
     <Border Name="ResultWarning" Classes="incident" IsVisible="{Binding !!OperationWarning}">
@@ -175,18 +191,21 @@
           <TextBlock Text="{Binding OperationWarning.Context}" FontSize="13" TextWrapping="Wrap"/>
         </StackPanel>
         <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
-          <Button Name="OpenResultWarning" Content="Zobrazit zásah" Command="{Binding OpenOperationWarningCommand}"/>
-          <Button Classes="link" HorizontalAlignment="Center" MinHeight="24" FontSize="13" Content="{Binding Services.PriorityAction}"
+          <Button ContentTemplate="{d:IconLabel BookIcon}" ToolTip.Tip="Zobrazit výsledek zásahu a dopad na jednotlivé služby."
+              Name="OpenResultWarning" Content="Zobrazit zásah" Command="{Binding OpenOperationWarningCommand}"/>
+          <Button ContentTemplate="{d:IconLabel ArrowIcon}" ToolTip.Tip="Otevřít detail služby, která vyžaduje pozornost."
+              Classes="link" HorizontalAlignment="Center" MinHeight="24" FontSize="13" Content="{Binding Services.PriorityAction}"
                   IsVisible="{Binding Services.CombinedRestart}" Command="{Binding Services.OpenPriorityCommand}"/>
         </StackPanel>
       </Grid>
     </Border>
     </StackPanel>
-    <Grid Grid.Row="1" Margin="16,16,16,12" ColumnDefinitions="*,Auto">
-      <Grid Name="Overview" Classes="overview" DataContext="{Binding Services}" RowDefinitions="Auto,Auto,*,30">
+    <Grid Grid.Row="1" ColumnDefinitions="Auto,*">
+      <Grid Name="Overview" Grid.ColumnSpan="2" Margin="16,16,16,12" Classes="overview" DataContext="{Binding Services}" RowDefinitions="Auto,Auto,*,30">
         <StackPanel>
           <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="9" Margin="0,0,0,12">
-            <Button Grid.Column="0" Classes="stat" Classes.active="{Binding ShowingAll}" Command="{Binding ScopeCommand}" CommandParameter="all" AutomationProperties.Name="Všechny služby">
+            <Button ToolTip.Tip="Zobrazit všechny dostupné služby a zrušit filtry."
+                Grid.Column="0" Classes="stat" Classes.active="{Binding ShowingAll}" Command="{Binding ScopeCommand}" CommandParameter="all" AutomationProperties.Name="Všechny služby">
               <Grid ColumnDefinitions="Auto,*,Auto">
                 <Border Classes="statIcon" Background="#2608111D" CornerRadius="18" Width="36" Height="36" Margin="0,0,10,0">
                   <Path Classes="icon" Stroke="{DynamicResource Gold}" Data="{DynamicResource ServerIcon}" Width="19" Height="19"/>
@@ -197,7 +216,8 @@
                 </StackPanel>
               </Grid>
             </Button>
-            <Button Grid.Column="1" Classes="stat" IsEnabled="{Binding Live}" Classes.active="{Binding OnlyRunning}" Command="{Binding ScopeCommand}" CommandParameter="running" AutomationProperties.Name="V provozu">
+            <Button ToolTip.Tip="Zobrazit služby v provozu."
+                Grid.Column="1" Classes="stat" IsEnabled="{Binding Live}" Classes.active="{Binding OnlyRunning}" Command="{Binding ScopeCommand}" CommandParameter="running" AutomationProperties.Name="V provozu">
               <Grid ColumnDefinitions="Auto,*,Auto">
                 <Border Classes="statIcon" Background="#2608111D" CornerRadius="18" Width="36" Height="36" Margin="0,0,10,0">
                   <Path Classes="icon" Stroke="{DynamicResource Jade}" Data="M1 12L8 19 23 3" Width="19" Height="19"/>
@@ -208,7 +228,8 @@
                 </StackPanel>
               </Grid>
             </Button>
-            <Button Grid.Column="2" Classes="stat" IsEnabled="{Binding Live}" Classes.active="{Binding OnlyOutages}" Command="{Binding ScopeCommand}" CommandParameter="outages" AutomationProperties.Name="Výpadky">
+            <Button ToolTip.Tip="Zobrazit služby s výpadkem."
+                Grid.Column="2" Classes="stat" IsEnabled="{Binding Live}" Classes.active="{Binding OnlyOutages}" Command="{Binding ScopeCommand}" CommandParameter="outages" AutomationProperties.Name="Výpadky">
               <Grid ColumnDefinitions="Auto,*,Auto">
                 <Border Classes="statIcon" Background="#2608111D" CornerRadius="18" Width="36" Height="36" Margin="0,0,10,0">
                   <Path Classes="icon" Stroke="{DynamicResource Danger}" Data="M1 12H6L10 3 14 21 18 12H23" Width="19" Height="19"/>
@@ -219,7 +240,8 @@
                 </StackPanel>
               </Grid>
             </Button>
-            <Button Grid.Column="3" Classes="stat" IsEnabled="{Binding Live}" Classes.active="{Binding OnlyProblems}" Command="{Binding ScopeCommand}" CommandParameter="attention" AutomationProperties.Name="K řešení">
+            <Button ToolTip.Tip="Zobrazit služby, u kterých je potřeba zásah nebo kontrola."
+                Grid.Column="3" Classes="stat" IsEnabled="{Binding Live}" Classes.active="{Binding OnlyProblems}" Command="{Binding ScopeCommand}" CommandParameter="attention" AutomationProperties.Name="K řešení">
               <Grid ColumnDefinitions="Auto,*,Auto">
                 <Border Classes="statIcon" Background="#2608111D" CornerRadius="18" Width="36" Height="36" Margin="0,0,10,0">
                   <Path Classes="icon" Stroke="{DynamicResource Amber}" Data="M12 2L23 21H1Z M12 9V13 M12 16V17" Width="19" Height="19"/>
@@ -240,10 +262,14 @@
               <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
                 <TextBlock Classes="incident" Text="{Binding PriorityTitle}" ToolTip.Tip="{Binding PriorityService.Group}"/>
                 <TextBlock Text="{Binding PriorityService.Issue.Next}" TextWrapping="Wrap" FontSize="13" LineHeight="18"/>
+                <TextBlock Text="{Binding PriorityService.OtherIssues}" FontSize="12" Classes="caption"
+                           IsVisible="{Binding PriorityService.OtherIssues, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
               </StackPanel>
               <StackPanel Grid.Column="2" Spacing="3" VerticalAlignment="Center">
-                <Button Name="PriorityDetail" HorizontalAlignment="Stretch" Content="{Binding PriorityAction}" Command="{Binding OpenPriorityCommand}"/>
-                <Button Classes="link" HorizontalAlignment="Center" Padding="2,1" MinHeight="20" FontSize="12"
+                <Button ContentTemplate="{d:IconLabel ArrowIcon}" ToolTip.Tip="Otevřít službu a zobrazit doporučený postup."
+                    Name="PriorityDetail" HorizontalAlignment="Stretch" Content="{Binding PriorityAction}" Command="{Binding OpenPriorityCommand}"/>
+                <Button ToolTip.Tip="Zobrazit všechny služby s aktivním problémem."
+                    Classes="link" HorizontalAlignment="Center" Padding="2,1" MinHeight="20" FontSize="12"
                         Content="{Binding ActionCount}" IsVisible="{Binding ActionCount, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" Command="{Binding AllIssuesCommand}"/>
               </StackPanel>
             </Grid>
@@ -252,13 +278,15 @@
           <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8" Margin="0,0,0,12">
             <Border CornerRadius="8" Padding="3" Background="{DynamicResource Table}" BorderBrush="{DynamicResource Stroke}" BorderThickness="1">
               <StackPanel Orientation="Horizontal" Spacing="2">
-                <Button Classes="mode" Classes.active="{Binding !Topology}" Command="{Binding ViewCommand}" CommandParameter="list" Content="Přehled"/>
-                <Button Classes="mode" Classes.active="{Binding Topology}" Command="{Binding ViewCommand}" CommandParameter="topology" Name="TopologyMode">
+                <Button ContentTemplate="{d:IconLabel ListIcon}" ToolTip.Tip="Zobrazit služby v seznamu s možností řazení."
+                    Classes="mode" Classes.active="{Binding !Topology}" Command="{Binding ViewCommand}" CommandParameter="list" Content="Přehled"/>
+                <Button ToolTip.Tip="Prozkoumat závislosti a dopad výpadku vybrané služby."
+                    Classes="mode" Classes.active="{Binding Topology}" Command="{Binding ViewCommand}" CommandParameter="topology" Name="TopologyMode">
                   <StackPanel Orientation="Horizontal" Spacing="6"><Path Classes="kind" Data="{DynamicResource LinkIcon}"/><TextBlock Text="Topologie"/></StackPanel>
                 </Button>
               </StackPanel>
             </Border>
-            <TextBox Name="Search" Grid.Column="1" MaxWidth="310" HorizontalAlignment="Stretch" Text="{Binding Query}" Watermark="Hledat službu…" FontSize="13"
+            <TextBox Name="Search" Grid.Column="1" MaxWidth="310" HorizontalAlignment="Stretch" Text="{Binding Query}" Watermark="Hledat službu nebo instanci…" FontSize="13"
                      AutomationProperties.Name="Hledat službu" ToolTip.Tip="Ctrl+F · služba, stav, skupina, hostitel nebo ID"/>
             <ToggleButton Grid.Column="2" Name="FilterButton" Padding="10,4" AutomationProperties.Name="Filtry" ToolTip.Tip="Filtry a řazení">
               <StackPanel Orientation="Horizontal" Spacing="6">
@@ -275,17 +303,26 @@
         </StackPanel>
         <StackPanel Name="Filters" Grid.Row="1" Spacing="6" Margin="0,0,0,8" IsVisible="{Binding #FilterButton.IsChecked}">
           <Grid ColumnDefinitions="1.15*,*,*,1.15*" ColumnSpacing="6">
-            <ComboBox ItemsSource="{Binding Groups}" SelectedItem="{Binding Group}" AutomationProperties.Name="Skupina"/>
-            <ComboBox Grid.Column="1" ItemsSource="{Binding Types}" SelectedItem="{Binding Type}" AutomationProperties.Name="Typ služby"/>
-            <ComboBox Grid.Column="2" ItemsSource="{Binding States}" SelectedItem="{Binding State}" AutomationProperties.Name="Stav služby"/>
-            <ComboBox Grid.Column="3" Name="GroupingBox" ItemsSource="{Binding Groupings}" SelectedItem="{Binding Grouping}" AutomationProperties.Name="Seskupit služby"/>
+            <ComboBox ToolTip.Tip="Omezit seznam na vybranou skupinu služeb."
+                ItemsSource="{Binding Groups}" SelectedItem="{Binding Group}" AutomationProperties.Name="Skupina"/>
+            <ComboBox ToolTip.Tip="Vybrat typ služby, například World nebo Map."
+                Grid.Column="1" ItemsSource="{Binding Types}" SelectedItem="{Binding Type}" AutomationProperties.Name="Typ služby"/>
+            <ComboBox ToolTip.Tip="Zobrazit služby ve vybraném provozním stavu."
+                Grid.Column="2" ItemsSource="{Binding States}" SelectedItem="{Binding State}" AutomationProperties.Name="Stav služby"/>
+            <ComboBox ToolTip.Tip="Rozdělit seznam do skupin podle zvolené vlastnosti."
+                Grid.Column="3" Name="GroupingBox" ItemsSource="{Binding Groupings}" SelectedItem="{Binding Grouping}" AutomationProperties.Name="Seskupit služby"/>
           </Grid>
           <WrapPanel>
-            <Button Classes="link" Command="{Binding QuickFilterCommand}" CommandParameter="Bez odezvy" Content="{Binding TimeoutLabel}"/>
-            <Button Classes="link" Command="{Binding QuickFilterCommand}" CommandParameter="Odpojeno" Content="{Binding OfflineLabel}"/>
-            <Button Classes="link" Command="{Binding ShowUnverifiedCommand}" Content="{Binding UnverifiedLabel}"/>
-            <Button Classes="link" Content="{Binding Order.Process}" Command="{Binding SortCommand}" CommandParameter="{x:Static d:ServiceColumn.Process}"/>
-            <Button Classes="link" Content="{Binding Order.Link}" Command="{Binding SortCommand}" CommandParameter="{x:Static d:ServiceColumn.Link}"/>
+            <Button ContentTemplate="{d:IconLabel HistoryIcon}" ToolTip.Tip="Zobrazit služby, které neodpověděly včas. Dalším kliknutím filtr zrušíte."
+                Classes="link" Command="{Binding QuickFilterCommand}" CommandParameter="Bez odezvy" Content="{Binding TimeoutLabel}"/>
+            <Button ContentTemplate="{d:IconLabel OfflineIcon}" ToolTip.Tip="Zobrazit odpojené služby. Dalším kliknutím filtr zrušíte."
+                Classes="link" Command="{Binding QuickFilterCommand}" CommandParameter="Odpojeno" Content="{Binding OfflineLabel}"/>
+            <Button ContentTemplate="{d:IconLabel UnknownIcon}" ToolTip.Tip="Zobrazit služby, jejichž stav nelze ověřit."
+                Classes="link" Command="{Binding ShowUnverifiedCommand}" Content="{Binding UnverifiedLabel}"/>
+            <Button ContentTemplate="{d:IconLabel PulseIcon}" ToolTip.Tip="Seřadit služby podle stavu procesu."
+                Classes="link" Content="{Binding Order.Process}" Command="{Binding SortCommand}" CommandParameter="{x:Static d:ServiceColumn.Process}"/>
+            <Button ContentTemplate="{d:IconLabel LinkIcon}" ToolTip.Tip="Seřadit služby podle stavu spojení."
+                Classes="link" Content="{Binding Order.Link}" Command="{Binding SortCommand}" CommandParameter="{x:Static d:ServiceColumn.Link}"/>
           </WrapPanel>
         </StackPanel>
         <Border Grid.Row="2" Background="{DynamicResource Table}" BorderBrush="{DynamicResource Stroke}" BorderThickness="1" CornerRadius="10" ClipToBounds="True">
@@ -293,12 +330,18 @@
           <Grid RowDefinitions="36,*" IsVisible="{Binding !Topology}">
             <Border Background="{DynamicResource Raised}">
               <Grid ColumnDefinitions="*,Auto,146,Auto,68,76,28" Margin="16,0,16,0">
-                <Button Grid.Column="0" Name="SortName" Classes="sort" Classes.sorted="{Binding Order.ByName}" Content="{Binding Order.Name}" CommandParameter="{x:Static d:ServiceColumn.Name}"/>
-                <Button Grid.Column="1" Name="SortGroup" Classes="sort extra" Width="106" Classes.sorted="{Binding Order.ByGroup}" Content="{Binding Order.Group}" CommandParameter="{x:Static d:ServiceColumn.Group}"/>
-                <Button Grid.Column="2" Name="SortStatus" Classes="sort" Classes.sorted="{Binding Order.ByStatus}" Content="{Binding StatusHeader}" CommandParameter="{x:Static d:ServiceColumn.Status}"/>
-                <Button Grid.Column="3" Name="SortReply" Classes="sort extra" Width="100" Classes.sorted="{Binding Order.ByReply}" Content="{Binding Order.Reply}" CommandParameter="{x:Static d:ServiceColumn.Reply}"/>
-                <Button Grid.Column="4" Name="SortPlayers" Classes="sort number" Classes.sorted="{Binding Order.ByPlayers}" Content="{Binding Order.Players}" CommandParameter="{x:Static d:ServiceColumn.Players}"/>
-                <Button Grid.Column="5" Name="SortPing" Classes="sort number" Classes.sorted="{Binding Order.ByPing}" Content="{Binding Order.Ping}" CommandParameter="{x:Static d:ServiceColumn.Ping}"/>
+                <Button ToolTip.Tip="Řadit podle názvu služby. Další kliknutí obrátí směr, třetí obnoví výchozí pořadí."
+                    Grid.Column="0" Name="SortName" Classes="sort" Classes.sorted="{Binding Order.ByName}" Content="{Binding Order.Name}" CommandParameter="{x:Static d:ServiceColumn.Name}"/>
+                <Button ToolTip.Tip="Řadit podle skupiny služeb."
+                    Grid.Column="1" Name="SortGroup" Classes="sort extra" Width="106" Classes.sorted="{Binding Order.ByGroup}" Content="{Binding Order.Group}" CommandParameter="{x:Static d:ServiceColumn.Group}"/>
+                <Button ToolTip.Tip="Řadit podle provozního stavu služby."
+                    Grid.Column="2" Name="SortStatus" Classes="sort" Classes.sorted="{Binding Order.ByStatus}" Content="{Binding StatusHeader}" CommandParameter="{x:Static d:ServiceColumn.Status}"/>
+                <Button ToolTip.Tip="Řadit podle stáří poslední odpovědi."
+                    Grid.Column="3" Name="SortReply" Classes="sort extra" Width="100" Classes.sorted="{Binding Order.ByReply}" Content="{Binding Order.Reply}" CommandParameter="{x:Static d:ServiceColumn.Reply}"/>
+                <Button ToolTip.Tip="Řadit podle počtu hráčů u herních služeb."
+                    Grid.Column="4" Name="SortPlayers" Classes="sort number" Classes.sorted="{Binding Order.ByPlayers}" Content="{Binding Order.Players}" CommandParameter="{x:Static d:ServiceColumn.Players}"/>
+                <Button ToolTip.Tip="Řadit podle doby odezvy v milisekundách."
+                    Grid.Column="5" Name="SortPing" Classes="sort number" Classes.sorted="{Binding Order.ByPing}" Content="{Binding Order.Ping}" CommandParameter="{x:Static d:ServiceColumn.Ping}"/>
 
               </Grid>
             </Border>
@@ -329,6 +372,9 @@
                               <Path Classes="icon" Width="21" Height="21" Data="{DynamicResource MapIcon}" Stroke="#8DE3CD" IsVisible="{Binding IsMap}"/>
                               <Path Classes="icon" Width="21" Height="21" Data="{DynamicResource RelayIcon}" Stroke="#B8CBFF" IsVisible="{Binding IsRelay}"/>
                               <Path Classes="icon" Width="20" Height="20" Data="{DynamicResource ServerIcon}" IsVisible="{Binding GenericIcon}"/>
+                              <Path Classes="icon" Width="21" Height="21" Data="{DynamicResource LinkIcon}" IsVisible="{Binding IsLogin}"/>
+                              <Path Classes="icon" Width="21" Height="21" Data="M12,3 V16 M6,10 L12,16 L18,10 M3,16 V21 H21 V16" Stroke="#8DE3CD" IsVisible="{Binding IsPatch}"/>
+                              <Path Classes="icon" Width="21" Height="21" Data="{DynamicResource BookIcon}" Stroke="#B8CBFF" IsVisible="{Binding IsLog}"/>
                             </Grid>
                           </Border>
                           <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
@@ -341,10 +387,10 @@
                           <TextBlock Text="{Binding StateLabel, StringFormat='•  {0}'}"/>
                         </Border>
                         <TextBlock Grid.Column="3" Classes="caption extra" Width="100" Text="{Binding Reply}" ToolTip.Tip="{Binding Reply}"/>
-                        <TextBlock Grid.Column="4" Text="{Binding Players}" TextAlignment="Right" FontWeight="SemiBold" FontSize="14" Margin="0,0,10,0"/>
-                        <TextBlock Grid.Column="5" Text="{Binding Ping}" Classes="caption" TextAlignment="Right" Margin="0,0,10,0"/>
+                        <TextBlock Grid.Column="4" ToolTip.Tip="Počet hráčů u herních služeb. Pomlčka značí nedostupný údaj." Text="{Binding Players}" TextAlignment="Right" FontWeight="SemiBold" FontSize="14" Margin="0,0,10,0"/>
+                        <TextBlock Grid.Column="5" ToolTip.Tip="Doba odezvy služby v milisekundách." Text="{Binding Ping}" Classes="caption" TextAlignment="Right" Margin="0,0,10,0"/>
                         <Button Grid.Column="6" Classes="rowLink" Padding="0" Command="{Binding $parent[d:ServicesView].((d:Workspace)DataContext).Services.InspectRowCommand}"
-                                CommandParameter="{Binding Id}" AutomationProperties.Name="{Binding Name, StringFormat='Otevřít službu {0}'}" ToolTip.Tip="Otevřít detail">
+                                CommandParameter="{Binding Id}" AutomationProperties.Name="{Binding Name, StringFormat='Otevřít službu {0}'}" ToolTip.Tip="{Binding Name, StringFormat='Otevřít detail služby {0}'}">
                           <Path Data="M 1,1 L 7,7 L 1,13" Stroke="{DynamicResource Gold}" StrokeThickness="1.7"/>
                         </Button>
                       </Grid>
@@ -354,21 +400,26 @@
               </ListBox>
               <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" IsVisible="{Binding Empty}" Spacing="6">
                 <TextBlock Classes="caption" Text="Žádné odpovídající služby"/>
-                <Button Classes="link" Command="{Binding ResetCommand}" HorizontalAlignment="Center" IsVisible="{Binding HasFilters}" Content="Zrušit filtry"/>
+                <Button ContentTemplate="{d:IconLabel CloseIcon}" ToolTip.Tip="Vymazat hledání a zrušit všechny filtry."
+                    Classes="link" Command="{Binding ResetCommand}" HorizontalAlignment="Center" IsVisible="{Binding HasFilters}" Content="Zrušit filtry"/>
               </StackPanel>
             </Grid>
           </Grid>
-          <ScrollViewer IsVisible="{Binding Topology}" Padding="12" VerticalScrollBarVisibility="Auto">
+          <ScrollViewer Name="GraphScroll" IsVisible="{Binding Topology}" Padding="12" VerticalScrollBarVisibility="Auto">
             <StackPanel Spacing="14">
               <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8">
-                <Button Command="{Binding BrowseGraphCommand}" CommandParameter="prev" Content="‹" IsVisible="{Binding GraphAvailable}" AutomationProperties.Name="Předchozí služba"/>
+                <Button ToolTip.Tip="Přejít na předchozí službu v topologii."
+                    Command="{Binding BrowseGraphCommand}" CommandParameter="prev" Content="‹" IsVisible="{Binding GraphAvailable}" AutomationProperties.Name="Předchozí služba"/>
                 <TextBlock Grid.Column="1" Text="{Binding GraphNote}" Classes="heading" FontSize="17" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding GraphNote}"/>
-                <Button Grid.Column="2" Command="{Binding BrowseGraphCommand}" CommandParameter="next" Content="›" IsVisible="{Binding GraphAvailable}" AutomationProperties.Name="Další služba"/>
+                <Button ToolTip.Tip="Přejít na další službu v topologii."
+                    Grid.Column="2" Command="{Binding BrowseGraphCommand}" CommandParameter="next" Content="›" IsVisible="{Binding GraphAvailable}" AutomationProperties.Name="Další služba"/>
                 <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="10" IsVisible="{Binding PageLabel, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
                   <TextBlock Classes="caption" Text="Vazby"/>
-                  <Button Classes="link" Command="{Binding PageNodesCommand}" CommandParameter="prev" Content="‹" IsVisible="{Binding HasPreviousNodes}" AutomationProperties.Name="Předchozí vazby"/>
+                  <Button ToolTip.Tip="Zobrazit předchozí skupinu vazeb."
+                      Classes="link" Command="{Binding PageNodesCommand}" CommandParameter="prev" Content="‹" IsVisible="{Binding HasPreviousNodes}" AutomationProperties.Name="Předchozí vazby"/>
                   <TextBlock Classes="caption" Text="{Binding PageLabel}"/>
-                  <Button Classes="link" Command="{Binding PageNodesCommand}" CommandParameter="next" Content="›" IsVisible="{Binding HasNextNodes}" AutomationProperties.Name="Další vazby"/>
+                  <Button ToolTip.Tip="Zobrazit další skupinu vazeb."
+                      Classes="link" Command="{Binding PageNodesCommand}" CommandParameter="next" Content="›" IsVisible="{Binding HasNextNodes}" AutomationProperties.Name="Další vazby"/>
                 </StackPanel>
               </Grid>
               <Grid ColumnDefinitions="*,0.19*,1.12*,0.19*,*" RowDefinitions="32,Auto" IsVisible="{Binding GraphAvailable}">
@@ -380,7 +431,8 @@
                 <ItemsControl Grid.Row="1" Grid.Column="0" ItemsSource="{Binding Upstream}" VerticalAlignment="Center">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="d:Neighbour">
-                      <Button Height="80" Margin="0,5" Padding="10,6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                      <Button ToolTip.Tip="{Binding Name, StringFormat='Prozkoumat závislosti služby {0}'}"
+                          Height="80" Margin="0,5" Padding="10,6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                               IsEnabled="{Binding Available}" CommandParameter="{Binding Id}"
                               Command="{Binding $parent[d:ServicesView].((d:Workspace)DataContext).Services.FocusServiceCommand}">
                         <StackPanel Spacing="4">
@@ -397,7 +449,8 @@
                 <ItemsControl Grid.Row="1" Grid.Column="4" ItemsSource="{Binding Downstream}" VerticalAlignment="Center">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="d:Neighbour">
-                      <Button Height="80" Margin="0,5" Padding="10,6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                      <Button ToolTip.Tip="{Binding Name, StringFormat='Prozkoumat závislosti služby {0}'}"
+                          Height="80" Margin="0,5" Padding="10,6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                               IsEnabled="{Binding Available}" CommandParameter="{Binding Id}"
                               Command="{Binding $parent[d:ServicesView].((d:Workspace)DataContext).Services.FocusServiceCommand}">
                         <StackPanel Spacing="4">
@@ -410,7 +463,8 @@
                   </ItemsControl.ItemTemplate>
                 </ItemsControl>
 
-                <Button Grid.Column="2" Grid.Row="1" Name="GraphCentre" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="0" CornerRadius="10"
+                <Button ToolTip.Tip="Zobrazit podmínky a závislosti služby uprostřed grafu."
+                    Grid.Column="2" Grid.Row="1" Name="GraphCentre" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Padding="0" CornerRadius="10"
                         Command="{Binding FocusServiceCommand}" CommandParameter="{Binding GraphFocus.Id}" BorderBrush="{DynamicResource Gold}" VerticalAlignment="Center">
                   <Grid RowDefinitions="66,Auto" ClipToBounds="True">
                     <Border Background="{DynamicResource Citadel}" CornerRadius="9,9,0,0"/>
@@ -433,95 +487,214 @@
           <TextBlock Text="{Binding CountLabel}" Classes="caption" FontSize="12"/>
           <Button Grid.Column="1" Classes="hiddenSort link" IsVisible="{Binding Order.HiddenColumn, Converter={x:Static ObjectConverters.IsNotNull}}" Content="{Binding Order.HiddenColumn, StringFormat='{}{0} ×'}" Command="{Binding ResetOrderCommand}" ToolTip.Tip="Obnovit výchozí pořadí"/>
           <Button Grid.Column="1" Classes="compactSort link" Content="{Binding Order.CompactColumn, StringFormat='{}{0} ×'}" Command="{Binding ResetOrderCommand}" ToolTip.Tip="Obnovit výchozí pořadí"/>
-          <Button Grid.Column="2" Classes="link" FontSize="12" Content="Zrušit filtry" IsVisible="{Binding HasFilters}" Command="{Binding ResetCommand}"/>
+          <Button ContentTemplate="{d:IconLabel CloseIcon}" ToolTip.Tip="Vymazat hledání a zrušit všechny filtry."
+              Grid.Column="2" Classes="link" FontSize="12" Content="Zrušit filtry" IsVisible="{Binding HasFilters}" Command="{Binding ResetCommand}"/>
         </Grid>
       </Grid>
-      <Border Name="DetailPanel" Grid.Column="1" Width="426" Margin="16,0,0,0" IsVisible="{Binding !!Services.Selected}"
-              Background="{DynamicResource Surface}" BorderBrush="{DynamicResource PanelLine}" BorderThickness="1" CornerRadius="12" ClipToBounds="True">
-        <Grid RowDefinitions="86,46,*,Auto">
-          <Grid>
+      <d:ServiceRail Name="WideRail" Current="{Binding Services.Selected}" Width="250"/>
+      <Border Name="DetailPanel" Grid.Column="1" IsVisible="{Binding !!Services.Selected}" Background="#101C2B" ClipToBounds="True">
+        <Grid RowDefinitions="Auto,Auto,*">
+          <Grid Name="ServiceHero" Height="156">
             <Border Background="{DynamicResource Citadel}"/>
             <Border Background="{DynamicResource Archive}" IsVisible="{Binding Services.Selected.IsMap}"/>
             <Border Background="{DynamicResource Courier}" IsVisible="{Binding Services.Selected.IsRelay}"/>
             <Border>
               <Border.Background>
                 <LinearGradientBrush StartPoint="0%,50%" EndPoint="100%,50%">
-                  <GradientStop Color="#FA101E32" Offset="0"/>
-                  <GradientStop Color="#CE101E32" Offset="0.48"/>
-                  <GradientStop Color="#38101E32" Offset="1"/>
+                  <GradientStop Color="#FF101D2D" Offset="0"/>
+                  <GradientStop Color="#EF101D2D" Offset="0.24"/>
+                  <GradientStop Color="#89101D2D" Offset="0.53"/>
+                  <GradientStop Color="#26091B2A" Offset="0.85"/>
+                  <GradientStop Color="#44091B2A" Offset="1"/>
                 </LinearGradientBrush>
               </Border.Background>
             </Border>
-            <Grid ColumnDefinitions="*,Auto" Margin="18,12" ColumnSpacing="10">
+            <Border>
+              <Border.Background>
+                <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+                  <GradientStop Color="#000B1622" Offset="0.5"/>
+                  <GradientStop Color="#AA0B1622" Offset="1"/>
+                </LinearGradientBrush>
+              </Border.Background>
+            </Border>
+            <Grid ColumnDefinitions="*,Auto" Margin="28,0" ColumnSpacing="16">
               <StackPanel Spacing="6" VerticalAlignment="Center">
-                <TextBlock Classes="heading" FontSize="23" Text="{Binding Services.Selected.Name}" ToolTip.Tip="{Binding Services.Detail.Identity}"/>
-                <StackPanel Orientation="Horizontal" Spacing="8">
-                  <TextBlock Text="{Binding Services.Selected.ShortGroup}" MaxWidth="140" FontSize="13"/>
-                  <TextBlock Foreground="{DynamicResource Gold}" Text="·"/>
-                  <TextBlock Text="{Binding Services.Selected.Type}" MaxWidth="120" FontSize="13"/>
+                <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="9">
+                  <TextBlock Classes="kicker" Text="{Binding Services.Selected.ServiceGroup}" MaxWidth="220" ToolTip.Tip="{Binding Services.Selected.ServiceGroup}"/>
+                  <TextBlock Grid.Column="1" Text="·" Foreground="{DynamicResource Gold}"/>
+                  <TextBlock Grid.Column="2" Classes="kicker" Text="{Binding Services.Selected.Name}" Foreground="#D1DEEF" ToolTip.Tip="{Binding Services.Selected.Name}"/>
+                </Grid>
+                <TextBlock Classes="heading" FontSize="32" Text="{Binding Services.Selected.DisplayTitle}" ToolTip.Tip="{Binding Services.Detail.Identity}"/>
+                <StackPanel Orientation="Horizontal" Spacing="11">
+                  <TextBlock Classes="status" Classes.up="{Binding Services.Selected.Operational}" Classes.down="{Binding Services.Selected.Outage}"
+                             Classes.warn="{Binding Services.Selected.HasIssue}" Text="{Binding Services.Selected.NavigationStatus}" FontSize="14" FontWeight="SemiBold"/>
+                  <Border Width="1" Height="14" Background="{DynamicResource PanelLine}"/>
+                  <TextBlock Text="{Binding Services.Selected.Reading}" FontSize="13" Foreground="#D3DEEC"/>
                 </StackPanel>
               </StackPanel>
-              <Button Name="BackToList" Grid.Column="1" Content="×" Padding="0" FontSize="20" Width="34" Height="34" CornerRadius="17" Command="{Binding Services.CloseDetailCommand}"
-                      AutomationProperties.Name="Zavřít detail" ToolTip.Tip="Zavřít detail (Esc)"/>
+              <Button Grid.Column="1" Name="BackToList" Padding="10,5" MaxWidth="210"
+                      AutomationProperties.Name="{Binding BackLabel}" ToolTip.Tip="{Binding BackLabel}">
+                <TextBlock Text="{Binding BackLabel}" FontSize="13" TextTrimming="CharacterEllipsis" MaxWidth="184"/>
+              </Button>
             </Grid>
           </Grid>
-          <StackPanel Grid.Row="1" Orientation="Horizontal" Spacing="10" Margin="14,0" DataContext="{Binding Services}">
-            <Button Classes="tab" Classes.active="{Binding OverviewTab}" Command="{Binding TabCommand}" CommandParameter="overview" Content="Přehled"/>
-            <Button Name="PerformanceTabButton" Classes="tab" Classes.active="{Binding PerformanceTab}" Command="{Binding TabCommand}" CommandParameter="performance" Content="Výkon"/>
-            <Button Name="PolicyTabButton" Classes="tab" Classes.active="{Binding PolicyTab}" Command="{Binding TabCommand}" CommandParameter="policy" Content="Závislosti"/>
-            <Button Name="HistoryTabButton" Classes="tab" Classes.active="{Binding TimelineTab}" Command="{Binding TabCommand}" CommandParameter="history" Content="Historie"/>
-          </StackPanel>
-          <Grid Grid.Row="2" Margin="18,10,10,10">
-            <ScrollViewer Grid.Row="0" IsVisible="{Binding Services.OverviewTab}" Padding="0,0,9,0">
-              <StackPanel Spacing="15">
-                <Border Classes="alert" Classes.good="{Binding Services.Selected.Operational}" Classes.warning="{Binding Services.Selected.HasIssue}" Padding="14,12" CornerRadius="9">
-                  <StackPanel Spacing="6">
-                    <TextBlock Classes="title" Text="{Binding Services.Selected.StateLabel}" FontWeight="SemiBold" FontSize="16"/>
-                    <TextBlock Text="{Binding Services.Selected.StateExplanation}" TextWrapping="Wrap" FontSize="13" LineHeight="18"/>
-                    <TextBlock Text="{Binding Services.Selected.Issue.Next}" TextWrapping="Wrap" FontSize="13" LineHeight="18" IsVisible="{Binding Services.Selected.HasIssue}"/>
-                  </StackPanel>
+          <Border Grid.Row="1" BorderBrush="{DynamicResource Stroke}" BorderThickness="0,0,0,1">
+            <Grid ColumnDefinitions="*,Auto" Name="ActionBar" Height="62" Margin="25,0,28,0">
+              <StackPanel Orientation="Horizontal" Spacing="12" DataContext="{Binding Services}">
+            <Button ContentTemplate="{d:IconLabel OverviewIcon}" ToolTip.Tip="Zobrazit aktuální stav, důležité údaje a dostupné akce."
+                Name="OverviewTabButton" Classes="tab" Classes.active="{Binding OverviewTab}" Command="{Binding TabCommand}" CommandParameter="overview" Content="Přehled"/>
+            <Button ContentTemplate="{d:IconLabel PulseIcon}" ToolTip.Tip="Porovnat vývoj zatížení a odezvy v čase."
+                Name="PerformanceTabButton" Classes="tab" Classes.active="{Binding PerformanceTab}" Command="{Binding TabCommand}" CommandParameter="performance" Content="Výkon"/>
+            <Button ContentTemplate="{d:IconLabel LinkIcon}" ToolTip.Tip="Zkontrolovat závislosti a podmínky provozu služby."
+                Name="PolicyTabButton" Classes="tab" Classes.active="{Binding PolicyTab}" Command="{Binding TabCommand}" CommandParameter="policy" Content="Závislosti"/>
+            <Button ContentTemplate="{d:IconLabel HistoryIcon}" ToolTip.Tip="Zobrazit poslední změny stavu zaznamenané v této relaci."
+                Name="HistoryTabButton" Classes="tab" Classes.active="{Binding TimelineTab}" Command="{Binding TabCommand}" CommandParameter="history" Content="Historie"/>
+              </StackPanel>
+              <Button Grid.Column="1" Name="ManageService" Command="{Binding ManageServiceCommand}" IsEnabled="{Binding !Busy}"
+                      IsVisible="{Binding HasServiceActions}" Classes.primary="{Binding !HasQuickAction}" Content="Spravovat"
+                      ContentTemplate="{d:IconLabel FilterIcon}" Padding="18,9" ToolTip.Tip="Otevřít nastavení provozu a dostupné zásahy pro tuto službu."/>
+              <TextBlock Grid.Column="1" Text="{Binding ServiceAccess}" Classes="caption" IsVisible="{Binding !HasServiceActions}"
+                         ToolTip.Tip="{Binding ActionNotice}"/>
+            </Grid>
+          </Border>
+          <Grid Grid.Row="2" Margin="28,14,18,0">
+            <ScrollViewer IsVisible="{Binding Services.OverviewTab}" Padding="0,0,10,0">
+              <StackPanel Spacing="14" Margin="0,0,0,14">
+                <Border IsVisible="{Binding HasServiceNotice}" Background="#302C29" CornerRadius="8" Padding="15,12">
+                  <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
+                    <StackPanel VerticalAlignment="Center" Spacing="5">
+                      <TextBlock Text="{Binding NoticeTitle}" Classes="incident" TextWrapping="Wrap" IsVisible="{Binding NoticeTitle, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                      <TextBlock Text="{Binding NoticeText}" TextWrapping="Wrap" IsVisible="{Binding NoticeText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" FontSize="13" LineHeight="18"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" IsEnabled="{Binding !Busy}" Spacing="5" VerticalAlignment="Center">
+                      <Button Classes="primary" Name="OpenWorld" IsVisible="{Binding OfferWorld}" Command="{Binding OpenServiceWorldCommand}" Content="Otevřít herní svět"
+                              ContentTemplate="{d:IconLabel CastleIcon}" ToolTip.Tip="Přejít na příslušný herní svět bez spuštění příkazu."/>
+                      <Button Classes="primary" Name="StartService" IsVisible="{Binding OfferStart}" Command="{Binding PreviewServiceCommand}" CommandParameter="Start"
+                              Content="Spustit" ContentTemplate="{d:IconLabel PlayIcon}" ToolTip.Tip="Zkontrolovat dopad před spuštěním služby."/>
+                      <Button Classes="primary" Name="EndMaintenance" IsVisible="{Binding OfferEndMaintenance}" Command="{Binding PreviewServiceCommand}" CommandParameter="EndMaintenance"
+                              Content="Ukončit údržbu" ContentTemplate="{d:IconLabel ToolIcon}" ToolTip.Tip="Ověřit, co se stane po ukončení údržby."/>
+                      <Button Classes="primary" IsVisible="{Binding OfferReconnect}" Command="{Binding PreviewServiceCommand}" CommandParameter="Reconnect"
+                              Content="Obnovit spojení" ContentTemplate="{d:IconLabel LinkIcon}" ToolTip.Tip="Připravit obnovení spojení bez restartu procesu."/>
+                      <Button Classes.primary="{Binding Services.Selected.RepairIsPrimary}" Name="RepairRestart" Content="Opravit uložení restartu" Command="{Binding PreviewServiceCommand}"
+                              CommandParameter="RepairRestart" IsVisible="{Binding RepairRestart}" ContentTemplate="{d:IconLabel ToolIcon}" ToolTip.Tip="Zkontrolovat opětovné uložení stávajícího nastavení restartu."/>
+                    </StackPanel>
+                  </Grid>
                 </Border>
-                <Grid ColumnDefinitions="*,*,*" ColumnSpacing="10">
-                  <StackPanel Spacing="3"><TextBlock Classes="caption" Text="Hráči"/><TextBlock Text="{Binding Services.Selected.Players}" FontWeight="SemiBold" FontSize="20"/></StackPanel>
-                  <StackPanel Grid.Column="1" Spacing="3"><TextBlock Classes="caption" Text="Odezva"/><TextBlock Text="{Binding Services.Selected.Ping}" FontWeight="SemiBold" FontSize="20"/></StackPanel>
-                  <StackPanel Grid.Column="2" Spacing="3"><TextBlock Classes="caption" Text="Maximum"/><TextBlock Text="{Binding Services.Detail.Peak}" FontWeight="SemiBold" FontSize="20"/></StackPanel>
+                <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding HasMapChannels}">
+                  <TextBlock Text="{Binding MapChannels}" TextWrapping="Wrap" FontSize="14" VerticalAlignment="Center"/>
+                  <Button ToolTip.Tip="Otevřít kanály serveru a porovnat jejich nabídku s registrací mapových služeb."
+                      Grid.Column="1" Classes="link" Name="checkChannel" Content="{Binding ChannelLink}" Command="{Binding ViewChannelsCommand}"/>
                 </Grid>
-                <Border Background="{DynamicResource Table}" CornerRadius="8" Padding="12,9">
-                  <StackPanel Spacing="7">
+                <ItemsControl ItemsSource="{Binding Services.Selected.AdditionalIssues}" IsVisible="{Binding !!Services.Selected.AdditionalIssues.Length}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="d:ServiceIssue">
+                      <StackPanel Spacing="4" Margin="0,0,0,8">
+                        <TextBlock Classes="incident" Text="{Binding Title}" TextWrapping="Wrap"/>
+                        <TextBlock Text="{Binding Next}" TextWrapping="Wrap" FontSize="13" LineHeight="18"/>
+                      </StackPanel>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Grid ColumnDefinitions="1.45*,1,*" ColumnSpacing="24" Margin="0,6,0,4">
+                  <StackPanel Spacing="8">
                     <Grid ColumnDefinitions="*,Auto">
-                      <TextBlock Classes="caption" Text="Vývoj počtu hráčů" FontSize="12"/>
-                      <Button Grid.Column="1" Padding="0" MinHeight="18" Classes="link" Command="{Binding Services.TabCommand}" CommandParameter="performance" Content="Výkon  ›" FontSize="12"/>
+                      <TextBlock Text="{Binding Services.Selected.ActivityTitle}" Classes="sectionTitle"/>
+                      <Button Grid.Column="1" Classes="link" MinHeight="20" Padding="0" FontSize="13" Content="{Binding Services.ChartPeriod}"
+                              ContentTemplate="{d:IconLabel HistoryIcon}" ToolTip.Tip="Přejít na výkon a upravit časový rozsah." Command="{Binding Services.TabCommand}" CommandParameter="performance"/>
+                    </Grid>
+                    <Grid ColumnDefinitions="*,Auto">
+                      <TextBlock FontWeight="SemiBold" FontSize="32" Text="{Binding Services.Selected.ActivityValue}"/>
+                      <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="7">
+                        <TextBlock Classes="caption" Text="{Binding Services.Selected.SecondaryTitle}"/>
+                        <TextBlock Classes="caption" Text="{Binding Services.Selected.SecondaryValue}"/>
+                      </StackPanel>
                     </Grid>
                     <Grid>
-                      <d:MetricChart Height="48" Series="{Binding Services.UsersSeries}" AutomationProperties.Name="Vývoj počtu hráčů"/>
-                      <TextBlock FontSize="12" Classes="caption" HorizontalAlignment="Center" IsVisible="{Binding !Services.UsersSeries.Points.Length}" Text="Čekáme na měření"/>
+                      <d:MetricChart Name="OverviewChart" Height="100" ToolTip.Tip="{Binding Services.Selected.ChartTitle}" Series="{Binding Services.UsersSeries}" AutomationProperties.Name="{Binding Services.Selected.ChartTitle}"/>
+                      <TextBlock Classes="caption" HorizontalAlignment="Center" IsVisible="{Binding !Services.UsersSeries.Points.Length}" Text="Bez dostupného měření"/>
+                    </Grid>
+                    <Grid ColumnDefinitions="*,Auto">
+                      <TextBlock Classes="caption" FontSize="12" Text="{Binding Services.ChartStart}"/>
+                      <TextBlock Grid.Column="1" Classes="caption" FontSize="12" Text="{Binding Services.ChartEnd}"/>
                     </Grid>
                   </StackPanel>
-                </Border>
-                <Border Height="1" Background="{DynamicResource Stroke}"/>
-                <Grid Name="Facts" ColumnDefinitions="*,0" RowDefinitions="Auto,Auto">
-                  <StackPanel Spacing="9">
-                    <TextBlock Classes="kicker" Text="PROVOZ"/>
-                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8"><TextBlock Classes="caption" Text="Hostitel"/><TextBlock Grid.Column="1" TextAlignment="Right" Text="{Binding Services.Selected.Machine}" FontSize="13"/></Grid>
-                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8"><TextBlock Classes="caption" Text="Proces"/><TextBlock Grid.Column="1" TextAlignment="Right" Text="{Binding Services.Selected.Process}" FontSize="13"/></Grid>
-                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8"><TextBlock Classes="caption" Text="Spojení"/><TextBlock Grid.Column="1" TextAlignment="Right" Text="{Binding Services.Selected.Link}" FontSize="13"/></Grid>
-                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8"><TextBlock Classes="caption" Text="Automatický restart"/><TextBlock Grid.Column="1" TextAlignment="Right" Text="{Binding Services.Selected.Restart}" FontSize="13"/></Grid>
-                  </StackPanel>
-                  <StackPanel Name="LastMeasurement" Grid.Row="1" Spacing="9">
-                    <TextBlock Classes="kicker" Text="POSLEDNÍ MĚŘENÍ"/>
-                    <Grid ColumnDefinitions="*,Auto"><TextBlock Classes="caption" Text="Odpověď"/><TextBlock Grid.Column="1" Text="{Binding Services.Detail.Received}" FontSize="13"/></Grid>
-                    <Grid ColumnDefinitions="*,Auto"><TextBlock Classes="caption" Text="Hráči"/><TextBlock Grid.Column="1" Text="{Binding Services.Detail.Players}" FontSize="13"/></Grid>
-                    <Grid ColumnDefinitions="*,Auto"><TextBlock Classes="caption" Text="Odezva"/><TextBlock Grid.Column="1" Text="{Binding Services.Detail.Ping}" FontSize="13"/></Grid>
-                    <Grid ColumnDefinitions="*,Auto"><TextBlock Classes="caption" Text="Počet zastavení"/><TextBlock Grid.Column="1" Text="{Binding Services.Detail.Stops}" FontSize="13"/></Grid>
+                  <Border Grid.Column="1" Background="{DynamicResource Stroke}"/>
+                  <StackPanel Grid.Column="2" Name="Facts" Spacing="15">
+                    <TextBlock Classes="sectionTitle" Text="Provoz služby"/>
+                    <Grid ColumnDefinitions="20,Auto,*" ColumnSpacing="8">
+                      <Path Classes="kind" Data="{DynamicResource PulseIcon}" Width="16" Height="16"/>
+                      <TextBlock Grid.Column="1" Classes="caption" Text="Odezva"/>
+                      <TextBlock Grid.Column="2" Classes="fact" Text="{Binding Services.Selected.Ping}" ToolTip.Tip="{Binding Services.Selected.Ping}"/>
+                    </Grid>
+                    <Grid ColumnDefinitions="20,Auto,*" ColumnSpacing="8">
+                      <Path Classes="kind" Data="{DynamicResource ServerIcon}" Width="16" Height="16"/>
+                      <TextBlock Grid.Column="1" Classes="caption" Text="Proces"/>
+                      <TextBlock Grid.Column="2" Classes="fact" Text="{Binding Services.Selected.Process}" ToolTip.Tip="{Binding Services.Selected.Process}"/>
+                    </Grid>
+                    <Grid ColumnDefinitions="20,Auto,*" ColumnSpacing="8">
+                      <Path Classes="kind" Data="{DynamicResource LinkIcon}" Width="16" Height="16"/>
+                      <TextBlock Grid.Column="1" Classes="caption" Text="Spojení"/>
+                      <TextBlock Grid.Column="2" Classes="fact" Text="{Binding Services.Selected.Link}" ToolTip.Tip="{Binding Services.Selected.Link}"/>
+                    </Grid>
+                    <Grid ColumnDefinitions="20,Auto,*" ColumnSpacing="8">
+                      <Path Classes="kind" Data="{DynamicResource ShieldIcon}" Width="16" Height="16"/>
+                      <TextBlock Grid.Column="1" Classes="caption" Text="{Binding Services.Selected.RestartHeading}"/>
+                      <TextBlock Grid.Column="2" Classes="fact" Classes.active="{Binding Services.Selected.RecoveryActive}" Text="{Binding Services.Selected.Restart}" ToolTip.Tip="{Binding Services.Selected.Restart}"/>
+                    </Grid>
+                    <Grid ColumnDefinitions="20,Auto,*" ColumnSpacing="8" IsVisible="{Binding Services.Selected.HasAutomation}">
+                      <Path Classes="kind" Data="{DynamicResource ToolIcon}" Width="16" Height="16"/>
+                      <TextBlock Grid.Column="1" Classes="caption" Text="Údržba"/>
+                      <TextBlock Grid.Column="2" Classes="fact" Text="{Binding Services.Selected.MaintenanceState}" ToolTip.Tip="{Binding Services.Selected.MaintenanceState}"/>
+                    </Grid>
+                    <Grid ColumnDefinitions="20,Auto,*" ColumnSpacing="8">
+                      <Path Classes="kind" Data="{DynamicResource RelayIcon}" Width="16" Height="16"/>
+                      <TextBlock Grid.Column="1" Classes="caption" Text="Hostitel"/>
+                      <TextBlock Grid.Column="2" Classes="fact" Text="{Binding Services.Selected.Machine}" ToolTip.Tip="{Binding Services.Selected.Machine}"/>
+                    </Grid>
                   </StackPanel>
                 </Grid>
+                <StackPanel IsVisible="{Binding !!Services.RelatedServices.Length}" Spacing="8">
+                  <Border Height="1" Background="{DynamicResource Stroke}"/>
+                  <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Classes="sectionTitle" Text="{Binding Services.RelatedHeading}"/>
+                    <Button Grid.Column="1" Classes="link" Content="Závislosti  ›" Command="{Binding Services.TabCommand}" CommandParameter="policy" ToolTip.Tip="Prozkoumat všechny související služby a jejich registrace."/>
+                  </Grid>
+                  <ItemsControl ItemsSource="{Binding Services.RelatedServices}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="d:ServiceRowViewModel">
+                        <Button Classes="related" CommandParameter="{Binding}" Command="{Binding $parent[d:ServicesView].((d:Workspace)DataContext).SelectServiceCommand}"
+                                AutomationProperties.Name="{Binding DisplayTitle}" ToolTip.Tip="{Binding Name}">
+                          <Grid ColumnDefinitions="38,*,165,100,20">
+                            <Grid Width="20" Height="20" HorizontalAlignment="Left">
+                              <Path Classes="kind" Data="{DynamicResource MapIcon}" IsVisible="{Binding IsMap}"/>
+                              <Path Classes="kind" Data="{DynamicResource CastleIcon}" IsVisible="{Binding IsWorld}"/>
+                            </Grid>
+                            <TextBlock Grid.Column="1" FontWeight="SemiBold" Text="{Binding DisplayTitle}"/>
+                            <TextBlock Grid.Column="2" Classes="status" Classes.up="{Binding Operational}" Classes.down="{Binding Outage}" Classes.warn="{Binding HasIssue}" Text="{Binding NavigationStatus}"/>
+                            <TextBlock Grid.Column="3" Classes="caption" Text="{Binding ActivityValue, StringFormat='Hráči   {0}'}"/>
+                            <TextBlock Grid.Column="4" Classes="caption" Text="›" FontSize="18"/>
+                          </Grid>
+                        </Button>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+                    <TextBlock Classes="caption" TextWrapping="Wrap" Text="{Binding Services.Selected.AgentSummary}"
+                               IsVisible="{Binding Services.Selected.AgentSummary, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                    <StackPanel IsVisible="{Binding Agents.Supported}">
+                      <Button ToolTip.Tip="Ověřit poslední hlášení agenta a stav jeho kontrol."
+                          Classes="link" HorizontalAlignment="Left" Content="Dohled agenta  ›" Command="{Binding OpenAgentsCommand}"
+                              IsVisible="{Binding Services.Selected.AgentSummary, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
+                    </StackPanel>
               </StackPanel>
             </ScrollViewer>
+
             <ScrollViewer IsVisible="{Binding Services.TimelineTab}" Padding="0,0,9,0">
               <StackPanel Spacing="14">
                 <Grid ColumnDefinitions="*,Auto">
                   <TextBlock Classes="kicker" Text="ZMĚNY V RELACI"/>
-                  <Button Grid.Column="1" Classes="link" Content="Moje zásahy  ›" Command="{Binding ServiceHistoryCommand}" IsVisible="{Binding CanReadServices}"/>
+                  <Button ToolTip.Tip="Vyhledat vlastní zásahy týkající se této služby."
+                      Grid.Column="1" Classes="link" Content="Moje zásahy  ›" Command="{Binding ServiceHistoryCommand}" IsVisible="{Binding CanReadServices}"/>
                 </Grid>
                 <TextBlock Text="Čekáme na první aktuální stav služby." Classes="caption" TextWrapping="Wrap" IsVisible="{Binding !Services.Selected.Timeline.Length}"/>
                 <ItemsControl ItemsSource="{Binding Services.Selected.Timeline}">
@@ -547,14 +720,42 @@
                   <StackPanel Spacing="6">
                     <TextBlock Classes="incident" Text="{Binding Selected.Issue.Title}" IsVisible="{Binding Selected.HasIssue}"/>
                     <TextBlock Text="{Binding Selected.Issue.Next}" IsVisible="{Binding Selected.HasIssue}" TextWrapping="Wrap" FontSize="13" LineHeight="19"/>
-                    <TextBlock Text="{Binding Selected.Reason}" IsVisible="{Binding !Selected.HasIssue}" TextWrapping="Wrap" FontSize="13" LineHeight="19"/>
+                    <TextBlock Text="{Binding PolicyExplanation}" IsVisible="{Binding !Selected.HasIssue}" TextWrapping="Wrap" FontSize="13" LineHeight="19"/>
                     <TextBlock Classes="caption" Text="Doporučení nemění AutoStart ani běh služeb." TextWrapping="Wrap" FontSize="12"/>
                   </StackPanel>
                 </Border>
+                <StackPanel Spacing="6" IsVisible="{Binding !!Registrations.Length}">
+                  <Grid ColumnDefinitions="*,50,64" ColumnSpacing="6">
+                    <TextBlock Classes="kicker" Text="{Binding RegistrationTitle}" TextWrapping="Wrap"/>
+                    <TextBlock Grid.Column="1" Classes="kicker" Text="HRÁČI" HorizontalAlignment="Right"/>
+                    <TextBlock Grid.Column="2" Classes="kicker" Text="MĚŘENÍ" HorizontalAlignment="Right"/>
+                  </Grid>
+                  <ItemsControl ItemsSource="{Binding Registrations}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="d:RegistrationRow">
+                        <Border BorderThickness="0,0,0,1" BorderBrush="{DynamicResource Stroke}" Padding="0,5">
+                          <Grid ColumnDefinitions="*,50,64" ColumnSpacing="6">
+                            <StackPanel Spacing="2">
+                              <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                              <TextBlock Classes="advice" Classes.issue="{Binding Missing}" Text="{Binding Status}" FontSize="13" TextWrapping="Wrap"/>
+                            </StackPanel>
+                            <TextBlock Grid.Column="1" Text="{Binding Count}" HorizontalAlignment="Right"/>
+                            <TextBlock Grid.Column="2" Classes="caption" Text="{Binding Time}" HorizontalAlignment="Right"/>
+                          </Grid>
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+                <StackPanel Spacing="5" IsVisible="{Binding Selected.PlayerComparison, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                  <TextBlock Classes="kicker" Text="SLUŽBA · HRÁČI · ČAS MĚŘENÍ"/>
+                  <TextBlock Text="{Binding Selected.PlayerComparison}" LineHeight="21" TextWrapping="Wrap"/>
+                  <TextBlock Classes="caption" IsVisible="{Binding !Registrations.Length}" Text="Registraci konkrétní Mapy ověřte v protokolu Worldu." TextWrapping="Wrap"/>
+                </StackPanel>
                 <TextBlock Classes="caption" Text="{Binding WorldConnections}" TextWrapping="Wrap" LineHeight="19"
                            IsVisible="{Binding WorldConnections, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
                 <TextBlock Classes="kicker" Foreground="{DynamicResource Muted}" Text="SOUVISEJÍCÍ SLUŽBY"/>
-                <TextBlock Classes="caption" Text="TControl nehlásí žádné související služby." TextWrapping="Wrap" IsVisible="{Binding !Conditions.Length}"/>
+                <TextBlock Classes="caption" Text="Orchestrator nehlásí žádné související služby." TextWrapping="Wrap" IsVisible="{Binding !Conditions.Length}"/>
                 <ItemsControl ItemsSource="{Binding Conditions}">
                   <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="d:ConditionRow">
@@ -579,16 +780,17 @@
               <StackPanel Spacing="14">
                 <Grid ColumnDefinitions="*,Auto">
                   <TextBlock Classes="kicker" Text="HISTORIE"/>
-                  <ComboBox Grid.Column="1" ItemsSource="{Binding Periods}" SelectedIndex="{Binding PeriodIndex}" AutomationProperties.Name="Rozsah měření" MinWidth="118"/>
+                  <ComboBox ToolTip.Tip="Zvolit časový úsek zobrazený v grafech."
+                      Grid.Column="1" ItemsSource="{Binding Periods}" SelectedIndex="{Binding PeriodIndex}" AutomationProperties.Name="Rozsah měření" MinWidth="118"/>
                 </Grid>
                 <StackPanel Spacing="6">
                   <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
-                    <TextBlock Text="Hráči" FontWeight="SemiBold"/>
+                    <TextBlock Text="{Binding Selected.ActivityTitle}" FontWeight="SemiBold"/>
                     <TextBlock Grid.Column="1" Classes="caption" Text="{Binding UsersSeries.Range}" FontSize="11"/>
                     <TextBlock Grid.Column="2" Foreground="{DynamicResource Jade}" Text="{Binding UsersSeries.Latest}" FontWeight="Bold"/>
                   </Grid>
                   <Border Background="{DynamicResource Table}" CornerRadius="6" Padding="6,4">
-                    <d:MetricChart Height="57" Series="{Binding UsersSeries}" AutomationProperties.Name="Hráči"/>
+                    <d:MetricChart Height="57" ToolTip.Tip="{Binding Selected.ChartTitle}" Series="{Binding UsersSeries}" AutomationProperties.Name="{Binding Selected.ActivityTitle}"/>
                   </Border>
                 </StackPanel>
                 <StackPanel Spacing="6">
@@ -598,47 +800,33 @@
                     <TextBlock Grid.Column="2" Foreground="{DynamicResource Jade}" Text="{Binding PingSeries.Latest}" FontWeight="Bold"/>
                   </Grid>
                   <Border Background="{DynamicResource Table}" CornerRadius="6" Padding="6,4">
-                    <d:MetricChart Height="57" Series="{Binding PingSeries}" AutomationProperties.Name="Odezva (ms)"/>
+                    <d:MetricChart Height="57" ToolTip.Tip="Doba odezvy v milisekundách. Mezery označují chybějící měření." Series="{Binding PingSeries}" AutomationProperties.Name="Odezva (ms)"/>
                   </Border>
                 </StackPanel>
-                <StackPanel Spacing="6">
+                <StackPanel Spacing="6" IsVisible="{Binding Selected.ShowPlayers}">
                   <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
                     <TextBlock Text="Relace" FontWeight="SemiBold"/>
                     <TextBlock Grid.Column="1" Classes="caption" Text="{Binding SessionsSeries.Range}" FontSize="11"/>
                     <TextBlock Grid.Column="2" Foreground="{DynamicResource Jade}" Text="{Binding SessionsSeries.Latest}" FontWeight="Bold"/>
                   </Grid>
                   <Border Background="{DynamicResource Table}" CornerRadius="6" Padding="6,4">
-                    <d:MetricChart Height="57" Series="{Binding SessionsSeries}" AutomationProperties.Name="Relace"/>
+                    <d:MetricChart Height="57" ToolTip.Tip="Vývoj počtu relací za vybrané období." Series="{Binding SessionsSeries}" AutomationProperties.Name="Relace"/>
                   </Border>
                 </StackPanel>
                 <TextBlock Classes="caption" Text="Čas běží zleva doprava. Mezery označují chybějící měření." TextWrapping="Wrap" FontSize="12"/>
+                  <StackPanel Name="LastMeasurement" Grid.Row="1" Spacing="9">
+                    <TextBlock Classes="kicker" Text="POSLEDNÍ MĚŘENÍ"/>
+                    <Grid ColumnDefinitions="*,Auto"><TextBlock Classes="caption" Text="Odpověď"/><TextBlock Grid.Column="1" Text="{Binding Detail.Received}" FontSize="13"/></Grid>
+                    <Grid ColumnDefinitions="*,Auto"><TextBlock Classes="caption" Text="{Binding Selected.ActivityTitle}"/><TextBlock Grid.Column="1" Text="{Binding Detail.Players}" FontSize="13"/></Grid>
+                    <Grid ColumnDefinitions="*,Auto"><TextBlock Classes="caption" Text="Odezva"/><TextBlock Grid.Column="1" Text="{Binding Detail.Ping}" FontSize="13"/></Grid>
+                    <Grid ColumnDefinitions="*,Auto"><TextBlock Classes="caption" Text="Počet zastavení"/><TextBlock Grid.Column="1" Text="{Binding Detail.Stops}" FontSize="13"/></Grid>
+                  </StackPanel>
                 <TextBlock Classes="kicker" Text="HOSTITEL"/>
                 <TextBlock Text="{Binding HostMetrics}" TextWrapping="Wrap" FontSize="13"/>
                 <TextBlock Classes="caption" Text="{Binding Measurements}" TextWrapping="Wrap" LineHeight="21"/>
               </StackPanel>
             </ScrollViewer>
           </Grid>
-          <StackPanel Grid.Row="3" Margin="18,0,18,14" Spacing="8" IsEnabled="{Binding !Busy}" IsVisible="{Binding Services.OverviewTab}">
-
-            <Border Height="1" Background="{DynamicResource Stroke}"/>
-            <TextBlock Classes="caption" Text="{Binding ActionNotice}" TextWrapping="Wrap" IsVisible="{Binding ActionNotice, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
-            <Button Classes="primary" Name="RepairRestart" HorizontalAlignment="Stretch" Content="Opravit uložení restartu…" Command="{Binding PreviewServiceCommand}" CommandParameter="RepairRestart" IsVisible="{Binding RepairRestart}"/>
-            <Button Classes="primary" HorizontalAlignment="Stretch" Content="Spustit…" Command="{Binding PreviewServiceCommand}" CommandParameter="Start" IsVisible="{Binding CanStart}"/>
-            <Grid ColumnDefinitions="*,*" ColumnSpacing="8" IsVisible="{Binding DockerStop}">
-              <Button Name="RestartContainer" Content="Restartovat…" HorizontalAlignment="Stretch" IsVisible="{Binding DockerRestart}"
-                      Command="{Binding PreviewServiceCommand}" CommandParameter="Restart"/>
-              <Button Name="StopContainer" Classes="danger" Grid.Column="1" Content="Zastavit…" HorizontalAlignment="Stretch"
-                      Command="{Binding PreviewServiceCommand}" CommandParameter="Stop"/>
-            </Grid>
-            <Button Classes.primary="{Binding SuggestReconnect}" HorizontalAlignment="Stretch" Content="Obnovit spojení…" Command="{Binding PreviewServiceCommand}" CommandParameter="Reconnect" IsVisible="{Binding CanReconnect}"/>
-            <StackPanel Spacing="8" IsVisible="{Binding MoreActions}">
-              <ToggleButton Name="More" Content="Další akce  ⌄" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" MinHeight="38" IsChecked="{Binding ExpandedActions}"/>
-              <StackPanel Spacing="6" IsVisible="{Binding ExpandedActions}">
-                <Button HorizontalAlignment="Stretch" Content="{Binding RestartLabel, StringFormat='{}{0}…'}" Command="{Binding PreviewServiceCommand}" CommandParameter="RestartPolicy" IsVisible="{Binding ShowRestartOption}"/>
-                <Button Classes="danger" HorizontalAlignment="Stretch" Content="Zastavit službu…" Command="{Binding PreviewServiceCommand}" CommandParameter="Stop" IsVisible="{Binding CanStop}"/>
-              </StackPanel>
-            </StackPanel>
-          </StackPanel>
         </Grid>
       </Border>
     </Grid>

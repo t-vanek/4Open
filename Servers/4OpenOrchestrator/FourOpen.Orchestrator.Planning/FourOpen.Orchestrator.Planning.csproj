@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../FourOpen.Orchestrator.Contracts/FourOpen.Orchestrator.Contracts.csproj" />
+    <InternalsVisibleTo Include="FourOpen.Orchestrator.Operations" />
+    <InternalsVisibleTo Include="FourOpen.Orchestrator.Host" />
+    <InternalsVisibleTo Include="FourOpen.Orchestrator.Host.Tests" />
+  </ItemGroup>
+</Project>

@@ -1,3 +1,4 @@
+using FourOpen.Orchestrator.Contracts.V2;
 using System.Net;
 using System.Text.Json;
 using System.Web;
@@ -5,7 +6,7 @@ using FourOpen.Admin.Client.Discovery;
 
 namespace FourOpen.Admin.Client;
 
-/// <summary>First-party TControl sign-in. No browser, web view or local callback listener.</summary>
+/// <summary>First-party Orchestrator sign-in. No browser, web view or local callback listener.</summary>
 public static class NativeLogin
 {
     internal static HttpClient NewClient() => new(new HttpClientHandler
@@ -27,14 +28,14 @@ public static class NativeLogin
 
     public static async Task<AdminSessionV2> SignInInteractiveAsync(DiscoveredServer server, string login,
         string password, Func<CancellationToken, Task<string>> prompt, CancellationToken token = default,
-        string? picture = null, string? answer = null)
+        string? picture = null, string? answer = null, SelectAgentAsync? select = null, AgentTarget? initial = null)
     {
         ArgumentNullException.ThrowIfNull(prompt);
         using var http = NewClient();
         var pending = AuthorizeAsync(http, server.Issuer, login, password, "", token, prompt, picture, answer);
         password = "";
         var grant = await pending;
-        return await AdminSessionV2.ConnectWithRenewal(server.Issuer, grant, NewClient(), null, token);
+        return await AdminSessionV2.ConnectWithRenewal(server.Issuer, grant, NewClient(), null, token, select, initial);
     }
 
     internal static async Task<BrowserLogin.Grant> AuthorizeAsync(HttpClient client, Uri issuer,

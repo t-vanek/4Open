@@ -1,9 +1,9 @@
 <Solution>
-  <Folder Name="/Control/">
-    <Project Path="../../Servers/TControlSvr.Net/TControl.Protocol/TControl.Protocol.csproj" />
-    <Project Path="../../Servers/TControlSvr.Net/TControl.Contracts/TControl.Contracts.csproj" />
-    <Project Path="../../Servers/TControlSvr.Net/TControl.Data/TControl.Data.csproj" />
-    <Project Path="../../Servers/TControlSvr.Net/TControl.Server/TControl.Server.csproj" />
+  <Folder Name="/4OpenOrchestrator/">
+    <Project Path="../../Servers/4OpenOrchestrator/FourOpen.Orchestrator.Protocol/FourOpen.Orchestrator.Protocol.csproj" />
+    <Project Path="../../Servers/4OpenOrchestrator/FourOpen.Orchestrator.Contracts/FourOpen.Orchestrator.Contracts.csproj" />
+    <Project Path="../../Servers/4OpenOrchestrator/FourOpen.Orchestrator.Data/FourOpen.Orchestrator.Data.csproj" />
+    <Project Path="../../Servers/4OpenOrchestrator/FourOpen.Orchestrator.Core/FourOpen.Orchestrator.Core.csproj" />
   </Folder>
   <Project Path="src/4OpenAdmin.Client/4OpenAdmin.Client.csproj" />
   <Project Path="src/4OpenAdmin.Console/4OpenAdmin.Console.csproj" />

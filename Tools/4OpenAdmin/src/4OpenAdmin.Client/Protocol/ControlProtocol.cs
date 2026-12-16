@@ -1,7 +1,7 @@
 using System.Buffers.Binary;
 using System.Security.Authentication;
 using System.Text;
-using TControl.Protocol;
+using FourOpen.Orchestrator.Protocol;
 
 namespace FourOpen.Admin.Client;
 

@@ -53,7 +53,7 @@ public sealed partial class LoginWindow : Window
             if (!IsVisible || model.Busy) return;
             string target = !model.Verified ? model.MultipleEnvironments ? "EnvironmentPicker" : "Verify"
                 : model.Recovering ? model.Completed ? "ContinueRecovery" : model.NeedsName ? "RecoveryName" : model.NeedsCode ? "RecoveryCode" : "NewPassword"
-                : model.WaitingForMfa ? "OtpBox"
+                : model.ChoosingNode || model.HasInstances && model.NodeName == null && !model.MfaStep ? "NodePicker" : model.WaitingForMfa ? "OtpBox"
                 : string.IsNullOrWhiteSpace(model.OperatorName) ? "Operator" : "PasswordBox";
             this.FindControl<Avalonia.Controls.Control>(target)!.Focus();
         }
@@ -86,7 +86,7 @@ public sealed partial class LoginWindow : Window
             if (e.PropertyName is nameof(model.Recovering) or nameof(model.MfaStep) or nameof(model.RecoveryTitle))
                 Fade(step, 180);
             if (e.PropertyName == nameof(model.Message)) Fade(this.FindControl<TextBlock>("LoginError")!, 200);
-            if (e.PropertyName is nameof(model.SigningIn) or nameof(model.WaitingForMfa) or nameof(model.Verified) or nameof(model.Recovering) or nameof(model.RecoveryTitle))
+            if (e.PropertyName is nameof(model.SigningIn) or nameof(model.ChoosingNode) or nameof(model.WaitingForMfa) or nameof(model.Verified) or nameof(model.Recovering) or nameof(model.RecoveryTitle))
             {
                 HidePasswords();
                 Dispatcher.UIThread.Post(FocusField, DispatcherPriority.Loaded);

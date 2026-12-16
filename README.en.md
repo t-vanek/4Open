@@ -31,7 +31,7 @@ The project includes a C++ client, five .NET 10 servers and tools for managing t
 | Change graphics or controls | Read the [client build guide](Client/BUILD-CMAKE.md) and [graphics settings](PATCHNOTES.en.md#grafika-482). |
 | Fix a gameplay issue | Start with the [Map server](Servers/TMapSvr.Net/README.md) and check the expected behavior against the [Gameforge references](Gameforge/). |
 | Manage a local server | See the [Happy console guide](Tools/Happy.Rust/README.md). |
-| Develop 4OpenAdmin and TControl v2 | See [local setup, tests and roadmap](Tools/4OpenAdmin/docs/README.md) (Czech). |
+| Develop 4OpenAdmin and 4OpenOrchestrator | See [local setup, tests and roadmap](Tools/4OpenAdmin/docs/README.md) (Czech). |
 
 ## Development status
 
@@ -64,7 +64,7 @@ flowchart LR
 | [Login](Servers/TLoginSvr.Net/README.md) | Authentication, character creation and selection |
 | [Map](Servers/TMapSvr.Net/README.md) | Movement, combat, quests and interactions on each map |
 | [World](Servers/TWorldSvr.Net/README.md) | Coordination across maps and world events |
-| [Control](Servers/TControlSvr.Net/README.md) | Server monitoring and administrative commands |
+| [4OpenOrchestrator](Servers/4OpenOrchestrator/README.md) | Server monitoring and administrative commands |
 
 ## Development and testing
 

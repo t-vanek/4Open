@@ -8,7 +8,8 @@ namespace FourOpen.Admin.Desktop;
 internal sealed class ServiceJournal(string root, IServiceManagement session)
 {
     private readonly string _directory = Path.Combine(root, Convert.ToHexString(SHA256.HashData(
-        Encoding.UTF8.GetBytes($"{session.Server.AbsoluteUri}|{session.OperatorId:D}"))));
+        Encoding.UTF8.GetBytes($"{session.Server.AbsoluteUri}|{session.OperatorId:D}" +
+            (session.ControlTarget is { } target ? $"|{target.EnvironmentId}|{target.NodeId:D}|{target.ServiceId}" : "")))));
 
     private string Entry(Guid id) => Path.Combine(_directory, $"{id:N}.pending");
 

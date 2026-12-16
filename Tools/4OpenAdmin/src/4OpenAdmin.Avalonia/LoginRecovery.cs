@@ -2,7 +2,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using FourOpen.Admin.Client;
 using FourOpen.Admin.Client.Discovery;
-using FourOpen.Control.Contracts.V2;
+using FourOpen.Orchestrator.Contracts.V2;
 
 namespace FourOpen.Admin.Desktop;
 
@@ -176,7 +176,7 @@ public sealed partial class LoginViewModel
         }
         catch (OperationCanceledException) { Message = "Požadavek byl zrušen."; }
         catch (ControlException ex) when (ex.Code == "RateLimited") { Message = "Příliš mnoho žádostí. Počkejte minutu."; }
-        catch { Message = "Obnova není dostupná. Ověřte připojení a verzi TControlu."; }
+        catch { Message = "Obnova není dostupná. Ověřte připojení a verzi Orchestratoru."; }
         finally { SigningIn = false; _login = null; }
     }
 }

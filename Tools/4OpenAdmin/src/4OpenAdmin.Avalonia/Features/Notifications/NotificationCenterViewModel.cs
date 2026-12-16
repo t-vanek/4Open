@@ -73,7 +73,7 @@ public sealed partial class NotificationCenterViewModel : ObservableObject
             Notice = "Detail už není dostupný.";
             return;
         }
-        Center.Read(item.Id);
+        Center.Acknowledge(item);
         if (item.Kind != NotificationKind.Connection) IsOpen = false;
     }
 }

@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 
 namespace FourOpen.Admin.Desktop;
 
@@ -11,31 +12,19 @@ public sealed partial class ServicesView : UserControl
     public ServicesView()
     {
         InitializeComponent();
-        SizeChanged += (_, e) =>
-        {
-            var narrow = e.NewSize.Width < 980;
-            Classes.Set("narrow", narrow);
-            Overview.IsVisible = !narrow || !DetailPanel.IsVisible;
-            Grid.SetColumn(LastMeasurement, narrow ? 1 : 0);
-            Grid.SetRow(LastMeasurement, narrow ? 0 : 1);
-            Facts.ColumnDefinitions[1].Width = narrow ? GridLength.Star : new GridLength(0);
-            LastMeasurement.Margin = narrow ? new Thickness(18,0,0,0) : new Thickness(0,14,0,0);
-            Grid.SetColumn(DetailPanel, narrow ? 0 : 1);
-            DetailPanel.Width = narrow ? double.NaN : Math.Clamp(e.NewSize.Width * 0.36, 420, 470);
-            DetailPanel.Margin = new Thickness(narrow ? 0 : 16, 0, 0, 0);
-        };
+        SizeChanged += (_, _) => LayoutDetail();
         DetailPanel.PropertyChanged += (_, e) =>
         {
-            if (e.Property == IsVisibleProperty)
-                Overview.IsVisible = !Classes.Contains("narrow") || !DetailPanel.IsVisible;
+            if (e.Property == IsVisibleProperty) LayoutDetail();
         };
+        DataContextChanged += (_, _) => LayoutDetail();
         Overview.SizeChanged += (_, e) =>
         {
             Classes.Set("compact", e.NewSize.Width < 842);
             Search.MaxWidth = 340;
             GroupText.IsVisible = e.NewSize.Width >= 748;
         };
-        BackToList.Click += (_, _) => ReturnToList();
+        BackToList.Click += (_, _) => Back();
         ServiceList.ContainerClearing += (_, e) =>
         {
             if (e.Container is not { IsFocused: true, DataContext: ServiceRowViewModel row }) return;
@@ -66,9 +55,43 @@ public sealed partial class ServicesView : UserControl
         Dispatcher.UIThread.Post(() => { GroupingBox.Focus(); GroupingBox.IsDropDownOpen = true; });
     }
 
-    private void ReturnToList()
+    internal void LayoutDetail()
     {
-        var row = ServiceList.SelectedItem;
+        bool narrow = Bounds.Width < 1060;
+        bool low = Bounds.Height < 676;
+        Classes.Set("narrow", narrow);
+        Overview.IsVisible = !DetailPanel.IsVisible;
+        WideRail.IsVisible = DetailPanel.IsVisible && !narrow;
+        ServiceHero.Height = low ? 120 : 156;
+        ActionBar.Height = low ? 54 : 62;
+        Facts.Spacing = low ? 9 : 15;
+        OverviewChart.Height = low ? 64 : 100;
+    }
+
+    internal void FocusManage() => (ManageService.IsEffectivelyVisible ? ManageService : BackToList).Focus();
+
+    private ScrollViewer? ActiveScroll => DetailPanel.IsVisible
+        ? DetailPanel.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault(c => c.IsVisible)
+        : DataContext is Workspace { Services.Topology: true } ? GraphScroll
+        : ServiceList.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault();
+
+    internal Vector ScrollOffset
+    {
+        get => ActiveScroll?.Offset ?? default;
+        set { if (ActiveScroll is { } view) view.Offset = value; }
+    }
+
+    private void Back()
+    {
+        if (DataContext is not Workspace vm) return;
+        var selected = vm.Services.Selected;
+        if (vm.CanGoBack) vm.Traverse(false);
+        else vm.Services.CloseDetailCommand.Execute(null);
+        if (vm.Page == 0 && vm.Services.Selected == null) ReturnToList(selected);
+    }
+
+    private void ReturnToList(ServiceRowViewModel? row)
+    {
         Dispatcher.UIThread.Post(() =>
         {
             // A telemetry update can reorder the rows before the list is visible again.
@@ -85,20 +108,13 @@ public sealed partial class ServicesView : UserControl
 
     internal void FindService()
     {
-        if (DataContext is Workspace vm && vm.Services.Inspecting) vm.Services.CloseDetailCommand.Execute(null);
-        if (Classes.Contains("narrow")) ServiceList.SelectedItem = null;
+        if (DataContext is Workspace vm && vm.Services.Selected != null) vm.Services.LeaveDetail();
         Dispatcher.UIThread.Post(() => { Search.Focus(); Search.SelectAll(); });
     }
 
     internal void Escape()
     {
-        if (More.IsChecked == true) More.IsChecked = false;
-        else if (DataContext is Workspace vm && vm.Services.Inspecting) vm.Services.CloseDetailCommand.Execute(null);
-        else if (ServiceList.SelectedItem != null)
-        {
-            ReturnToList();
-            ServiceList.SelectedItem = null;
-        }
+        if (DataContext is Workspace { Services.Selected: not null }) Back();
         else if (!string.IsNullOrEmpty(Search.Text)) Search.Clear();
         else FilterButton.IsChecked = false;
     }

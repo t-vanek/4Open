@@ -24,4 +24,7 @@
     <ProjectReference Include="..\TLogin.Data\TLogin.Data.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="../../FourOpen.Monitoring/FourOpen.Monitoring.csproj" />
+  </ItemGroup>
 </Project>

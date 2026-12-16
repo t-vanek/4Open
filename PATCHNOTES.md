@@ -14,7 +14,7 @@
 
 Klient pro Windows přešel výhradně na **64 bitů**. Volitelný grafický režim přináší dynamické stíny, odrazy na vodě a pohyb vegetace. Běžné teleporty už neopakují úvodní scénu. Na dvou testovaných trasách se samotné načtení cílové mapy zkrátilo z 625–1 125 ms na 93–110 ms.
 
-[GRAFIKA 4.12](#grafika-412) · [GRAFIKA 4.8.2](#grafika-482) · [Pro hráče](#pro-hrace) · [Přidáno](#novinky) · [Opraveno](#opravy) · [Výkon](#mereni) · [Odebráno](#odebrane-funkce) · [Server a nástroje](#provoz) · [4OpenAdmin 0.1.10](#4openadmin-0110) · [Omezení](#limity) · [Historie](#zmeny)
+[GRAFIKA 4.12](#grafika-412) · [GRAFIKA 4.8.2](#grafika-482) · [Pro hráče](#pro-hrace) · [Přidáno](#novinky) · [Opraveno](#opravy) · [Výkon](#mereni) · [Odebráno](#odebrane-funkce) · [Server a nástroje](#provoz) · [4OpenAdmin 0.6.2](#4openadmin-062) · [Omezení](#limity) · [Historie](#zmeny)
 
 <a name="grafika-412"></a>
 
@@ -232,7 +232,7 @@ Na třetí trase trvalo načtení mapy **78 ms**. Celý první interval po telep
 ## Server, nástroje a provoz
 
 - **Docker.** Lokální sestava zahrnuje služby Login, World, Map, Control a Patch, databázi SQL Server a Mailpit pro testovací poštu. Doplněny opakovaně použitelné certifikáty TLS, postup obnovy a dokumentace nasazování.
-- **Správa služeb.** [4OpenAdmin](#4openadmin-015) se připojuje k TControl.Host přes HTTPS. Konzole Happy v Rustu používá původní rozhraní Control přes TCP. Správa procesů podporuje řízené zastavení, obnovení po restartu a kontrolu oprávnění operátorů.
+- **Správa služeb.** [4OpenAdmin](#4openadmin-052) se připojuje ke 4OpenOrchestratoru přes HTTPS. Konzole Happy v Rustu používá původní rozhraní Control přes TCP. Správa procesů podporuje řízené zastavení, obnovení po restartu a kontrolu oprávnění operátorů.
 - **Přihlašování.** Mapový server ověřuje vlastnictví postavy. Interní řídicí spojení ověřují obě strany pomocí TLS. Aktualizována kryptografická závislost databázových projektů.
 - **Síť a databáze.** Server odesílá zprávy po dávkách, omezuje fronty pomalých připojení a používá nové indexy pro přihlášení. Vzhled postav načítá hromadně. Změny doprovázejí migrace 023–061.
 - **Sestavení a diagnostika.** Opraveno sestavení klienta v lokalizovaném prostředí Windows, načítání prostředků a ukládání adres v 64bitových výpisech pádů. Sestavení kontroluje architekturu i nepřítomnost závislostí na Direct3D 9.
@@ -241,6 +241,184 @@ Na třetí trase trvalo načtení mapy **78 ms**. Celý první interval po telep
 - **Měření.** Nástroje pro porovnání grafických režimů zaznamenávají časy snímků, nahrávání textur, přípravu rozhraní, vykreslování postav a nově také čekání na načítání objektů mapy.
 
 ## 4OpenAdmin · připravované změny
+
+<a name="4openadmin-062"></a>
+
+### 4OpenAdmin 0.6.2 · Správa služby v jednom panelu
+
+- Tlačítko **Spravovat** najdete na každé kartě služby. Pravý panel odděluje obnovu a údržbu od ručních zásahů. Před potvrzením ukáže cíl, dopady a zbývající čas.
+- Přehled nabídne další krok podle stavu služby. Z Mapy čekající na World můžete přejít na příslušný herní svět. Po vypršení platnosti náhledu je nutné načíst nový.
+- Mezi službami přepnete v levém seznamu nebo přes **Služby** v navigaci úzkého okna. [Klient 0.6.2](Tools/4OpenAdmin/docs/REMOTE-CONTROL.md) pracuje s Orchestrátorem a agentem 0.6.1 bez změny databáze.
+
+<a name="4openadmin-061"></a>
+
+### 4OpenAdmin 0.6.1 · Automatická obnova a údržba
+
+- Správce může zvlášť pro každou službu zapnout automatické spuštění po výpadku a dočasně ho pozastavit během údržby. Ruční zastavení v 4OpenAdmin obnovu vypne.
+- Mapa čeká na připravený World. Po opakovaných pádech se prodlužuje odstup mezi pokusy. V přehledu služby je vidět důvod čekání.
+- Přechod z 0.6.0 vyžaduje `--init-db`. [Obnovu](Tools/4OpenAdmin/docs/REMOTE-CONTROL.md) je třeba povolit na instanci i pro roli správce.
+
+<a name="4openadmin-060"></a>
+
+### 4OpenAdmin 0.6.0 · Vzdálená správa služeb
+
+- Přes 4OpenAgent můžete spustit, zastavit nebo restartovat existující kontejner Login, Patch, TLog, World nebo konkrétní Mapy. Náhled ukáže instanci, službu, závislosti a známý dopad na hráče či spojení.
+- Historie zůstává oddělená podle účtu a instance. Po ztrátě odpovědi Orchestrátor dohledá výsledek v deníku agenta. Nejasný výsledek zablokuje další zásah až do ověření.
+- Před aktualizací zálohujte databázi a deníky. Spusťte `--init-db`. [Řízení přes agenta](Tools/4OpenAdmin/docs/REMOTE-CONTROL.md) vyžaduje samostatné povolení na hostiteli, u agenta i pro roli správce.
+
+<a name="4openadmin-056"></a>
+
+### 4OpenAdmin 0.5.6
+
+- Opravené rozbalovací nabídky zobrazují položky už při prvním otevření. Nástroje, záložky a ovládací prvky dostaly ikony a české nápovědy. U zásahů do služeb a oznámení nápověda rozlišuje náhled a potvrzení akce.
+- [Jednotná navigace](Tools/4OpenAdmin/docs/DOMAINS.md) ukazuje v každém pohledu cestu od instance. `Alt+↑` otevře nadřazený pohled. Šipka zpět vrátí správce na konkrétní kanál, mapu, proces nebo do filtrovaného seznamu.
+- Výběr služby otevře přímo její detail. Když služba zmizí nebo se změní její identita, správce musí znovu vybrat cíl.
+- Instance zobrazuje souběžné problémy i po přečtení upozornění. Změna serveru už nemaže upozornění na neobsluhovaný kanál jiné skupiny.
+- Procesy oddělují stav spojení a běh procesu. Dlaždice herních map ukazují číslo mapy i služby. 4OpenOrchestrator 0.5.5, 4OpenAgent 0.5.4 a databáze zůstávají beze změny.
+
+<a name="4openadmin-055"></a>
+
+### 4OpenAdmin a 4OpenOrchestrator 0.5.5
+
+- [Přehled instance](Tools/4OpenAdmin/docs/DOMAINS.md) ukazuje hráče, herní servery a společné služby. Celkový počet hráčů se zobrazí jen při čerstvém hlášení každého viditelného Worldu.
+- Ze serveru přejdete na kanál, mapu nebo službu. Šipky v horní liště vrátí předchozí výběr. Klávesy `Alt+Home` otevřou instanci.
+- **Infrastruktura** ukazuje výkon, procesy služeb, úložiště a síť. Při ztrátě měření přestane zobrazovat živé hodnoty.
+- Konzole V2 má příkazy `overview` a `infrastructure`. Příkaz `instance` zůstává dostupný. 4OpenAgent 0.5.4 ani databáze nevyžadují aktualizaci.
+
+<a name="4openadmin-054"></a>
+
+### 4OpenAdmin, 4OpenOrchestrator a 4OpenAgent 0.5.4
+
+- V relaci s vybranou instancí se zobrazí povolené herní servery i bez oprávnění k zásahům. Změny přístupu ke skupinám se projeví i během relace.
+- [Přehled infrastruktury](Tools/4OpenAdmin/docs/INFRASTRUCTURE.md) je dostupný přes `GetInstanceAsync()` a příkaz `instance` v konzoli V2. Zahrnuje verze, služby, dostupné prostředky, využití CPU, paměť, svazek dat a síť.
+- Měření vyžaduje nového Agenta a Orchestrátor. Starší Agent dál hlásí stav služeb. Schéma databáze se nemění.
+
+<a name="4openadmin-053"></a>
+
+### 4OpenAdmin a 4OpenOrchestrator 0.5.3
+
+- Po přihlášení se otevře [herní server](Tools/4OpenAdmin/docs/HERNI-SERVER.md) s grafem hráčů, obsazeností kanálů, přiřazením map a stavem služeb. Stávající správa zůstává přístupná přes nabídku Správa.
+- Upozornění na nehlášený kanál otevře přímo jeho detail. Vyžaduje úplné aktuální hlášení mapových služeb z Worldu.
+- Pro plný přehled aktualizujte také World, zapněte `Control:ReportMapChannels` a přiřaďte databáze konkrétní instanci. Schéma správy a agent 0.5.2 zůstávají kompatibilní.
+
+<a name="4openadmin-052"></a>
+
+### 4OpenAdmin, 4OpenOrchestrator a 4OpenAgent 0.5.2
+
+- V přehledu služeb vybrané instance vidíte Login, Patch, TLog, World a každou Mapu. Stav kontejneru se zobrazuje odděleně od odpovědi CT. Stránka Instance ukáže také registraci Mapy a počet hráčů z čerstvého hlášení Worldu.
+- Chyba čtení jednoho kontejneru ponechá tuto službu bez měření. Hostitel ověří identitu, adresy, revizi přiřazení a stáří dat. Aktualizace omezí podle oprávnění ke skupinám.
+- Aktualizujte hostitele, observer, agenta a desktop. V observeru zapněte `CONTROL_OBSERVE_SERVICES=1` a [nastavte jména služeb a trasy CT](Tools/4OpenAdmin/docs/INSTANCES.md). Schéma databáze 0.5.1 se nemění. Ruční kontroly zůstávají pro Patch. Vzdálené změny procesů jsou vypnuté.
+
+<a name="4openadmin-051"></a>
+
+### 4OpenAdmin, 4OpenOrchestrator a 4OpenAgent 0.5.1
+
+- [Instance](Tools/4OpenAdmin/docs/INSTANCES.md) má vlastní seznam služeb Login, Patch, TLog, World a Map. Orchestrator zachová jejich ID při restartu a přejmenování. Každá Mapa má vazbu na World ve své skupině.
+- Na stránce **Instance** lze přepínat mezi službami a historií kontrol. Živý stav vzdáleného procesu je zatím dostupný pouze pro Patch. Ostatní služby mají označení **Pouze registrace**.
+- Agent a hostitel 0.5.1 ověřují v hlášeních přiřazení instance, revizi a identitu služby. Před aktualizací zastavte hostitele, zálohujte databázi, konfiguraci a deníky a před spuštěním nové verze proveďte `--init-db`.
+
+<a name="4openadmin-050"></a>
+
+### 4OpenAdmin, 4OpenOrchestrator a 4OpenAgent 0.5.0
+
+- Pole **Instance** se zobrazí nad uživatelským jménem, pokud profil obsahuje seznam instancí. Bez seznamu nabídne server povolené instance po ověření účtu ve stejném okně. Jedinou možnost klient otevře automaticky.
+- Jeden účet může současně sledovat různé instance v samostatných oknech. Každé okno má vlastní relaci, přehled a historii kontrol. Po výpadku zůstává připojené ke stejnému cíli.
+- [Režim více instancí](Tools/4OpenAdmin/docs/INSTANCES.md) podporuje dohled a jednorázovou kontrolu vzdáleného Patch. Původní nastavení bez seznamu agentů zůstává platné. Úplné schéma 0.4.3 nevyžaduje migraci.
+
+<a name="4openadmin-043"></a>
+
+### 4OpenAdmin, 4OpenOrchestrator a 4OpenAgent 0.4.3
+
+- Místní příkaz `--rotate-agent OLD_SHA256 NEW_SHA256` ověří starý otisk a zachová vazbu na známý deník. Dokud kontrola čeká ve frontě nebo probíhá, hostitel výměnu odmítne. Pro nouzové odvolání zůstává `--revoke-agent`.
+- Agent při novém připojení načte aktuální PFX. Když se obnoví přístup k původnímu deníku po chybě při startu, agent obnoví relaci bez ručního restartu.
+- Při přechodu z 0.4.2 s agentem zálohujte databázi správy a před spuštěním proveďte `--init-db`. [Provozní návod](Servers/4OpenAgent/README.md) obsahuje postup výměny a opakovatelný test obnovy v Dockeru.
+
+<a name="4openadmin-042"></a>
+
+### 4OpenAdmin, 4OpenOrchestrator a 4OpenAgent 0.4.2
+
+- V Avalonii otevřete **Uzly** z nabídky nebo detailu vzdáleného Patch. Uvidíte verzi agenta, spojení, proces, čas posledního hlášení a čitelnost deníku.
+- **Ověřit Patch** uloží jednorázové měření. Historie obsahuje posledních 20 kontrol a umožňuje vyhledat starší výsledek podle ID. Po ztrátě odpovědi klient dohledává původní žádost.
+- [Oprávnění](Servers/4OpenOrchestrator/FourOpen.Orchestrator.Host/README.md) oddělují čtení historie od vyžádání kontroly. Pilot zůstává omezený na jeden vzdálený Patch bez ovládání procesu. Schéma databáze 0.4.1 se nemění.
+
+<a name="4openadmin-041"></a>
+
+### 4OpenAdmin, 4OpenOrchestrator a 4OpenAgent 0.4.1
+
+- Místní správce může příkazem `--probe-agent OPERATION_ID` jednorázově ověřit proces vzdáleného Patch. Příkaz `--agent-result OPERATION_ID` zobrazí původní výsledek.
+- Agent zapisuje zahájení a výsledek do SQLite. Po ztrátě odpovědi se Orchestrator zeptá na výsledek původního kroku. Chybějící nebo nedokončený záznam zůstane neurčitý. Start, Stop a Restart na dálku jsou nadále vypnuté.
+- U instalací s agentem po záloze spusťte `--init-db` a pro deník připravte trvalý adresář. [Návod pro 4OpenAgent](Servers/4OpenAgent/README.md) popisuje přechod, stavy a obnovu.
+
+<a name="4openadmin-040"></a>
+
+### 4OpenAdmin a 4OpenOrchestrator 0.4.0
+
+- Potvrzený zásah rezervuje dotčené služby i pro AutoStart. Zastavení místního Worldu chrání spravované členy skupiny. Změny kontejnerů sdílejí jediný ovladač Dockeru.
+- Přijatý plán a výsledky propojují ID jednotlivých kroků. Po výpadku zůstane zahájená operace bez potvrzeného výsledku ve stavu `Unknown`. Orchestrator ji neopakuje. Avalonia při konfliktu vysvětlí, kdy musí správce ověřit stav a uvolnit rezervaci.
+- Před aktualizací nechte doběhnout frontu, zastavte hostitele, zálohujte databázi správy a spusťte `--init-db` i v místním režimu. [Postup aktualizace a obnovy](Servers/4OpenOrchestrator/FourOpen.Orchestrator.Host/README.md) popisuje kontrolu a uvolnění rezervací. API zůstává v2. Vzdálený Patch umožňuje pouze sledování.
+
+<a name="4openadmin-033"></a>
+
+### 4OpenAdmin a 4OpenOrchestrator 0.3.3
+
+- Orchestrator připravuje náhled nad kopií stavu služeb. Při potvrzení a před spuštěním zásahu znovu ověří každý cíl a dopad na hráče nebo připojené klienty.
+- Místní ovladač čte stav procesu a jeho identitu pod jedním zámkem. Zastavení místního Worldu dále zohledňuje spravované členy skupiny. Zastavení kontejneru World se týká jen daného kontejneru.
+- Při aktualizaci nasaďte celý [balíček hostitele](Servers/4OpenOrchestrator/FourOpen.Orchestrator.Host/README.md) včetně nové knihovny `FourOpen.Orchestrator.Planning.dll`. Databáze, API v2 a protokol agenta zůstávají stejné.
+
+<a name="4openadmin-032"></a>
+
+### 4OpenAdmin a 4OpenOrchestrator 0.3.2
+
+- Orchestrator dál sbírá stav služeb i při čekání na databázi nebo při pomalém připojení správce. Před odesláním každého snímku znovu ověří přístup.
+- Pokud chybí změna služby nebo nastavení, desktop si vyžádá celý přehled. Přeskočená měření sama o sobě obnovu nevyvolají.
+- Desktop ověřuje, které zásahy služba podporuje. Při změně během potvrzování zastaví neplatnou akci. Stav vzdáleného Patch přiřadí podle identity uzlu.
+- Přechod z 0.3.1 zachovává databázi i profily. [Dokumentace](Tools/4OpenAdmin/docs/README.md) popisuje aktualizaci a nové diagnostické údaje.
+
+<a name="4openadmin-031"></a>
+
+### 4OpenAdmin a 4OpenOrchestrator 0.3.1
+
+- [4OpenAgent](Servers/4OpenAgent/README.md) umožňuje sledovat jeden vzdálený Patch. Připojuje se k Orchestratoru přes vzájemně ověřené TLS. Pilot je ve výchozím nastavení vypnutý a nepovoluje zásahy.
+- V přehledu služeb rozlišíte výpadek agenta, nedostupné měření procesu a chybějící odpověď Patch. Uzel najdete podle názvu.
+- Diagnostika měří dobu požadavku včetně auditu a čekání ve frontách. Při chybě doplňkového auditu zůstává potvrzení uloženého zásahu dostupné.
+
+<a name="4openadmin-030"></a>
+
+### 4OpenAdmin a 4OpenOrchestrator 0.3.0
+
+- TControl se přejmenoval na **4OpenOrchestrator**. V přehledu služeb, diagnostice a oznámeních jej najdete pod názvem Orchestrator.
+- [Aktualizujte hostitele](Servers/4OpenOrchestrator/FourOpen.Orchestrator.Host/README.md) a případné vlastní spouštěcí příkazy na `FourOpen.Orchestrator.Host.dll`. Klienty v .NET znovu sestavte s odkazy na `FourOpen.Orchestrator.*`.
+- Přechod z preview.13 zachovává profily, certifikáty, klíče MFA, schéma databáze i síťové protokoly. Použijte původní konfiguraci a adresáře stavu.
+
+<a name="4openadmin-024"></a>
+
+### 4OpenAdmin 0.2.4 a TControl preview.13 · Globální služby
+
+- V profilu Dockeru 4open lze spustit, zastavit a restartovat Login, Patch a TLog. Přehled odděluje globální služby od Worldu a Map jednotlivých skupin. TControl ukazuje svou verzi a čas startu.
+- Login a Patch ukazují počet klientských spojení. Připojení prvního klienta nebo ztráta známého počtu vyžaduje před zastavením a restartem nový náhled.
+- Nový TLog přijímá provozní zprávy přes UDP a hlásí počty přijatých a odmítnutých zpráv. Původní archiv SQL zůstává samostatný.
+- U převzatých procesů v Linuxu se správně uloží zastavený stav i při nedostupném návratovém kódu.
+- Pro přechod z 0.2.3 znovu spusťte konfiguraci s přepínačem -Admin a sestavte také control-helper. Skupina 0 řídí oprávnění ke společným službám. [Postup aktualizace](Tools/4OpenAdmin/docs/README.md)
+
+<a name="4openadmin-023"></a>
+
+### 4OpenAdmin 0.2.3 a TControl preview.12 · Registrace Map ve Worldu
+
+- V záložce **Závislosti** u Worldu uvidíte každou Mapu, počet hlavních postav a čas měření. Detail Mapy ukáže její registraci ve stejné skupině.
+- Pokud World neeviduje běžící Mapu s ověřenou odezvou, přehled služeb a zvoneček nabídnou kontrolu registrace. Při více Worldech zadejte vazbu v pravidlech TControlu.
+- Nula hráčů, chybějící registrace a neověřený stav se zobrazují odděleně. Ztráta dat neuzavře incident.
+- Pro jednotlivé registrace aktualizujte TWorld.Server a TControl.Host. Starší sestavy dál poskytují souhrny. Změny nevyžadují migraci databáze ani aktualizaci Mapy.
+
+<a name="4openadmin-022"></a>
+
+### 4OpenAdmin 0.2.2 a TControl preview.11 · Spolehlivost správy služeb
+
+- Při souběhu výpadku a chyby uložení restartu uvidíte nejdřív výpadek. Detail služby ukazuje i další problémy. „K řešení“ počítá každou službu jednou. Ve zvonečku můžete jednotlivá upozornění otevřít a sledovat jejich vyřešení.
+- Při zastavení a restartu se počet hráčů aktualizuje přímo v náhledu. Když se na prázdnou službu připojí hráči nebo přestane být dostupný známý počet, zvolte „Obnovit náhled“. Zásah pak potvrďte samostatně. Stejné pravidlo kontroluje TControl před provedením.
+- Při nesouladu počtů mezi Worldem a Mapami otevře „Porovnat počty“ měření jednotlivých služeb včetně času.
+- Po výpadku se otevřený seznam operátorů obnoví automaticky. Až do nového načtení jsou změny blokované. Výsledky hledání předmětů z předchozího spojení zůstanou označené až do nového hledání.
+
+Pro úplnou kontrolu zásahů aktualizujte nejdříve TControl.Host na preview.11. Přechod z preview.10 nevyžaduje migraci databáze.
 
 ### 4OpenAdmin 0.2.1 · Přihlašovací formulář
 
@@ -312,7 +490,7 @@ V seznamu služeb otevře Enter detail a přesune fokus na tlačítko zavření.
 - **Obnova spojení.** Klient po ztrátě odpovědi ověřuje výsledek podle uloženého ID. Příkaz neopakuje. Místní neověřený výsledek odlišuje od nejistého výsledku na serveru.
 - **Audit.** S oprávněním `audit.read` lze hledat podle období, operátora, operace, akce a výsledku. Záznam `Handled` potvrzuje zpracování volání. Průběh zásahu se eviduje samostatně. Konzole přidává `history`, `audit-search` a `more`.
 
-**Přechod z preview.7.** Po dokončení fronty zastavte hostitele, zazálohujte databázi správy, stav procesů a klíče a spusťte `dotnet TControl.Host.dll --init-db`. Migrace doplní vazby ze starších plánů a indexy auditu. Herní databáze se nemění. [Pokyny pro správce](Servers/TControlSvr.Net/TControl.Host/README.md)
+**Přechod z preview.7.** Po dokončení fronty zastavte hostitele, zazálohujte databázi správy, stav procesů a klíče a spusťte `dotnet TControl.Host.dll --init-db`. Migrace doplní vazby ze starších plánů a indexy auditu. Herní databáze se nemění. [Pokyny pro správce](Servers/4OpenOrchestrator/FourOpen.Orchestrator.Host/README.md)
 
 <a name="4openadmin-015"></a>
 
@@ -326,7 +504,7 @@ V seznamu služeb otevře Enter detail a přesune fokus na tlačítko zavření.
 
 **Zastavení Worldu vypne automatické restarty všech spravovaných služeb v jeho skupině.** Ostatní procesy mohou běžet dál. Po opětovném spuštění se automatický restart povolí jen u Worldu. U ostatních služeb ho podle potřeby povolte jednotlivě.
 
-**Přechod z preview.6.** Nechte doběhnout frontu, zastavte původní službu TControl.Host a zálohujte databázi správy, stav procesů a klíče. S novou verzí hostitele a původním připojením k databázi správy spusťte `dotnet TControl.Host.dll --init-db`. Příkaz doplní tabulku `ServiceActionReports` do SQLite nebo SQL Serveru. Herní databáze se nemění. Podle [návodu k aktualizaci hostitele](Servers/TControlSvr.Net/TControl.Host/README.md) ověřte server a potom aktualizujte desktop a konzoli. Klientská knihovna i konzole mají verzi 0.2.0-preview.7. S preview.6 nový desktop umožňuje služby pouze sledovat.
+**Přechod z preview.6.** Nechte doběhnout frontu, zastavte původní službu TControl.Host a zálohujte databázi správy, stav procesů a klíče. S novou verzí hostitele a původním připojením k databázi správy spusťte `dotnet TControl.Host.dll --init-db`. Příkaz doplní tabulku `ServiceActionReports` do SQLite nebo SQL Serveru. Herní databáze se nemění. Podle [návodu k aktualizaci hostitele](Servers/4OpenOrchestrator/FourOpen.Orchestrator.Host/README.md) ověřte server a potom aktualizujte desktop a konzoli. Klientská knihovna i konzole mají verzi 0.2.0-preview.7. S preview.6 nový desktop umožňuje služby pouze sledovat.
 
 **Ověření.** Na Linuxu prošlo 266 testů včetně zkoušek se SQLite a SQL Serverem. Zbývá ověřit běh na Windows a načtení skutečné herní topologie z `TGlobal_gsp`.
 

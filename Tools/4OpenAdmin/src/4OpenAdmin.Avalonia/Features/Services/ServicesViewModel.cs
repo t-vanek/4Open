@@ -8,10 +8,12 @@ namespace FourOpen.Admin.Desktop;
 public sealed partial class ServicesViewModel : ObservableObject
 {
     private readonly Dictionary<uint, ServiceRowViewModel> _byId = [];
+    internal IReadOnlyList<ServiceRowViewModel> AllServices => _all;
     private ServiceRowViewModel[] _all = [];
     private MonitoringFrame? _frame;
     public ObservableCollection<ServiceRowViewModel> Rows { get; } = [];
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(ListSelection))] private ServiceRowViewModel? selected;
+    public bool ShowingList => Selected == null;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ListSelection)), NotifyPropertyChangedFor(nameof(ShowingList))] private ServiceRowViewModel? selected;
     private ServiceRowViewModel? _returnSelection;
     internal bool Inspecting { get; private set; }
 
@@ -49,7 +51,7 @@ public sealed partial class ServicesViewModel : ObservableObject
     private const string AllGroups = "Všechny skupiny", AllTypes = "Všechny typy", AllStates = "Všechny stavy";
     [ObservableProperty] private string? group = AllGroups, type = AllTypes, state = AllStates;
     public string[] States { get; } = [AllStates, "V provozu", "Výpadek", "Vyžaduje zásah", "Omezený provoz",
-        "Spouštění", "Zastavování", "Obnovování", "Zastaveno", "Pozastaveno", "Neověřeno", "Bez odezvy", "Odpojeno"];
+        "Spouštění", "Zastavování", "Obnovování", "Zastaveno", "Pozastaveno", "Neověřeno", "Bez odezvy", "Odpojeno", "Údržba"];
 
     private void ChangeFilter()
     {
@@ -102,12 +104,14 @@ public sealed partial class ServicesViewModel : ObservableObject
 
     internal void Clear()
     {
+        NeedsAttentionOnly = false;
         Inspecting = false;
         _returnSelection = null;
         _frame = null;
         Topology = false;
         DetailTab = "overview";
         PeriodIndex = 0;
+        NeedsAttentionOnly = false;
         PolicySummary = OfflineLabel = TimeoutLabel = "";
         UpdateDiagnostics();
         _byId.Clear();
@@ -126,16 +130,12 @@ public sealed partial class ServicesViewModel : ObservableObject
         Summary = Message = Attention = SourceLabel = "";
     }
 
-    internal void Update(MonitoringFrame frame, IReadOnlyList<string>? permissions = null, IServiceManagement? management = null)
+    internal void Update(MonitoringFrame frame, IReadOnlyList<string>? permissions = null, IServiceManagement? management = null, Func<byte, bool>? visible = null)
     {
-        uint? reselect = null;
-        if (Inspecting && (_frame?.Cursor.ServerEpoch != frame.Cursor.ServerEpoch ||
-            Selected == null || !frame.Services.ContainsKey(Selected.Id))) CloseDetail();
-        if (_frame?.Cursor.ServerEpoch != frame.Cursor.ServerEpoch)
-        {
-            reselect = Selected?.Id;
-            _byId.Clear();
-        }
+        var epochChanged = _frame?.Cursor.ServerEpoch != frame.Cursor.ServerEpoch;
+        if (Selected is { } current && (epochChanged || !current.Target.Matches(frame) ||
+            visible?.Invoke(current.GroupId) == false)) LeaveDetail();
+        if (epochChanged) _byId.Clear();
         _frame = frame;
         Live = frame.Source == MonitoringSource.Live;
         SourceLabel = frame.Source switch
@@ -148,21 +148,24 @@ public sealed partial class ServicesViewModel : ObservableObject
         var age = ServiceRowViewModel.Age(frame.ServerNow - frame.CapturedAt);
         Message = frame.Source switch
         {
-            MonitoringSource.Live => $"TControl   ·   Snímek {age}",
-            MonitoringSource.Offline => $"Spojení s TControlem přerušeno. Připojuji se znovu na pozadí. Poslední snímek {age}",
+            MonitoringSource.Live => $"Orchestrator   ·   Snímek {age}",
+            MonitoringSource.Offline => $"Spojení s Orchestratorem přerušeno. Připojuji se znovu na pozadí. Poslední snímek {age}",
             MonitoringSource.Delayed when frame.LastCycle is { } cycle &&
-                frame.ServerNow - cycle >= TimeSpan.FromSeconds(5) => "TControl   ·   Monitorovací cyklus je opožděný",
-            MonitoringSource.Delayed => $"TControl   ·   Opožděná data   ·   Snímek {age}",
-            _ => "TControl   ·   Ověřuji aktuálnost dat…"
+                frame.ServerNow - cycle >= TimeSpan.FromSeconds(5) => "Orchestrator   ·   Monitorovací cyklus je opožděný",
+            MonitoringSource.Delayed => $"Orchestrator   ·   Opožděná data   ·   Snímek {age}",
+            _ => "Orchestrator   ·   Ověřuji aktuálnost dat…"
         };
-        Summary = Live ? "Provoz a správa herních serverů" : "Čekáme na obnovení monitoringu";
+        Summary = !Live ? "Čekáme na obnovení monitoringu" :
+            frame.Host is { } host ? $"Orchestrator {host.Version}  ·  spuštěn {host.StartedAtUtc.ToLocalTime():d. M. HH:mm}" :
+            "Provoz a správa herních serverů";
 
-        foreach (var removed in _byId.Keys.Where(id => !frame.Services.ContainsKey(id)).ToArray())
+        foreach (var removed in _byId.Keys.Where(id => !frame.Services.TryGetValue(id, out var item) || visible?.Invoke(item.GroupId) == false).ToArray())
             _byId.Remove(removed);
         foreach (var service in frame.Services.Values)
         {
-            if (!_byId.TryGetValue(service.Id, out var row))
-                _byId.Add(service.Id, row = new(service.Id));
+            if (visible?.Invoke(service.GroupId) == false) continue;
+            if (!_byId.TryGetValue(service.Id, out var row) || row.Target != ServiceTarget.From(service))
+                _byId[service.Id] = row = new(service.Id);
             row.Topology = Topology;
             row.Update(frame, service, management?.AllowsServiceGroup(service.GroupId) == false ? [] : permissions);
         }
@@ -186,19 +189,19 @@ public sealed partial class ServicesViewModel : ObservableObject
         OfflineLabel = $"Odpojeno  {_all.Count(r => r.Disconnected)}";
         TimeoutLabel = $"Bez odezvy  {_all.Count(r => r.Health.Response == ServiceResponse.Timeout)}";
         PolicySummary = !Live ? "Čekáme na aktuální snímek." :
-            !frame.HasObservation ? "Vyhodnocení chybí. Ověřte verzi TControlu (preview.9)." :
+            !frame.HasObservation ? "Vyhodnocení chybí. Ověřte verzi Orchestratoru." :
             frame.MissingPolicySources.Length > 0 ? $"V pravidlech chybí služby  #{string.Join(", #", frame.MissingPolicySources)}" :
             $"Návrhy nemění běh služeb";
         int problems = _all.Count(r => r.HasIssue);
         Attention = !Live ? "Stav nelze ověřit" : problems != 0 ? $"Ke kontrole   {problems}" :
             _all.Any(r => !r.Good) ? "Neúplné ověření" : _all.Length == 0 ? "" : "Vše v pořádku";
         Filter();
-        if (reselect.HasValue) Selected = Rows.FirstOrDefault(r => r.Id == reselect.Value);
         UpdateDetail();
     }
 
     private void UpdateDetail()
     {
+        UpdateNavigator();
         Detail = Selected != null && _frame != null ? ServiceDetailViewModel.From(Selected, _frame) : null;
         UpdateDiagnostics();
         RefreshGraph();
@@ -212,7 +215,7 @@ public sealed partial class ServicesViewModel : ObservableObject
             (Group is null or AllGroups || r.Group == Group) && (Type is null or AllTypes || r.Type == Type) &&
             (State is null or AllStates || (State is "Odpojeno" or "Bez odezvy" ? r.LastLiveStatus == State : r.LastLiveLabel == State)) &&
             (query.Length == 0 || Contains(r.Name) || Contains(r.Group) || Contains(r.Type) || Contains(r.Machine) ||
-                Contains(r.LastLiveLabel) || Contains(r.Id.ToString()) || Contains(r.LastLiveIssue?.Summary ?? "") ||
+                Contains(r.LastLiveLabel) || Contains(r.Id.ToString()) || Contains(r.LastLiveProblems) ||
                 Contains(r.Process) || Contains(r.Link) || Contains(r.LastLiveStatus));
         HasFilters = OnlyRunning || OnlyOutages || OnlyProblems || OnlyUnverified || query.Length != 0 || Group is not (null or AllGroups) ||
             Type is not (null or AllTypes) || State is not (null or AllStates);

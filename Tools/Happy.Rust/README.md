@@ -1,6 +1,6 @@
 # Happy (Rust)
 
-Native desktop operator console for the current **TControlSvr.Net** implementation. Rust + egui/eframe;
+Native desktop operator console for the current **4OpenOrchestrator** implementation. Rust + egui/eframe;
 no MFC, Windows SCM, direct database access, web server or bundled browser. The original C++ tool in
 [`../Happy`](../Happy) remains as a reference.
 
@@ -99,7 +99,7 @@ upload, failed login and invalid framing. Sandbox runners must allow localhost T
 Control's regression suite is separate:
 
 ```powershell
-dotnet test ../../Servers/TControlSvr.Net/TControlSvr.slnx -c Release
+dotnet test ../../Servers/4OpenOrchestrator/4OpenOrchestrator.slnx -c Release
 ```
 
 Windows build, headless rendering and loopback interoperability are validated locally. Tests do not

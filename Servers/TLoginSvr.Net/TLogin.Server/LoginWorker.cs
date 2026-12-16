@@ -18,11 +18,14 @@ public sealed class LoginWorker : BackgroundService
 {
     private readonly LoginServerOptions _opt;
     private readonly ILoggerFactory _loggerFactory;
+    private readonly FourOpen.Monitoring.MonitorOptions _monitor;
     private readonly ILogger<LoginWorker> _log;
     private GlobalDatabase? _global;
 
-    public LoginWorker(IOptions<LoginServerOptions> opt, ILoggerFactory loggerFactory)
+    public LoginWorker(IOptions<LoginServerOptions> opt, ILoggerFactory loggerFactory,
+        IOptions<FourOpen.Monitoring.MonitorOptions> monitor)
     {
+        _monitor = monitor.Value;
         _opt = opt.Value;
         _loggerFactory = loggerFactory;
         _log = loggerFactory.CreateLogger<LoginWorker>();
@@ -71,7 +74,9 @@ public sealed class LoginWorker : BackgroundService
         }
 
         _global = global; // Startup validation must not run shutdown cleanup against a failed configuration.
-        await server.ListenAsync(_opt.Port, service.DispatchAsync, service.OnConnectedAsync, stoppingToken);
+        await FourOpen.Monitoring.ControlMonitor.RunAsync(_monitor, () => new((uint)server.ConnectionCount),
+            token => server.ListenAsync(_opt.Port, service.DispatchAsync, service.OnConnectedAsync, token),
+            _log, stoppingToken);
     }
 
     public override async Task StopAsync(CancellationToken cancellationToken)

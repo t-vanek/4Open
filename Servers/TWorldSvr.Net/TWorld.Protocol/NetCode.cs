@@ -448,7 +448,7 @@ public static class Msg
     // --- CT control plane (TControlSvr <-> world): self-contained admin/monitoring handlers ---
     // NOTE: offsets follow CTProtocol.h — _ACK(0x1E) is the control->world poll the world RECEIVES,
     // _REQ(0x1D) is the world->control counts reply. (These two were previously swapped, which broke the
-    // live-count poll against TControlSvr.Net; the direction/usage in the handlers is unchanged.)
+    // live-count poll against 4OpenOrchestrator; the direction/usage in the handlers is unchanged.)
     public const ushort CT_SERVICEMONITOR_REQ = CT_CONTROL + 0x001D; // world -> control: counts reply
     public const ushort CT_SERVICEMONITOR_ACK = CT_CONTROL + 0x001E; // control -> world: poll live counts
     public const ushort CT_CHARMSG_ACK = CT_CONTROL + 0x003D;        // control -> world: send a system message to a char
@@ -851,6 +851,10 @@ public enum ConnectResult : byte
 /// <summary>Assorted constants.</summary>
 public static class Proto
 {
+    // Optional suffix on CT_SERVICEMONITOR for World only. Little-endian ASCII "MAP1".
+    public const uint MapChannelsV1 = 0x314E4843; // CHN1, registrations with 256 channel bits
+    public const uint MapRegistrationV1 = 0x3150414D;
+
     public const int WorldPort = 3815;   // DEF_WORLDPORT
 
     public const byte CnSuccess = 0;     // CN_SUCCESS (connect-result code)

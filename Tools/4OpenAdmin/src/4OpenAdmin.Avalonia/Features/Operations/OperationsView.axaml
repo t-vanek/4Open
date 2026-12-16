@@ -1,5 +1,5 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:c="using:FourOpen.Control.Contracts.V2" xmlns:d="using:FourOpen.Admin.Desktop" x:Class="FourOpen.Admin.Desktop.OperationsView"
+             xmlns:c="using:FourOpen.Orchestrator.Contracts.V2" xmlns:d="using:FourOpen.Admin.Desktop" x:Class="FourOpen.Admin.Desktop.OperationsView"
              x:DataType="d:Workspace">
   <UserControl.Styles>
     <Style Selector="Button.entry">
@@ -30,22 +30,28 @@
   <Grid RowDefinitions="Auto,Auto,*">
     <ContentControl Classes="banner" Background="{DynamicResource Archive}" Content="Operace" Tag="Historie zásahů a událostí"/>
     <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="18,8" Spacing="8">
-      <Button Classes="tab" Classes.active="{Binding ShowingServices}" IsVisible="{Binding CanReadServices}"
+      <Button ContentTemplate="{d:IconLabel ToolIcon}" ToolTip.Tip="Zobrazit výsledky vašich zásahů do služeb."
+          Classes="tab" Classes.active="{Binding ShowingServices}" IsVisible="{Binding CanReadServices}"
               Content="Moje zásahy" Command="{Binding ShowTabCommand}" CommandParameter="services"/>
-      <Button Classes="tab" Classes.active="{Binding ShowingGame}" IsVisible="{Binding CanReadGame}"
+      <Button ContentTemplate="{d:IconLabel HornIcon}" ToolTip.Tip="Zobrazit výsledky odesílání oznámení hráčům."
+          Classes="tab" Classes.active="{Binding ShowingGame}" IsVisible="{Binding CanReadGame}"
               Content="Oznámení" Command="{Binding ShowTabCommand}" CommandParameter="game"/>
-      <Button Classes="tab" Classes.active="{Binding ShowingAudit}" IsVisible="{Binding CanAudit}"
+      <Button ContentTemplate="{d:IconLabel BookIcon}" ToolTip.Tip="Procházet záznamy o akcích operátorů."
+          Classes="tab" Classes.active="{Binding ShowingAudit}" IsVisible="{Binding CanAudit}"
               Content="Audit" Command="{Binding ShowTabCommand}" CommandParameter="audit"/>
     </StackPanel>
     <Grid Grid.Row="2" Margin="18,4,18,16">
       <Grid IsVisible="{Binding ShowingServices}">
         <Grid DataContext="{Binding Operations}" ColumnDefinitions="*,Auto" ColumnSpacing="12" Classes.detail="{Binding !!Detail}">
           <Grid Classes="overview" RowDefinitions="Auto,Auto,Auto,Auto,*,Auto" RowSpacing="8">
-            <Expander Header="Hledat podle ID" IsExpanded="{Binding !Searchable, Mode=OneWay}">
+            <Expander Header="Hledat podle ID" HeaderTemplate="{d:IconLabel SearchIcon}"
+                      ToolTip.Tip="Rozbalit nebo skrýt vyhledávání podle identifikátoru zásahu." IsExpanded="{Binding !Searchable, Mode=OneWay}">
               <Grid ColumnDefinitions="*,2*,Auto" ColumnSpacing="8">
                 <TextBox Text="{Binding Service}" Watermark="ID služby" ToolTip.Tip="0 označuje AutoStart." IsVisible="{Binding Searchable}"/>
-                <TextBox Grid.Column="1" Text="{Binding Lookup}" Watermark="ID operace" AutomationProperties.Name="ID operace"/>
-                <Button Grid.Column="2" Content="Dohledat" Command="{Binding FindCommand}"/>
+                <TextBox ToolTip.Tip="Zadejte identifikátor provedené operace."
+                    Grid.Column="1" Text="{Binding Lookup}" Watermark="ID operace" AutomationProperties.Name="ID operace"/>
+                <Button ContentTemplate="{d:IconLabel SearchIcon}" ToolTip.Tip="Dohledat výsledek operace bez opakování zásahu."
+                    Grid.Column="2" Content="Dohledat" Command="{Binding FindCommand}"/>
               </Grid>
             </Expander>
             <Grid Grid.Row="1" ColumnDefinitions="1.25*,1.1*,1.2*" ColumnSpacing="8" IsVisible="{Binding Searchable}">
@@ -59,13 +65,17 @@
                   </StackPanel>
                 </Button>
               </Grid>
-              <ComboBox Grid.Column="1" ItemsSource="{Binding ActionLabels}" SelectedIndex="{Binding ActionIndex}" AutomationProperties.Name="Akce"/>
-              <ComboBox Grid.Column="2" ItemsSource="{Binding StateLabels}" SelectedIndex="{Binding StateIndex}" AutomationProperties.Name="Stav"/>
+              <ComboBox ToolTip.Tip="Omezit historii na vybraný druh zásahu."
+                  Grid.Column="1" ItemsSource="{Binding ActionLabels}" SelectedIndex="{Binding ActionIndex}" AutomationProperties.Name="Akce"/>
+              <ComboBox ToolTip.Tip="Filtrovat zásahy podle výsledku."
+                  Grid.Column="2" ItemsSource="{Binding StateLabels}" SelectedIndex="{Binding StateIndex}" AutomationProperties.Name="Stav"/>
             </Grid>
             <Grid Grid.Row="2" ColumnDefinitions="125,*,Auto" ColumnSpacing="8" IsVisible="{Binding Searchable}">
-              <ComboBox ItemsSource="{Binding Periods}" SelectedIndex="{Binding Period}" AutomationProperties.Name="Období"/>
+              <ComboBox ToolTip.Tip="Vybrat délku prohledávaného období."
+                  ItemsSource="{Binding Periods}" SelectedIndex="{Binding Period}" AutomationProperties.Name="Období"/>
               <TextBox Grid.Column="1" Text="{Binding EndDate}" Watermark="Do dne (RRRR-MM-DD, UTC)" ToolTip.Tip="Včetně zvoleného dne v UTC, jinak do současnosti."/>
-              <Button Grid.Column="2" Content="{Binding RefreshLabel}" Classes="primary" Command="{Binding RefreshCommand}"/>
+              <Button ContentTemplate="{d:IconLabel RefreshIcon}" ToolTip.Tip="Načíst historii podle aktuálních filtrů."
+                  Grid.Column="2" Content="{Binding RefreshLabel}" Classes="primary" Command="{Binding RefreshCommand}"/>
             </Grid>
             <StackPanel Grid.Row="3">
               <ProgressBar IsIndeterminate="True" Height="2" IsVisible="{Binding Loading}"/>
@@ -75,7 +85,8 @@
               <ItemsControl ItemsSource="{Binding Rows}">
                 <ItemsControl.ItemTemplate>
                   <DataTemplate x:DataType="d:OperationRow">
-                    <Button Classes="entry" Classes.chosen="{Binding Highlighted}" Margin="0,0,0,6" Command="{Binding $parent[ItemsControl].((d:OperationsViewModel)DataContext).OpenCommand}" CommandParameter="{Binding}">
+                    <Button ToolTip.Tip="Otevřít podrobnosti zásahu a výsledky pro jednotlivé služby."
+                        Classes="entry" Classes.chosen="{Binding Highlighted}" Margin="0,0,0,6" Command="{Binding $parent[ItemsControl].((d:OperationsViewModel)DataContext).OpenCommand}" CommandParameter="{Binding}">
                       <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" RowSpacing="5" ColumnSpacing="8">
                         <TextBlock Text="{Binding Title}" Foreground="{DynamicResource Body}" FontWeight="SemiBold" TextWrapping="Wrap"/>
                         <TextBlock Grid.Column="1" Classes.attention="{Binding Attention}" Text="{Binding Caption}"/>
@@ -86,14 +97,16 @@
                 </ItemsControl.ItemTemplate>
               </ItemsControl>
             </ScrollViewer>
-            <Button Grid.Row="5" Content="Další stránka" HorizontalAlignment="Right" Command="{Binding NextCommand}" IsVisible="{Binding HasNext}"/>
+            <Button ContentTemplate="{d:IconLabel ArrowIcon}" ToolTip.Tip="Načíst další stránku zásahů se stejnými filtry."
+                Grid.Row="5" Content="Další stránka" HorizontalAlignment="Right" Command="{Binding NextCommand}" IsVisible="{Binding HasNext}"/>
           </Grid>
           <Border Name="DetailPane" Grid.Column="1" IsVisible="{Binding !!Detail}" Padding="18" CornerRadius="6"
                   Background="{DynamicResource Surface}" BorderBrush="{DynamicResource PanelLine}" BorderThickness="1">
             <Grid RowDefinitions="Auto,*,Auto" RowSpacing="10">
               <Grid ColumnDefinitions="*,Auto">
                 <TextBlock Classes="heading" Text="{Binding Detail.Caption}" TextWrapping="Wrap" VerticalAlignment="Center"/>
-                <Button Grid.Column="1" Content="Zpět" Command="{Binding BackCommand}"/>
+                <Button ContentTemplate="{d:IconLabel BackIcon}" ToolTip.Tip="Vrátit se do seznamu zásahů."
+                    Grid.Column="1" Content="Zpět" Command="{Binding BackCommand}"/>
               </Grid>
               <ScrollViewer Grid.Row="1">
                 <StackPanel Spacing="8">
@@ -115,7 +128,8 @@
                   <StackPanel Spacing="7" IsVisible="{Binding Current, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
                     <Border Height="1" Background="{DynamicResource Rule}"/>
                     <TextBlock Classes="kicker" Text="AKTUÁLNÍ STAV"/>
-                    <ComboBox ItemsSource="{Binding Members}" SelectedItem="{Binding Member}" IsVisible="{Binding !!Members.Length}" AutomationProperties.Name="Člen plánu">
+                    <ComboBox ToolTip.Tip="Vybrat službu, které se zásah týkal."
+                        ItemsSource="{Binding Members}" SelectedItem="{Binding Member}" IsVisible="{Binding !!Members.Length}" AutomationProperties.Name="Člen plánu">
                       <ComboBox.ItemTemplate>
                         <DataTemplate x:DataType="c:ServiceActionTarget">
                           <TextBlock Text="{Binding Name}"/>
@@ -126,29 +140,32 @@
                     <TextBlock Text="{Binding RepairHint}" TextWrapping="Wrap" Foreground="{DynamicResource Amber}"
                                IsVisible="{Binding RepairHint, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"/>
                   </StackPanel>
-                  <Expander Header="ID operace"><SelectableTextBlock Text="{Binding Detail.Id}" FontSize="13" TextWrapping="Wrap"/></Expander>
+                  <Expander Header="ID operace" HeaderTemplate="{d:IconLabel BookIcon}" ToolTip.Tip="Zobrazit identifikátor operace pro zkopírování."><SelectableTextBlock Text="{Binding Detail.Id}" FontSize="13" TextWrapping="Wrap"/></Expander>
                 </StackPanel>
               </ScrollViewer>
-              <Button Grid.Row="2" Command="{Binding ShowServiceCommand}" Content="{Binding Link}" IsVisible="{Binding CanNavigate}"/>
+              <Button ContentTemplate="{d:IconLabel ServerIcon}" ToolTip.Tip="Otevřít aktuální detail služby vybrané v záznamu zásahu."
+                  Grid.Row="2" Command="{Binding ShowServiceCommand}" Content="{Binding Link}" IsVisible="{Binding CanNavigate}"/>
             </Grid>
           </Border>
         </Grid>
       </Grid>
       <Grid IsVisible="{Binding ShowingGame}" RowDefinitions="Auto,*,Auto" RowSpacing="14">
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" IsEnabled="{Binding Live}">
-          <TextBox Text="{Binding OperationId}" Watermark="ID operace oznámení"/>
-          <Button Grid.Column="1" Content="Dohledat" Classes="primary" IsEnabled="{Binding !Busy}" Command="{Binding InspectCommand}"/>
+          <TextBox ToolTip.Tip="Zadejte ID operace odeslání oznámení." Text="{Binding OperationId}" Watermark="ID operace oznámení"/>
+          <Button ContentTemplate="{d:IconLabel SearchIcon}" ToolTip.Tip="Ověřit výsledek odeslání bez opakovaného odeslání zprávy."
+              Grid.Column="1" Content="Dohledat" Classes="primary" IsEnabled="{Binding !Busy}" Command="{Binding InspectCommand}"/>
         </Grid>
         <ScrollViewer Grid.Row="1">
           <StackPanel>
-          <Button Classes="link" IsVisible="{Binding !!AnnouncementFocus}" Command="{Binding AllAnnouncementsCommand}" Content="Všechna oznámení"/>
+          <Button ContentTemplate="{d:IconLabel ListIcon}" ToolTip.Tip="Zrušit výběr jednoho oznámení a vrátit se k přehledu."
+              Classes="link" IsVisible="{Binding !!AnnouncementFocus}" Command="{Binding AllAnnouncementsCommand}" Content="Všechna oznámení"/>
           <ItemsControl ItemsSource="{Binding VisibleAnnouncements}">
             <ItemsControl.ItemTemplate>
               <DataTemplate x:DataType="d:HistoryRow">
                 <Border Classes="row" Padding="12">
                   <StackPanel Spacing="8">
                     <TextBlock Text="{Binding Caption}" Foreground="{DynamicResource Ivory}" FontWeight="SemiBold"/>
-                    <Expander Header="ID operace"><SelectableTextBlock Text="{Binding Id}"/></Expander>
+                    <Expander Header="ID operace" HeaderTemplate="{d:IconLabel BookIcon}" ToolTip.Tip="Zobrazit identifikátor operace pro zkopírování."><SelectableTextBlock Text="{Binding Id}"/></Expander>
                     <TextBlock Text="{Binding Detail}" Classes="caption" TextWrapping="Wrap"/>
                   </StackPanel>
                 </Border>
@@ -162,17 +179,22 @@
       <Grid IsVisible="{Binding ShowingAudit}">
         <Grid DataContext="{Binding Audit}" RowDefinitions="Auto,Auto,Auto,Auto,*,Auto" RowSpacing="8">
           <Grid ColumnDefinitions="*,*" ColumnSpacing="8" IsVisible="{Binding Searchable}">
-            <TextBox Text="{Binding Actor}" Watermark="ID operátora"/>
-            <TextBox Grid.Column="1" Text="{Binding Operation}" Watermark="ID operace daného operátora"/>
+            <TextBox ToolTip.Tip="Omezit audit na zvoleného operátora podle jeho ID." Text="{Binding Actor}" Watermark="ID operátora"/>
+            <TextBox ToolTip.Tip="Dohledat operaci vybraného operátora podle ID."
+                Grid.Column="1" Text="{Binding Operation}" Watermark="ID operace daného operátora"/>
           </Grid>
           <Grid Grid.Row="1" ColumnDefinitions="*,*" ColumnSpacing="8" IsVisible="{Binding Searchable}">
-            <TextBox Text="{Binding Method}" Watermark="Akce" MaxLength="128"/>
-            <TextBox Grid.Column="1" Text="{Binding Outcome}" Watermark="Výsledek" MaxLength="128"/>
+            <TextBox ToolTip.Tip="Filtrovat záznamy podle názvu akce." Text="{Binding Method}" Watermark="Akce" MaxLength="128"/>
+            <TextBox ToolTip.Tip="Filtrovat záznamy podle výsledku akce."
+                Grid.Column="1" Text="{Binding Outcome}" Watermark="Výsledek" MaxLength="128"/>
           </Grid>
           <Grid Grid.Row="2" ColumnDefinitions="130,*,Auto" ColumnSpacing="8">
-            <ComboBox ItemsSource="{Binding Periods}" SelectedIndex="{Binding Period}" IsVisible="{Binding Searchable}" AutomationProperties.Name="Období auditu"/>
-            <TextBox Grid.Column="1" Text="{Binding EndDate}" IsVisible="{Binding Searchable}" Watermark="Do dne (RRRR-MM-DD, UTC)"/>
-            <Button Grid.Column="2" Content="{Binding RefreshLabel}" Classes="primary" Command="{Binding RefreshCommand}"/>
+            <ComboBox ToolTip.Tip="Vybrat období pro zobrazení bezpečnostních záznamů."
+                ItemsSource="{Binding Periods}" SelectedIndex="{Binding Period}" IsVisible="{Binding Searchable}" AutomationProperties.Name="Období auditu"/>
+            <TextBox ToolTip.Tip="Zahrnout zvolený den v UTC. Prázdné pole znamená až do současnosti."
+                Grid.Column="1" Text="{Binding EndDate}" IsVisible="{Binding Searchable}" Watermark="Do dne (RRRR-MM-DD, UTC)"/>
+            <Button ContentTemplate="{d:IconLabel RefreshIcon}" ToolTip.Tip="Načíst záznamy auditu podle aktuálních filtrů."
+                Grid.Column="2" Content="{Binding RefreshLabel}" Classes="primary" Command="{Binding RefreshCommand}"/>
           </Grid>
           <StackPanel Grid.Row="3" Spacing="4">
 
@@ -183,7 +205,7 @@
             <ItemsControl ItemsSource="{Binding Rows}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate x:DataType="d:AuditRow">
-                  <Expander Margin="0,0,0,6">
+                  <Expander Margin="0,0,0,6" ToolTip.Tip="Zobrazit identifikátory pro dohledání události v auditu.">
                     <Expander.Header>
                       <StackPanel Spacing="4">
                         <TextBlock Text="{Binding Summary}" FontWeight="SemiBold" TextWrapping="Wrap"/>
@@ -196,7 +218,8 @@
               </ItemsControl.ItemTemplate>
             </ItemsControl>
           </ScrollViewer>
-          <Button Grid.Row="5" Content="Další stránka" HorizontalAlignment="Right" Command="{Binding NextCommand}" IsVisible="{Binding HasNext}"/>
+          <Button ContentTemplate="{d:IconLabel ArrowIcon}" ToolTip.Tip="Načíst další stránku auditu se stejnými filtry."
+              Grid.Row="5" Content="Další stránka" HorizontalAlignment="Right" Command="{Binding NextCommand}" IsVisible="{Binding HasNext}"/>
         </Grid>
       </Grid>
     </Grid>

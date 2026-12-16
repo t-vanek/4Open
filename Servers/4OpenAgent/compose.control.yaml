@@ -1,0 +1,26 @@
+# Optional overlay. The read-only observer has its own separate socket.
+services:
+  controller:
+    build:
+      context: ../4OpenOrchestrator
+      dockerfile: Dockerfile.control-helper
+    user: "0:1654"
+    network_mode: none
+    environment:
+      CONTROL_AGENT: "1"
+      CONTROL_PROJECT: "${PATCH_PROJECT:-4open}"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - control:/run/4open
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    restart: unless-stopped
+  agent:
+    depends_on: [observer, controller]
+    environment:
+      Agent__EnableControl: "true"
+    volumes:
+      - control:/run/4open:ro
+volumes:
+  control:

@@ -1,6 +1,6 @@
 namespace FourOpen.Admin.Client
 {
-    using FourOpen.Control.Contracts.V2;
+    using FourOpen.Orchestrator.Contracts.V2;
 
     public interface IServiceHistory
     {
