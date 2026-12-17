@@ -11,7 +11,11 @@
 | Připojit desktop k prostředí | [Discovery a přihlášení](../DISCOVERY.md) · [Konfigurace FourOpen.Orchestrator.Host](../../../Servers/4OpenOrchestrator/FourOpen.Orchestrator.Host/README.md) |
 | Dohledat vydané změny | [České poznámky](../../../PATCHNOTES.md#4openadmin-062) · [English release notes](../../../PATCHNOTES.en.md#4openadmin-062) |
 
-## Aktuální vývoj desktopu 0.6.4
+## Aktuální vývoj desktopu 0.6.5
+
+[Provozní konzole](DOMAINS.md) řadí 30 příkazů do skupin a kategorií. Začněte příkazem `help`, pro rychlý výpis použijte `commands` a pro hledání třeba `help --find map`. [Registr příkazů](ARCHITECTURE.md#registr-příkazů-065) sdílí definice s nápovědou, F1, doplňováním i spouštěním. [Testy registru](../tests/4OpenAdmin.Avalonia.Tests/CommandRegistryTests.cs) ověřují také změnu oprávnění a platnost náhledu zásahu. Verze knihovny, hostitele, Agenta i databáze zůstávají stejné jako u desktopu 0.6.4.
+
+## Předchozí vývoj desktopu 0.6.4
 
 [Terminál](DOMAINS.md) sleduje infrastrukturu a služby, zobrazuje grafy z měření v relaci a filtruje restarty. Příkazy `help monitor` a `help restarts` vysvětlí volby. Nápověda i doplňování respektují oprávnění. Změny pokrývají [regresní testy](../tests/4OpenAdmin.Avalonia.Tests/TerminalRegressionTests.cs) a [testy voleb a grafů](../tests/4OpenAdmin.Avalonia.Tests/TerminalOptionsTests.cs). Knihovna 4OpenAdmin.Client a Orchestrátor zůstávají na verzi 0.6.3, Agent na 0.6.1. Aktualizace desktopu nevyžaduje migraci databáze.
 

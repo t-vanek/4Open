@@ -231,7 +231,7 @@ public sealed partial class OperationsConsole
             if (cmd.History is { } period && snapshot.CanMeasure)
                 foreach (var line in _systemHistory.Lines(frame.ServerNow, period)) yield return line;
         }
-        if (TerminalCommand.InfrastructureCommand(cmd.Verb) || cmd.Argument == "infrastructure") yield break;
+        if (cmd.Definition.Access == CommandAccess.Measure || cmd.Argument == "infrastructure") yield break;
         if (view.Target is { } target)
         {
             var item = Services.FirstOrDefault(x => x.Target == target);

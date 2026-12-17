@@ -19,6 +19,18 @@ public sealed partial class Workspace
     }
     public string Prompt => $"admin@{InstanceLabel.ToLowerInvariant().Replace(' ', '-')}:~ $";
 
+    private string ServiceAddress(ConsoleService item, bool includeGroup = false)
+    {
+        var address = TerminalCommand.Address(item);
+        if (address == "") return "—";
+        var same = Output.Services.Where(s => TerminalCommand.Address(s) == address).ToArray();
+        if (same.Length == 1 && !includeGroup) return address;
+        var group = TerminalCommand.GroupName(item);
+        if (same.Count(s => string.Equals(TerminalCommand.GroupName(s), group, StringComparison.OrdinalIgnoreCase)) > 1 ||
+            group.Contains('"')) group = item.Target.Group.ToString();
+        return address + " --group " + (group.Contains(' ') ? $"\"{group}\"" : group);
+    }
+
     internal async Task ExecuteTerminal(string input)
     {
         if (Page != TerminalPage || !TerminalAvailable || _session is not { } session ||
@@ -28,8 +40,7 @@ public sealed partial class Workspace
         var command = input.Trim();
         if (command.Length == 0) return;
         var preview = TerminalCode != null;
-        var retry = preview && _review != null && Output.Selected != null
-            ? $" Run {_review.Action.ToLowerInvariant()} {ServiceAddress(Output.Selected)} to preview again." : "";
+        var retry = preview ? RetryPreview() : "";
         Output.BeginInput();
         void Reject(string reason, bool edit = false)
         {
@@ -45,72 +56,32 @@ public sealed partial class Workspace
             if (preview && Output.SessionRevision == _terminalRevision) Output.Answer("Preview cancelled. No action sent." + retry, "CANCEL");
             return;
         }
+        var definition = cmd.Definition;
         var verb = cmd.Verb;
         var arg = cmd.Argument;
-        if (TerminalCode != null && verb != "help")
+        if (preview && definition.Argument != CommandArgument.Help && definition.Access != CommandAccess.Preview)
         {
-            if (verb == "confirm" && arg == TerminalCode && _terminalRevision == Output.SessionRevision &&
-                Reviewing && _review is { Action: "Start" or "Stop" or "Restart" } && !ImpactChanged)
-            {
-                Output.Echo(Prompt, "confirm " + TerminalCode, remember: false);
-                await SubmitService(TerminalCode);
-                if (TerminalCode != null)
-                {
-                    CancelService();
-                    Reject("Preview no longer valid. No action sent." + retry);
-                }
-                return;
-            }
             CancelService();
-            if (verb is not ("cancel" or "confirm")) Output.Answer("Previous preview cancelled.", "CANCEL");
+            Output.Answer("Previous preview cancelled.", "CANCEL");
         }
-        if (verb is not ("cancel" or "confirm") && !CommandAvailable(verb, session, snapshot))
+
+        var context = new CommandContext(this, session, snapshot);
+        if (Availability(definition, context) != CommandAvailability.Available)
         {
-            Reject(TerminalCommand.InfrastructureCommand(verb) ? "Infrastructure unavailable. Check group 0, agent permissions and server support." :
-                "Command unavailable. Check permissions, service state and connection.");
+            if (verb == "cancel")
+            {
+                Output.Echo(Prompt, command);
+                Output.Answer("No active preview.", "HINT");
+            }
+            else if (verb == "confirm") Reject("No valid preview. No action sent.");
+            else Reject(definition.Access == CommandAccess.Measure
+                ? "Infrastructure unavailable. Check group 0, agent permissions and server support."
+                : "Command unavailable. Check permissions, service state and connection.");
             return;
-        }
-        switch (verb)
-        {
-            case "confirm":
-                Reject(preview ? "Invalid confirmation code. Preview cancelled. No action sent." + retry :
-                    "No valid preview. No action sent.");
-                return;
-            case "operations" or "verify" or "restarts":
-                await TerminalHistory(session, cmd, command, snapshot);
-                return;
-            case "cancel":
-                Output.Echo(Prompt, command);
-                Output.Answer(preview ? "Preview cancelled. No action sent." : "No active preview.", preview ? "CANCEL" : "HINT");
-                return;
-            case "clear":
-                Output.Echo(Prompt, command);
-                Output.ClearScreen();
-                return;
-            case "history":
-                Output.Echo(Prompt, command, remember: false);
-                Output.ShowHistory();
-                return;
-            case "help":
-                Output.Echo(Prompt, command);
-                TerminalHelp(arg, session, snapshot);
-                return;
-            case "check":
-                Output.Echo(Prompt, command);
-                await CheckPatch(session);
-                return;
-            case "players":
-                Output.Echo(Prompt, command);
-                TerminalPlayers(snapshot.Frame.Source == MonitoringSource.Live);
-                return;
-            case "services":
-                Output.Echo(Prompt, command);
-                TerminalServices();
-                return;
         }
 
         ConsoleService? item = null;
-        if (arg != "" && !cmd.Component && !cmd.MonitorList)
+        if (cmd.TakesTarget)
         {
             var matches = Output.Services.Where(cmd.Matches).ToArray();
             if (matches is not [var match] || match.Target != match.Row.Target)
@@ -121,7 +92,7 @@ public sealed partial class Workspace
             }
             item = match;
         }
-        if (arg == "agent" && !CanReadAgent(session))
+        if (definition.TakesService && arg == "agent" && !CanReadAgent(session))
         {
             Reject("Agent monitoring permission required.");
             return;
@@ -131,15 +102,9 @@ public sealed partial class Workspace
             Reject("Action unavailable. Check permissions and service state.");
             return;
         }
-        if (verb == "log") Output.ShowLog(item, cmd.Level is "warn", cmd);
-        Output.Echo(Prompt, command);
-        if (verb == "monitor" || verb == "overview" || TerminalCommand.InfrastructureCommand(verb))
-            await Output.OpenMonitor(session, cmd, item, snapshot, () => ReadTerminal(session));
-        else if (verb is "latency" or "connections" or "dependencies" or "registrations" or "issues")
-            Output.ServiceReport(cmd, item, snapshot);
-        else if (verb == "log") Output.LogResult();
-        else if (cmd.ChangesService) await PreviewTerminalAction(item!, cmd.Action);
-        else if (verb is "status" or "health") TerminalStatus(session, cmd, item, snapshot.Frame);
+        var call = new CommandCall(context, cmd, command, item);
+        if (definition.Echo != CommandEcho.Custom) call.Echo(definition.Echo == CommandEcho.Normal);
+        await definition.Execute(call);
     }
 
     private async Task PreviewTerminalAction(ConsoleService item, string action)

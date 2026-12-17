@@ -134,6 +134,7 @@ public sealed partial class ConsoleView : UserControl
     internal void ShowHelp()
     {
         CloseOptions();
+        if (DataContext is Workspace model) model.RefreshQuickHelp();
         QuickHelp.IsVisible = true;
         FocusPrompt();
     }

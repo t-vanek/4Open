@@ -40,6 +40,7 @@ public sealed partial class Workspace
         if (snapshot.CanRead)
             Output.Observe(snapshot.Frame, Services.AllServices, snapshot.Scope);
         else if (TerminalAvailable) Output.Reset();
+        if (TerminalCode != null && _terminalRevision != Output.SessionRevision) CancelService();
         TerminalAvailable = snapshot.CanRead;
     }
 

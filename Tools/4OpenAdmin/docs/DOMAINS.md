@@ -2,11 +2,30 @@
 
 Jedno okno spravuje jednu přihlášenou instanci. Název prostředí najdete vedle loga. Pro změnu účtu nebo instance použijte **Odhlásit se**. Pokud účtu chybí oprávnění `services.read`, aplikace vysvětlí omezení a umožní odhlášení.
 
-Po přihlášení terminál zobrazí služby po skupinách a průběžně doplňuje změny. Všechny dostupné příkazy vypíše `help`. Samostatné obrazovky služeb, vyhledávání předmětů, odesílání oznámení a správy účtů byly z desktopu odebrány. Příkazy pro předměty, oznámení a účty zatím nejsou součástí tohoto terminálu.
+Po přihlášení terminál zobrazí služby po skupinách a průběžně doplňuje změny. Příkaz `help` zobrazí skupiny příkazů a `help --all` vypíše jejich obsah. Samostatné obrazovky služeb, vyhledávání předmětů, odesílání oznámení a správy účtů byly z desktopu odebrány. Příkazy pro předměty, oznámení a účty zatím nejsou součástí tohoto terminálu.
 
 ## Terminál instance
 
 Pod poslední zprávou zadejte příkaz a stiskněte Enter. Příkazy, parametry i provozní výpis jsou anglicky. Na velikosti písmen nezáleží. **F1** dočasně zobrazí nápovědu bez změny rozepsaného příkazu a historie, **Tab** prochází dostupné návrhy, **Shift+Tab** se vrací zpět. Po překlepu můžete příkaz rovnou opravit. Část příkazu napište před stiskem **Ctrl+R**. Opakovaným stiskem projdete starší shody a **Esc** vrátí původní text. Šipkami nahoru a dolů procházíte posledních 50 příkazů včetně návratu k rozepsanému textu. Příkaz obnoví živý výpis a ukončí hledání.
+
+### Nápověda
+
+| Zadání | Výsledek |
+| --- | --- |
+| `help`, `help --sections` | Skupiny příkazů viditelné pro aktuální účet. Samotné `help` přidá příklady použití. |
+| `help --categories` | Seznam kategorií podle skupin |
+| `help --section monitoring` | Kategorie a popisy příkazů v jedné skupině |
+| `help --category services` | Popisy příkazů dané kategorie |
+| `help services` | Detail samotného příkazu `services` |
+| `help --find map`, `help --find "response times"` | Hledání v názvech, popisech a klíčových slovech |
+| `help --all` | Všechny viditelné příkazy s popisy |
+| `commands` | Stručný přehled právě použitelných příkazů jako při stisku **F1** |
+
+Po zadání `help --section ` nebo `help --category ` použijte **Tab**. Skupina příkazů určuje obsah nápovědy. Volba `--group` nadále určuje herní skupinu, například v příkazu `status map 02 --group lapiris`. Filtry nápovědy používejte jednotlivě.
+
+Nápověda skrývá příkazy bez oprávnění nebo podpory serveru i prázdné skupiny. U dočasně nedostupné akce zobrazí `Unavailable` s důvodem. **Tab** a **F1** nabízejí pouze použitelné příkazy. Například `confirm` a `cancel` se objeví při aktivním náhledu. Během prohlížení nápovědy dál běží platnost náhledu.
+
+### Přehled příkazů
 
 | Příkaz | Výsledek |
 | --- | --- |
@@ -35,7 +54,6 @@ Pod poslední zprávou zadejte příkaz a stiskněte Enter. Příkazy, parametry
 | `cancel` | Zrušení náhledu před odesláním |
 | `operations`, `operations --pending`, `operations --failed --last 10`, `operations <id>` | Zásahy a kontroly Patch v relaci, standardně posledních 20. Parametr `--failed` zahrnuje i omezený a neověřený provoz. Zadáním ID otevřete podrobnosti. |
 | `verify [id]` | Načtení výsledku posledního nebo zadaného zásahu z Orchestrátoru bez opakování pokynu |
-| `help [command]` | Seznam příkazů nebo syntaxe konkrétního příkazu |
 | `log`, `log map 02 --level warn --last 50 --since 10m --find "registration"` | Celý výpis nebo kombinace filtrů nad událostmi relace |
 | `clear` nebo **Ctrl+L** | Skrytí předchozích řádků. Obnovíte je příkazem `log`. |
 | `history` | Poslední zadané příkazy bez potvrzovacích kódů |
@@ -46,7 +64,7 @@ Detail služby standardně zobrazuje posledních 15 minut. Pro detail, infrastru
 
 [Infrastruktura](INFRASTRUCTURE.md) vyžaduje kromě `services.read` také `agents.read`, skupinu 0 a podporu měření. Při živém sledování se klient dotazuje nejvýše jednou za dvě sekundy. Údaje popisují prostředí viditelné Agentovi. V kontejneru mohou CPU a RAM odpovídat celému hostiteli. Svazek je ten, na kterém má Agent deník nebo aplikaci. Pomlčka značí nedostupnou hodnotu. Pokud infrastruktura není dostupná, služby lze dál sledovat přes `monitor services`.
 
-Pro služby použijte `world 01`, `map 02`, `login`, `patch` nebo `tlog`. Zápisy `map 2` a `map 02` jsou rovnocenné. Při shodě ve více skupinách doplňte `--group lapiris` nebo `--group "New Realm"`. Každý zásah vyžaduje jednoznačný cíl i při aktivním filtru. Jiný příkaz kromě `help`, změna cíle nebo vypršení platnosti náhled zruší. Pro `verify` a `operations` použijte prvních osm znaků ID zásahu nebo celé ID.
+Pro služby použijte `world 01`, `map 02`, `login`, `patch` nebo `tlog`. Zápisy `map 2` a `map 02` jsou rovnocenné. Při shodě ve více skupinách doplňte `--group lapiris` nebo `--group "New Realm"`. Každý zásah vyžaduje jednoznačný cíl i při aktivním filtru. Jiný příkaz kromě `help` a jeho zkratky `commands`, změna cíle nebo vypršení platnosti náhled zruší. Pro `verify` a `operations` použijte prvních osm znaků ID zásahu nebo celé ID.
 
 Filtr `log` můžete omezit také na `agent` nebo `orchestrator`. Úroveň `warn` zahrnuje i chyby, `error` vybere jen chyby. Časové okno zadejte v minutách nebo hodinách, například `--since 1h`. Volba `--last` počítá odpovídající události. Odpovědi na nové příkazy zůstanou viditelné. Příkaz uvede počty výsledků a uložených událostí i při nulové shodě. Po `clear` prohledá každý nový příkaz `log` opět celou uloženou historii.
 
