@@ -10,6 +10,8 @@ namespace FourOpen.Monitoring;
 public sealed class MonitorOptions
 {
     // An absent section leaves standalone deployments on their original public ports only.
+    public string Protocol { get; set; } = "CT";
+    public string Service { get; set; } = "";
     public int Port { get; set; }
     public PeerTlsServerOptions Tls { get; set; } = new();
     public string? LogHost { get; set; }
@@ -26,12 +28,15 @@ public static class ControlMonitor
         if (options.Port == 0) { await serve(token); return; }
         if (options.Port is < 1 or > 65535 || options.Tls.Peers.Any(p => p.Role != PeerRole.Control))
             throw new InvalidOperationException("Monitoring requires an internal port and only Control peers.");
+        if (options.Protocol is not ("CT" or "4Open") ||
+            options.Protocol == "4Open" && !Communication.Names.Valid(options.Service))
+            throw new InvalidOperationException("Set Monitoring:Protocol and Monitoring:Service.");
         using var auth = new TlsPeerAuthenticator(options.Tls);
         using var listener = new TcpListener(IPAddress.Any, options.Port);
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(token);
         listener.Start(8);
         var work = serve(lifetime.Token);
-        var monitors = Enumerable.Range(0, 4).Select(_ => Accept(listener, auth, read, logger, lifetime.Token)).ToList();
+        var monitors = Enumerable.Range(0, 4).Select(_ => Accept(listener, auth, options, read, logger, lifetime.Token)).ToList();
         if (!string.IsNullOrWhiteSpace(options.LogHost))
             monitors.Add(SendCounts(options, read, logger, lifetime.Token));
         monitors.Add(work);
@@ -41,7 +46,7 @@ public static class ControlMonitor
         catch (OperationCanceledException) when (token.IsCancellationRequested || work.IsCompletedSuccessfully) { }
     }
 
-    private static async Task Accept(TcpListener listener, TlsPeerAuthenticator auth,
+    private static async Task Accept(TcpListener listener, TlsPeerAuthenticator auth, MonitorOptions options,
         Func<Reading> read, ILogger logger, CancellationToken token)
     {
         while (!token.IsCancellationRequested)
@@ -52,7 +57,12 @@ public static class ControlMonitor
                 var peer = await auth.AuthenticateAsync(socket, token);
                 await using var stream = peer.Stream;
                 if (peer.Identity.Role != PeerRole.Control) continue;
-                await Respond(stream, read, token);
+                if (options.Protocol == "CT") await Respond(stream, read, token);
+                else await Communication.MonitorProtocol.Respond(stream, options.Service, () =>
+                {
+                    var r = read();
+                    return new(r.Connections, r.Accepted, r.Rejected);
+                }, token);
             }
             catch (Exception ex) when (ex is IOException or SocketException or AuthenticationException or OperationCanceledException)
             {

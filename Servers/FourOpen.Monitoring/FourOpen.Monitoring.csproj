@@ -6,6 +6,7 @@
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../4OpenOrchestrator/FourOpen.Communication/FourOpen.Communication.csproj" />
     <ProjectReference Include="../4OpenOrchestrator/FourOpen.Orchestrator.Protocol/FourOpen.Orchestrator.Protocol.csproj" />
     <Compile Include="../4OpenOrchestrator/FourOpen.Orchestrator.Core/Security/PeerTls.cs" Link="PeerTls.cs" />
   </ItemGroup>

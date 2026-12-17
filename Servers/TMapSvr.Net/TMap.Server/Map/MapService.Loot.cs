@@ -63,7 +63,7 @@ public sealed partial class MapService
         {
             CancelAi(mon);   // its scripted Leave must not outlive the body
             DespawnMonster(mon);
-            RearmSpawnSlot(mon.Id, nowMs);
+            ReleaseSpawnSlot(mon, nowMs, SpawnRelease.Normal);
         }
     }
 
@@ -78,7 +78,7 @@ public sealed partial class MapService
         {
             CancelAi(mon);   // its scripted Leave must not outlive the body
             DespawnMonster(mon);
-            RearmSpawnSlot(mon.Id, nowMs);
+            ReleaseSpawnSlot(mon, nowMs, SpawnRelease.Normal);
         }
         _expiredCorpses.Clear();
     }

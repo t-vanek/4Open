@@ -1,0 +1,8 @@
+apiVersion: 4open.io/v1
+kind: GameInstance
+metadata: {name: europe, environment: lab, baseRevision: 0}
+spec:
+  packageSet: smoke
+  database: {connectionRef: game-database}
+  services:
+    - {name: probe, type: Patch, node: node-a, state: Running}

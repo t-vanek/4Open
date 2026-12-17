@@ -1,3 +1,4 @@
+using FourOpen.Game;
 using TMap.Data;
 using TMap.Protocol;
 
@@ -14,6 +15,8 @@ namespace TMap.Server.Map;
 /// </summary>
 public sealed class Monster
 {
+    internal EntityLifetime Entity { get; } = new();
+
     /// <summary>OBJ_TYPE OT_MON (NetCode.h) — a field monster.</summary>
     public const byte OtMon = 2;
 
@@ -23,7 +26,16 @@ public sealed class Monster
     /// <summary>The instance id (C++ <c>m_dwID</c>), composed deterministically from the spawn, not a
     /// counter: <c>(spawnId &lt;&lt; 16) | (channel &lt;&lt; 8) | slot</c> (C++ <c>MAKELONG(MAKEWORD(slot, channel),
     /// spawnId)</c>, TMap.cpp:565).</summary>
-    public uint Id { get; set; }
+    public uint Id
+    {
+        get;
+        set
+        {
+            if (Entity.Id is not null && value != field)
+                throw new InvalidOperationException("End the occurrence before changing its number.");
+            field = value;
+        }
+    }
 
     /// <summary>The monster template / chart id (C++ <c>m_pMON->m_wID</c>) — the client's model+name key.</summary>
     public ushort ChartId { get; set; }
@@ -133,7 +145,22 @@ public sealed class Monster
     /// <summary>C++ <c>m_dwHostID</c> — the char id of the player currently "hosting" (driving) this monster's AI
     /// (the controller of the aggressor it targets). Sent as the <c>TRUE</c> recipient of <c>CS_MONHOST_ACK</c>.
     /// 0 = no host.</summary>
-    public uint HostId { get; set; }
+    public uint HostId
+    {
+        get => Controller.Character.Value;
+        set => Controller = new AiController(new CharacterId(value), _hostSession?.Invoke(value) ?? default);
+    }
+
+    // Capture the delegated session at assignment. A reconnect with the same character number
+    // must not silently acquire a previous session's control over this monster.
+    internal AiController Controller { get; private set; }
+    private Func<uint, SessionId>? _hostSession;
+
+    internal void BindHostLookup(Func<uint, SessionId>? lookup)
+    {
+        _hostSession = lookup;
+        Controller = new AiController(Controller.Character, lookup?.Invoke(HostId) ?? default);
+    }
 
     // ---- Monster attack. AtkMin/Max = the physical AP band (C++ GetMinAP/GetMaxAP), AtkSpeed the
     // attack cadence (m_dwAtkSpeed), AtkNextMs the next-attack deadline vs the map clock. ----
@@ -143,8 +170,9 @@ public sealed class Monster
     public long AtkNextMs { get; set; }
 
     // ---- HP/MP regen (Recover) state (C++ m_dwRecoverHPTick / m_dwRecoverMPTick / m_dwLastAtkTick). ----
-    public uint RecoverHpTick { get; set; }
-    public uint RecoverMpTick { get; set; }
+    public uint RecoverHpTick { get => HpRecovery.Anchor; set => HpRecovery = RecoveryTimer.FromAnchor(value); }
+    public uint RecoverMpTick { get => MpRecovery.Anchor; set => MpRecovery = RecoveryTimer.FromAnchor(value); }
+    internal RecoveryTimer HpRecovery, MpRecovery;
     public uint LastAtkTick { get; set; }
 
     // ---- Exp/loot. Exp + money knobs come from the monster chart (TMONSTERCHART). ----
@@ -266,8 +294,7 @@ public sealed class Monster
         if (Mode != 1) // MT_BATTLE
         {
             Mode = 1;
-            RecoverHpTick = now + recoverInit;
-            RecoverMpTick = now + recoverInit;
+            HpRecovery = MpRecovery = new RecoveryTimer(now, recoverInit);
         }
         LastAtkTick = now;
     }

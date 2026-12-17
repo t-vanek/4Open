@@ -22,10 +22,10 @@ public sealed partial class Workspace
         Output.Answer($"{rows.Length} services · {Output.ServiceSummary} · {rows.Count(x => x.Item.NeedsAttention)} need attention", "NOTE");
     }
 
-    private void TerminalPlayers()
+    private void TerminalPlayers(bool live)
     {
         Output.Answer($"ONLINE       {Output.PlayersOnline}");
-        if (!Live) { Output.Answer("Live player counts unavailable.", "WARN"); return; }
+        if (!live) { Output.Answer("Live player counts unavailable.", "WARN"); return; }
         foreach (var group in Output.Services.Where(s => s.Row.ShowPlayers).GroupBy(s => s.Target.Group))
         {
             foreach (var world in group.Where(s => s.Row.IsWorld))
@@ -37,9 +37,8 @@ public sealed partial class Workspace
         if (Output.PlayersOnline == "—") Output.Answer("World count incomplete. Map counts are not added to the total.", "WARN");
     }
 
-    private void TerminalStatus(IDesktopAdminSession session, TerminalCommand cmd, ConsoleService? item)
+    private void TerminalStatus(IDesktopAdminSession session, TerminalCommand cmd, ConsoleService? item, MonitoringFrame frame)
     {
-        var frame = session.ReadMonitoring();
         var live = frame.Source == MonitoringSource.Live;
         bool health = cmd.Verb == "health";
         if (cmd.Argument == "" && !health) Output.Answer($"INSTANCE      {InstanceLabel}");
@@ -54,11 +53,10 @@ public sealed partial class Workspace
                 var process = !item.Live ? "UNKNOWN" : item.StoppedAt != null ? "STOPPED" : item.Row.Health.Process.ToString().ToUpperInvariant();
                 Output.Answer($"  Process       {process}");
                 Output.Answer($"  Connection    {response}");
-                if (item.Row.IsMap)
-                    Output.Answer($"  Registration  {(!item.Live || item.Registration == null ? "UNKNOWN" : item.Missing ? "MISSING" : "CONFIRMED")}",
-                        item.Missing ? "DEGRADED" : "TEXT");
                 Output.Answer($"  Last sample   {frame.Samples.GetValueOrDefault(item.Target.Id)?.ReceivedAt.ToLocalTime().ToString("HH:mm:ss") ?? "—"}", "NOTE");
             }
+            if (item.Row.IsMap)
+                Output.Answer($"  Registration  {item.RegistrationState}", item.Missing ? "DEGRADED" : "TEXT");
             if (item.Explanation != "" && !(health && item.Missing)) Output.Answer(item.Explanation, "NOTE");
             return;
         }
@@ -125,22 +123,18 @@ public sealed partial class Workspace
     {
         var revision = Output.SessionRevision;
         var context = _context;
-        Guid? Node()
-        {
-            var frame = session.ReadMonitoring();
-            var patches = Output.Services.Where(s => s.Row.IsPatch && s.Target.Matches(frame)).ToArray();
-            return patches is [var patch] && frame.AgentFor(frame.Services[patch.Target.Id]) is { Link: AgentLink.Live } report
-                ? report.NodeId : null;
-        }
         bool Current() => session == _session && revision == Output.SessionRevision && context.IsCurrent(session) &&
-            session.Permissions.Contains("agents.read") && session.Permissions.Contains("services.read") &&
-            (session is not IServiceManagement manager || manager.AllowsServiceGroup(0));
-        if (!Current() || !Agents.Supported || !Agents.CanRequest || !session.Permissions.Contains("agents.probe") || Node() is not Guid node)
+            session.Permissions.Contains("services.read") && CanReadProbes(session);
+        if (!Current() || !Agents.Supported || !Agents.CanRequest || !session.Permissions.Contains("agents.probe") ||
+            ResolvePatch(session.ReadMonitoring()).Node is not Guid node)
         {
             Output.Answer("Patch check requires permission and a live agent.", "ERROR");
             return Task.CompletedTask;
         }
-        return Agents.CheckPatch(session, context, node, () => Current() && Page == TerminalPage && Node() == node,
+        // Diagnostics may outlive the displayed list. Refresh it before checking uniqueness again.
+        bool StillSelected() => Current() && Page == TerminalPage &&
+            ResolvePatch(ReadTerminal(session).Frame).Node == node && revision == Output.SessionRevision;
+        return Agents.CheckPatch(session, context, node, StillSelected,
             probe =>
             {
                 if (Current()) Output.RecordProbe(probe);

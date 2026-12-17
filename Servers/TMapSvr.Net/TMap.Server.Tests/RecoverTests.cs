@@ -56,6 +56,54 @@ public class RecoverTests
 
     // ---------------- players ----------------
 
+    [Theory]
+    [InlineData(4_294_966_000u)] // combat delay wraps, followed by a normal three-second interval
+    [InlineData(4_294_962_296u)] // delayed anchor is exactly zero
+    [InlineData(4_294_961_000u)] // only the three-second interval wraps
+    public async Task BattleDelayAndRecoveryDoNotFireEarlyAcrossTheMapClockWrap(uint start)
+    {
+        var ch = Wounded(50, 50);
+        var (h, _, client) = await Enter(ch);
+        var monster = Mob(0x20001);
+        h.Service.SpawnMonster(monster);
+        ch.EnterBattle(start, RecoverInit);
+        monster.EnterBattle(start, RecoverInit);
+        client.Clear();
+
+        void Sweep(uint dt) => h.Service.RunRecover(unchecked(start + dt));
+        Sweep(1000);
+        Assert.Equal(((byte)1, 50u, 50u), (ch.Mode, ch.Mp, monster.Mp));
+        Sweep(5000);
+        Assert.Equal((byte)1, ch.Mode); // the battle timeout is strictly greater than 5000
+        Sweep(6000);
+        Assert.Equal((byte)0, ch.Mode);
+        Assert.Equal((byte)1, monster.Mode); // only AI may release the monster
+        monster.Mode = 0;
+        Sweep(7999);
+        Assert.Equal((50u, 50u, 50u, 50u), (ch.Hp, ch.Mp, monster.Hp, monster.Mp));
+        Assert.False(client.Has(Msg.CS_HPMP_ACK));
+        Sweep(8000);
+        Assert.Equal((60u, 55u, 75u, 75u), (ch.Hp, ch.Mp, monster.Hp, monster.Mp));
+    }
+
+    [Fact]
+    public async Task RecoveryUsesElapsedTimeForNormalAndLongIdleAnchors()
+    {
+        var ch = Wounded(50, 50);
+        var (h, _, _) = await Enter(ch);
+        var monster = Mob(0x20001);
+        h.Service.SpawnMonster(monster);
+        const uint last = 4_294_966_000;
+        ch.RecoverHpTick = ch.RecoverMpTick = monster.RecoverHpTick = monster.RecoverMpTick = last;
+        h.Service.RunRecover(4_294_967_000);
+        h.Service.RunRecover(1703);
+        Assert.Equal((50u, 50u, 50u, 50u), (ch.Hp, ch.Mp, monster.Hp, monster.Mp));
+        h.Service.RunRecover(1704);
+        Assert.Equal((60u, 55u, 75u, 75u), (ch.Hp, ch.Mp, monster.Hp, monster.Mp));
+        h.Service.RunRecover(1704 + 31u * 86_400_000);
+        Assert.Equal((70u, 60u, 100u, 100u), (ch.Hp, ch.Mp, monster.Hp, monster.Mp));
+    }
+
     [Fact]
     public async Task Player_RegensHpAndMp_OnDueTick()
     {

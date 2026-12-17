@@ -1,3 +1,4 @@
+using FourOpen.Game.Runtime;
 using System.Threading.Channels;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -9,16 +10,8 @@ using FourOpen.Mail;
 namespace TMap.Server;
 
 /// <summary>
-/// The hosted background service. Boots the map (loads any DB-backed data best-effort), then runs three
-/// cooperating pieces on a single serialized batch task — exactly like TWorldSvr.Net:
-/// <list type="bullet">
-/// <item>the client acceptor (CS_MAP plane, encrypted),</item>
-/// <item>the outbound world link (MW/SM/DM planes, plaintext),</item>
-/// <item>a 1-second timer.</item>
-/// </list>
-/// Every client packet, world packet, disconnect and tick is funneled into one <see cref="Channel{T}"/>
-/// so all <see cref="MapState"/> mutation happens on one thread — no locks (replaces the C++ batch thread
-/// + global lock).
+/// Boots the map and binds both network planes and the one-second clock to one writer.
+/// The legacy channel and the opt-in region host are mutually exclusive.
 /// </summary>
 public sealed class MapWorker : BackgroundService
 {
@@ -27,12 +20,16 @@ public sealed class MapWorker : BackgroundService
     private readonly ILogger<MapWorker> _log;
     private readonly WolverineMailStore? _mail;
 
-    public MapWorker(IOptions<MapServerOptions> opt, ILoggerFactory loggerFactory, WolverineMailStore? mail = null)
+    private readonly MapShutdown? _shutdown;
+
+    public MapWorker(IOptions<MapServerOptions> opt, ILoggerFactory loggerFactory, WolverineMailStore? mail = null,
+        MapShutdown? shutdown = null)
     {
         _opt = opt.Value;
         _loggerFactory = loggerFactory;
         _log = loggerFactory.CreateLogger<MapWorker>();
         _mail = mail;
+        _shutdown = shutdown;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -99,7 +96,7 @@ public sealed class MapWorker : BackgroundService
             }
         }
 
-        var state = new MapState();
+        var state = new MapState(_opt.GroupId);
         var worldLink = new WorldLink(_opt.WorldIp, _opt.WorldPort, _loggerFactory.CreateLogger<WorldLink>(), _opt.WorldTls);
         var service = new MapService(_opt, state, worldLink, gameDb, templates, _loggerFactory.CreateLogger<MapService>());
         if (gameDb is not null)
@@ -129,39 +126,82 @@ public sealed class MapWorker : BackgroundService
         service.AuctionEnabled = _opt.AuctionEnabled;
         await service.LoadAuctionsAsync();   // the auction house's lots (MapService.Auction.cs; no-op DB-free)
 
-        // --- single serialized batch task ---
-        var batch = Channel.CreateUnbounded<BatchItem>(new UnboundedChannelOptions { SingleReader = true });
-        var batchTask = RunBatchAsync(batch.Reader, service, stoppingToken);
-        var timerTask = RunTimerAsync(batch.Writer, stoppingToken);
+        using var links = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
+        try
+        {
+            if (_opt.UseRegionRuntime)
+            {
+                const int connections = 1024;
+                await using var runtime = new RegionRuntime(RegionConnections.Limits(connections));
+                using var map = MapRegion.ForServer(runtime, _opt, service, stoppingToken, _log);
+                using var stopTimers = links.Token.Register(runtime.CompleteTimers);
+                var inputs = new RegionConnections(map, service, connections);
+                _log.LogInformation("Local region runtime active for {Region}.", map.Loop.Key);
+                // Even without a managed shutdown, wait for the last disconnect producer.
+                try
+                {
+                    await RunLinksAsync(worldLink, controlTls, inputs.ConnectAsync, inputs.SendAsync,
+                        _shutdown ?? new MapShutdown(), links, map.Loop.Faulted);
+                }
+                finally
+                {
+                    await runtime.StopAsync();
+                    _log.LogInformation("Region drained {Stats}.", map.Loop.Stats);
+                }
+            }
+            else
+            {
+                var batch = Channel.CreateUnbounded<BatchItem>(new UnboundedChannelOptions { SingleReader = true });
+                var reader = RunBatchAsync(batch.Reader, service, stoppingToken);
+                var timer = RunTimerAsync(batch.Writer, links.Token);
+                try
+                {
+                    await RunLinksAsync(worldLink, controlTls, service.OnClientConnectedAsync,
+                        item => batch.Writer.WriteAsync(item), _shutdown, links);
+                }
+                finally
+                {
+                    await timer;
+                    batch.Writer.TryComplete();
+                    await reader;
+                }
+            }
+        }
+        catch
+        {
+            _shutdown?.RecordFailure();
+            throw;
+        }
 
-        // --- outbound world link ---
-        var worldTask = worldLink.RunAsync(
-            onConnected: () => { batch.Writer.TryWrite(BatchItem.WorldConnected()); return ValueTask.CompletedTask; },
-            onPacket: p => { batch.Writer.TryWrite(BatchItem.WorldPacket(p)); return ValueTask.CompletedTask; },
-            onDisconnected: () => { batch.Writer.TryWrite(BatchItem.WorldDisconnected()); return ValueTask.CompletedTask; },
-            token: stoppingToken);
-
-        // --- client acceptor ---
-        var listener = new ClientListener(_loggerFactory.CreateLogger<ClientListener>()) { NoCrypt = _opt.NoCrypt };
-        var listenTask = listener.ListenAsync(
-            _opt.Port,
-            onPacket: (conn, p) => { batch.Writer.TryWrite(BatchItem.ClientPacket(conn, p)); return ValueTask.CompletedTask; },
-            onConnected: service.OnClientConnectedAsync,
-            onDisconnected: conn => { batch.Writer.TryWrite(BatchItem.ClientDisconnected(conn)); return ValueTask.CompletedTask; },
-            token: stoppingToken);
-
-        var controlTask = controlTls is null ? Task.CompletedTask : new ClientListener(_loggerFactory.CreateLogger<ClientListener>())
-        { ControlAuthenticator = controlTls }.ListenAsync(_opt.ControlPort,
-            onPacket: (conn, p) => { batch.Writer.TryWrite(BatchItem.ClientPacket(conn, p)); return ValueTask.CompletedTask; },
-            onConnected: service.OnClientConnectedAsync,
-            onDisconnected: conn => { batch.Writer.TryWrite(BatchItem.ClientDisconnected(conn)); return ValueTask.CompletedTask; },
-            token: stoppingToken);
-
-        await Task.WhenAll(listenTask, controlTask, worldTask, timerTask);
-        batch.Writer.TryComplete();
-        await batchTask;
-        await service.SaveAllCharDataAsync(); // final flush on shutdown (C++ SaveAllCharData); no-op DB-free
+        if (_shutdown == null) await service.SaveAllCharDataAsync();
+        else await _shutdown.Flush(service.SaveAllCharDataAsync, saveQueue != null, stoppingToken);
         _log.LogInformation("TMapSvr.Net stopped.");
+    }
+
+    private async Task RunLinksAsync(WorldLink world, Security.IPeerAuthenticator? controlTls,
+        Func<ClientConnection, ValueTask> connected, Func<BatchItem, ValueTask> send,
+        MapShutdown? shutdown, CancellationTokenSource links, Task<Exception>? fault = null)
+    {
+        Task Listen(int port, Security.IPeerAuthenticator? control) => new ClientListener(
+            _loggerFactory.CreateLogger<ClientListener>())
+        {
+            NoCrypt = control == null && _opt.NoCrypt, Shutdown = shutdown, ControlAuthenticator = control
+        }.ListenAsync(port,
+            (conn, packet) => send(BatchItem.ClientPacket((ClientSession)conn.State!, packet)),
+            connected, conn => send(BatchItem.ClientDisconnected(conn.State as ClientSession)), links.Token);
+
+        var producers = new List<Task>
+        {
+            world.RunAsync(() => send(BatchItem.WorldConnected()), packet => send(BatchItem.WorldPacket(packet)),
+                () => send(BatchItem.WorldDisconnected()), links.Token),
+            Listen(_opt.Port, null)
+        };
+        if (controlTls != null) producers.Add(Listen(_opt.ControlPort, controlTls));
+        // A failed bind or a quarantined writer must not leave the other listeners running.
+        if (fault != null) await Task.WhenAny(Task.WhenAny(producers), fault);
+        else await Task.WhenAny(producers);
+        await links.CancelAsync();
+        await Task.WhenAll(producers);
     }
 
     private async Task RunBatchAsync(ChannelReader<BatchItem> reader, MapService service, CancellationToken token)
@@ -170,30 +210,16 @@ public sealed class MapWorker : BackgroundService
         {
             try
             {
-                switch (item.Kind)
-                {
-                    case BatchKind.Tick: await service.OnTimerAsync(); break;
-                    case BatchKind.ClientPacket:
-                        if (item.Client!.State is Map.ClientSession cs) await service.DispatchClientAsync(cs, item.Packet!);
-                        break;
-                    case BatchKind.ClientDisconnected:
-                        // Keep the normal save and cleanup, but let the lost World link
-                        // suspend the login rather than race it with an explicit logout.
-                        if (token.IsCancellationRequested && service.WorldReady) service.OnWorldDisconnect();
-                        if (item.Client!.State is Map.ClientSession ds)
-                            await service.OnClientDisconnectAsync(ds);
-                        break;
-                    case BatchKind.WorldConnected: await service.OnWorldConnectedAsync(); break;
-                    case BatchKind.WorldPacket: await service.DispatchWorldAsync(item.Packet!); break;
-                    case BatchKind.WorldDisconnected: service.OnWorldDisconnect(); break;
-                }
+                await item.DispatchAsync(service, token);
             }
             catch (Exception ex)
             {
+                if (item.Kind == BatchKind.ClientDisconnected || token.IsCancellationRequested)
+                    _shutdown?.RecordFailure();
                 _log.LogError(ex, "Batch item {Kind} failed.", item.Kind);
             }
-            // Stop once the queue is drained (an unbounded single-reader channel has no Count — TryPeek instead).
-            if (token.IsCancellationRequested && !reader.TryPeek(out _)) break;
+            // Managed shutdown waits for writer completion, including every pending disconnect.
+            if (_shutdown == null && token.IsCancellationRequested && !reader.TryPeek(out _)) break;
         }
     }
 
@@ -203,7 +229,7 @@ public sealed class MapWorker : BackgroundService
         try
         {
             while (await timer.WaitForNextTickAsync(token))
-                writer.TryWrite(BatchItem.Timer());
+                await writer.WriteAsync(BatchItem.Timer());
         }
         catch (OperationCanceledException) { /* shutting down */ }
     }
@@ -212,12 +238,29 @@ public sealed class MapWorker : BackgroundService
 internal enum BatchKind { Tick, ClientPacket, ClientDisconnected, WorldConnected, WorldPacket, WorldDisconnected }
 
 /// <summary>A single unit of serialized work on the batch task.</summary>
-internal readonly record struct BatchItem(BatchKind Kind, ClientConnection? Client, byte[]? Packet)
+internal readonly record struct BatchItem(BatchKind Kind, ClientSession? Session, byte[]? Packet)
 {
     public static BatchItem Timer() => new(BatchKind.Tick, null, null);
-    public static BatchItem ClientPacket(ClientConnection c, byte[] p) => new(BatchKind.ClientPacket, c, p);
-    public static BatchItem ClientDisconnected(ClientConnection c) => new(BatchKind.ClientDisconnected, c, null);
+    public static BatchItem ClientPacket(ClientSession s, byte[] p) => new(BatchKind.ClientPacket, s, p);
+    public static BatchItem ClientDisconnected(ClientSession? s) => new(BatchKind.ClientDisconnected, s, null);
     public static BatchItem WorldConnected() => new(BatchKind.WorldConnected, null, null);
     public static BatchItem WorldPacket(byte[] p) => new(BatchKind.WorldPacket, null, p);
     public static BatchItem WorldDisconnected() => new(BatchKind.WorldDisconnected, null, null);
+
+    internal async ValueTask DispatchAsync(MapService service, CancellationToken stopping, RegionTurn? turn = null)
+    {
+        switch (Kind)
+        {
+            case BatchKind.Tick: await service.OnTimerAsync(); break;
+            case BatchKind.ClientPacket: await service.DispatchClientTurnAsync(Session!, Packet!, turn); break;
+            case BatchKind.ClientDisconnected:
+                // Preserve world recovery on shutdown. Do not send an explicit logout first.
+                if (stopping.IsCancellationRequested && service.WorldReady) service.OnWorldDisconnect();
+                if (Session != null) await service.OnClientDisconnectAsync(Session);
+                break;
+            case BatchKind.WorldConnected: await service.OnWorldConnectedAsync(); break;
+            case BatchKind.WorldPacket: await service.DispatchWorldTurnAsync(Packet!, turn); break;
+            case BatchKind.WorldDisconnected: service.OnWorldDisconnect(); break;
+        }
+    }
 }

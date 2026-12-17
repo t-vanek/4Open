@@ -134,6 +134,7 @@ public sealed partial class ConsoleView : UserControl
     internal void ShowHelp()
     {
         CloseOptions();
+        if (DataContext is Workspace model) model.RefreshQuickHelp();
         QuickHelp.IsVisible = true;
         FocusPrompt();
     }
@@ -208,6 +209,13 @@ public sealed partial class ConsoleView : UserControl
             else FocusPrompt();
         }
         else if (QuickHelp.IsVisible) { QuickHelp.IsVisible = false; FocusPrompt(); }
+        else if (DataContext is Workspace { Output.Monitoring: true } monitor)
+        {
+            monitor.Output.CloseMonitor();
+            if (monitor.Output.Paused) TogglePause();
+            Follow();
+            FocusPrompt();
+        }
         else if (LogEvents.SelectedItem != null) { LogEvents.SelectedItems?.Clear(); FocusPrompt(); }
         else if (SearchBar.IsVisible) HideSearch();
         else if (DataContext is Workspace { TerminalCode: not null } active)
@@ -233,6 +241,7 @@ public sealed partial class ConsoleView : UserControl
 
     internal void ToggleOutputOptions()
     {
+        if (DataContext is Workspace model) model.Output.CloseMonitor();
         QuickHelp.IsVisible = false;
         if (OutputOptions.IsVisible || ClearReview.IsVisible)
         {
@@ -300,6 +309,7 @@ public sealed partial class ConsoleView : UserControl
 
     internal void Find()
     {
+        if (DataContext is Workspace model) model.Output.CloseMonitor();
         CloseOptions();
         QuickHelp.IsVisible = false;
         SearchBar.IsVisible = true;

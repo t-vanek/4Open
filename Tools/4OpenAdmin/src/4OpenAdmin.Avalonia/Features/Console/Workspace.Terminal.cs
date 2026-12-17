@@ -19,110 +19,86 @@ public sealed partial class Workspace
     }
     public string Prompt => $"admin@{InstanceLabel.ToLowerInvariant().Replace(' ', '-')}:~ $";
 
+    private string ServiceAddress(ConsoleService item)
+    {
+        var address = TerminalCommand.Address(item);
+        if (address == "") return "—";
+        return Output.Services.Any(other => other != item && TerminalCommand.Address(other) == address)
+            ? $"{address} --group {GroupArgument(item)}" : address;
+    }
+
+    private string GroupArgument(ConsoleService item)
+    {
+        var group = TerminalCommand.GroupName(item);
+        if (string.IsNullOrWhiteSpace(group) || group.Contains('"') || group.StartsWith("--", StringComparison.Ordinal) ||
+            Output.Services.Any(other => other.Target.Group != item.Target.Group &&
+                (string.Equals(TerminalCommand.GroupName(other), group, StringComparison.OrdinalIgnoreCase) ||
+                 other.Target.Group.ToString() == group))) return item.Target.Group.ToString();
+        return group.Contains(' ') ? $"\"{group}\"" : group;
+    }
+
     internal async Task ExecuteTerminal(string input)
     {
         if (Page != TerminalPage || !TerminalAvailable || _session is not { } session ||
-            session.Completion.IsCompleted || !session.Permissions.Contains("services.read") || Busy) return;
+            session.Completion.IsCompleted || Busy) return;
+        var snapshot = ReadTerminal(session);
+        if (!snapshot.CanRead) return;
         var command = input.Trim();
         if (command.Length == 0) return;
         var preview = TerminalCode != null;
-        var retry = preview && _review != null && Output.Selected != null
-            ? $" Run {_review.Action.ToLowerInvariant()} {ServiceAddress(Output.Selected)} to preview again." : "";
+        var retry = preview ? RetryPreview() : "";
         Output.BeginInput();
         void Reject(string reason, bool edit = false)
         {
             Output.Answer(reason, "ERROR");
             if (edit && input.Length <= 160 && !input.Any(char.IsControl)) Output.Input = input;
         }
-        var cmd = TerminalCommand.Parse(input, out var error);
+        var context = new CommandContext(this, session, snapshot);
+        var cmd = TerminalCommand.Parse(input, out var recognized);
         if (cmd == null)
         {
-            if (TerminalCode != null) CancelService();
-            var confirm = command.Split(' ')[0].Equals("confirm", StringComparison.OrdinalIgnoreCase);
-            Reject(confirm ? "Invalid confirmation code. Use confirm <code>." : error, !confirm);
+            var name = command.Split(' ')[0];
+            var confirm = name.Equals("confirm", StringComparison.OrdinalIgnoreCase);
+            var error = input.Length > 160 || input.Any(char.IsControl)
+                ? "Enter one command per line, up to 160 characters." : "Unknown command. Type help.";
+            if (recognized != null && EvaluateCommand(recognized, context).Visible)
+            {
+                var usage = name.Equals(recognized.Alias, StringComparison.OrdinalIgnoreCase)
+                    ? recognized.Alias : recognized.Usage(snapshot.CanMeasure);
+                error = confirm ? "Invalid confirmation code. Use confirm <code>." : $"Usage: {usage}";
+            }
+            if (preview) CancelService();
+            Reject(error, !confirm);
             if (preview && Output.SessionRevision == _terminalRevision) Output.Answer("Preview cancelled. No action sent." + retry, "CANCEL");
             return;
         }
-        var verb = cmd.Verb;
-        var arg = cmd.Argument;
-        if (TerminalCode != null && verb != "help")
+        var definition = cmd.Definition;
+        if (preview && definition.Argument != CommandArgument.Help && definition.Access != CommandAccess.Preview)
         {
-            if (verb == "confirm" && arg == TerminalCode && _terminalRevision == Output.SessionRevision &&
-                Reviewing && _review is { Action: "Start" or "Stop" or "Restart" } && !ImpactChanged)
-            {
-                Output.Echo(Prompt, "confirm " + TerminalCode, remember: false);
-                await SubmitService(TerminalCode);
-                if (TerminalCode != null)
-                {
-                    CancelService();
-                    Reject("Preview no longer valid. No action sent." + retry);
-                }
-                return;
-            }
             CancelService();
-            if (verb is not ("cancel" or "confirm")) Output.Answer("Previous preview cancelled.", "CANCEL");
-        }
-        switch (verb)
-        {
-            case "confirm":
-                Reject(preview ? "Invalid confirmation code. Preview cancelled. No action sent." + retry :
-                    "No valid preview. No action sent.");
-                return;
-            case "operations" or "verify":
-                await TerminalHistory(session, cmd, command);
-                return;
-            case "cancel":
-                Output.Echo(Prompt, command);
-                Output.Answer(preview ? "Preview cancelled. No action sent." : "No active preview.", preview ? "CANCEL" : "HINT");
-                return;
-            case "clear":
-                Output.Echo(Prompt, command);
-                Output.ClearScreen();
-                return;
-            case "history":
-                Output.Echo(Prompt, command, remember: false);
-                Output.ShowHistory();
-                return;
-            case "help":
-                Output.Echo(Prompt, command);
-                TerminalHelp(arg);
-                return;
-            case "check":
-                Output.Echo(Prompt, command);
-                await CheckPatch(session);
-                return;
-            case "players":
-                Output.Echo(Prompt, command);
-                TerminalPlayers();
-                return;
-            case "services":
-                Output.Echo(Prompt, command);
-                TerminalServices();
-                return;
+            Output.Answer("Previous preview cancelled.", "CANCEL");
         }
 
-        ConsoleService? item = null;
-        if (arg != "" && !cmd.Component)
+        var decision = EvaluateCommand(definition, context, cmd);
+        if (!decision.CanExecute)
         {
-            var matches = Output.Services.Where(cmd.Matches).ToArray();
-            if (matches is not [var match] || match.Target != match.Row.Target)
+            if (cmd.Verb == "cancel")
             {
-                Reject(matches.Length > 1 ? "Multiple matches. Add --group <name> or type services." :
-                    "Unknown service. Type services or use Tab.", edit: true);
-                return;
+                Output.Echo(Prompt, command);
+                Output.Answer("No active preview.", "HINT");
             }
-            item = match;
-        }
-        if (arg == "agent" && !CanReadAgent(session))
-        {
-            Reject("Agent monitoring permission required.");
+            else if (cmd.Verb == "confirm")
+            {
+                if (preview) CancelService();
+                Reject(preview ? decision.Message + " No action sent." : "No valid preview. No action sent.");
+            }
+            else Reject(decision.Message, cmd.TakesTarget && decision.Visible);
             return;
         }
-        if (verb == "log") Output.ShowLog(item, cmd.Level is "warn", cmd);
-        Output.Echo(Prompt, command);
-        if (verb == "log") Output.LogResult();
-        else if (cmd.ChangesService) await PreviewTerminalAction(item!, cmd.Action);
-        else if (verb is "status" or "health") TerminalStatus(session, cmd, item);
+
+        var call = new CommandCall(context, cmd, command, decision.Target);
+        if (definition.Echo != CommandEcho.Custom) call.Echo(definition.Echo == CommandEcho.Normal);
+        await definition.Execute(call);
     }
 
     private async Task PreviewTerminalAction(ConsoleService item, string action)
@@ -130,11 +106,6 @@ public sealed partial class Workspace
         if (!CanNavigate || !Live || !item.Target.Matches(_session!.ReadMonitoring()))
         {
             Output.Answer("Live service data required.", "ERROR");
-            return;
-        }
-        if (CanReadServices && History.Any(h => h.ServiceAction && h.Pending))
-        {
-            Output.Answer("An operation is pending. Run verify first.", "ERROR");
             return;
         }
         Output.Selected = item;
@@ -187,17 +158,12 @@ public sealed partial class Workspace
         Output.Answer($"confirm {TerminalCode}    cancel    ·    Expires at {plan.ExpiresUtc.ToLocalTime():HH:mm:ss}", "NOTE");
     }
 
-    private async Task TerminalHistory(IDesktopAdminSession session, TerminalCommand cmd, string command)
+    private async Task TerminalHistory(IDesktopAdminSession session, TerminalCommand cmd, string command,
+        TerminalMonitoringSnapshot snapshot)
     {
         var api = session as IServiceManagement;
-        var canRead = CanReadServices && api != null && session.Permissions.Contains("operations.read.own") &&
-            (api.ControlTarget == null || CanReadAgent(session));
-        var canProbe = Agents.Supported && CanReadAgent(session) && (api == null || api.AllowsServiceGroup(0));
-        if (!canRead && !canProbe)
-        {
-            Output.Answer("Operation history unavailable for this account.", "ERROR");
-            return;
-        }
+        var canRead = snapshot.CanReadHistory;
+        var canProbe = CanReadProbes(session);
         var services = History.Where(h => canRead && h.ServiceAction &&
             (h.Targets == null || h.Targets.All(t => api!.AllowsServiceGroup(t.GroupId) && CanSee(session, t.GroupId))) &&
             (h.TargetId == 0 || Output.Services.Any(s => s.Target.Id == h.TargetId)));
@@ -216,14 +182,23 @@ public sealed partial class Workspace
         var arg = cmd.Argument;
         var ids = rows.ToLookup(h => Short(h.Id));
         string Label(Guid id) => ids[Short(id)].Count() == 1 ? Short(id) : id.ToString();
-        if (cmd.Verb == "operations" && arg == "")
+        if (cmd.Verb is "operations" or "restarts" && arg == "")
         {
             Output.Echo(Prompt, command);
+            if (cmd.Verb == "restarts")
+            {
+                rows = rows.Where(h => h.TerminalAction == "Restart" &&
+                    (cmd.Since == null || h.SubmittedAt >= snapshot.Frame.ServerNow - cmd.Since))
+                    .OrderByDescending(h => h.SubmittedAt).ToArray();
+            }
             if (cmd.State == "pending") rows = rows.Where(h => h.Pending).ToArray();
             if (cmd.State == "failed") rows = rows.Where(Problem).ToArray();
             if (rows.Length == 0) Output.Answer("No matching operations in this session.", "HINT");
             foreach (var h in rows.Take(cmd.Last ?? 20))
-                Output.Answer($"#{Label(h.Id)}  {Subject(h),-28} {Outcome(h)}", Problem(h) ? "DEGRADED" : "TEXT");
+            {
+                var time = cmd.Verb == "restarts" ? $"{h.SubmittedAt?.ToLocalTime():HH:mm:ss}  " : "";
+                Output.Answer($"{time}#{Label(h.Id)}  {Subject(h),-28} {Outcome(h)}", Problem(h) ? "DEGRADED" : "TEXT");
+            }
             return;
         }
         var key = arg.StartsWith('#') ? arg[1..] : arg;

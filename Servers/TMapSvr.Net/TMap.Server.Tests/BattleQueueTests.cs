@@ -54,13 +54,13 @@ public class BattleQueueTests
     [Fact]
     public async Task TheBattleModeTeleport_IsForOperatorsOnly()
     {
-        var (h, s, _, ch) = await Open();
+        var (h, s, _, _) = await Open();
         await h.Service.DispatchClientAsync(s, new PacketWriter(Msg.CS_CMTELEPORTBATTLEMODE_REQ).WriteByte(0).ToArray());
         Assert.False(h.World.Has(Msg.MW_CMTELEPORTBATTLEMODE_REQ));
-        ch.CharId = Gm;
-        s.CharId = Gm;
-        await h.Service.DispatchClientAsync(s, new PacketWriter(Msg.CS_CMTELEPORTBATTLEMODE_REQ).WriteByte(0).ToArray());
-        Assert.True(h.World.Has(Msg.MW_CMTELEPORTBATTLEMODE_REQ));
+        var (gm, _) = await h.EnterAsync(Gm, 2, 80, name: "Operator", x: 100, z: 100);
+        await h.Service.DispatchClientAsync(gm, new PacketWriter(Msg.CS_CMTELEPORTBATTLEMODE_REQ).WriteByte(0).ToArray());
+        var request = World(h, Msg.MW_CMTELEPORTBATTLEMODE_REQ);
+        Assert.Equal((Gm, gm.Key), (request.CharId, request.Key));
     }
 
     [Fact]

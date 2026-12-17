@@ -114,7 +114,7 @@ public sealed partial class OperationsConsole : ObservableObject
     private void UpdateCount()
     {
         HasHistory = _lines.Count > 0;
-        ShowIntro = _clearedThrough == 0 && !HasFilter && Search.Length == 0 && Events.Count <= 18;
+        ShowIntro = !Monitoring && _clearedThrough == 0 && !HasFilter && Search.Length == 0 && Events.Count <= 18;
         HasEvents = Events.Count > 0;
         Count = $"Rows {Events.Count} / {_frozen?.Length ?? _lines.Count}";
         if (Paused)
@@ -165,6 +165,7 @@ public sealed partial class OperationsConsole : ObservableObject
     private void TogglePause()
     {
         Paused = !Paused;
+        if (!Paused) _monitor?.Resume();
         _frozen = Paused ? _lines.ToArray() : null;
         _resolvedDuringPause.Clear();
         _pausedAfter = _sequence;
@@ -187,6 +188,8 @@ public sealed partial class OperationsConsole : ObservableObject
 
     internal void Reset()
     {
+        CloseMonitor();
+        _systemHistory.Clear();
         SessionRevision++;
         _source = null;
         _lastLive = null;
@@ -290,7 +293,10 @@ public sealed partial class OperationsConsole : ObservableObject
     private void ObserveService(MonitoringFrame frame, ServiceRowViewModel row, Service service, bool initial)
     {
         var item = Services.First(s => s.Target.Id == row.Id);
-        var registration = item.Registration == null ? "" : item.Missing ? "World registration missing" : "World registration confirmed";
+        var registration = item.RegistrationState switch
+        {
+            "MISSING" => "World registration missing", "CONFIRMED" => "World registration confirmed", _ => ""
+        };
         var issues = string.Join(". ", row.Issues.Select(i => TerminalHealth.Issue(i.Problem.Code)));
         var mode = service.Automation is { } rule
             ? $"Recovery {(rule.Recovery ? "on" : "off")} · Maintenance {(rule.Maintenance ? "on" : "off")}" : "";

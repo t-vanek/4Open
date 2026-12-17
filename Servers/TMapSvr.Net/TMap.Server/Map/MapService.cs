@@ -1,3 +1,4 @@
+using FourOpen.Game.Runtime;
 using Microsoft.Extensions.Logging;
 using TMap.Data;
 using TMap.Protocol;
@@ -82,8 +83,15 @@ public sealed partial class MapService
         return ValueTask.CompletedTask;
     }
 
+    // A failed entry can already have been unregistered before its socket closes. Let it
+    // finish cleanup once, unless a different session now owns the character.
+    private bool AlreadyClosedOrReplaced(ClientSession session) =>
+        session.State == EnterState.Disconnected ||
+        (session.CharId != 0 && _state.FindByChar(session.CharId) is { } current && current != session);
+
     public async Task OnClientDisconnectAsync(ClientSession session)
     {
+        if (AlreadyClosedOrReplaced(session)) return;
         if (!session.IsControl && session.IsMain && session.State == EnterState.InGame && session.Char is { } ch)
             CheckQuest(session, 0, ch.PosX, ch.PosY, ch.PosZ, ch.MapId, QttMapId, 11 /*TT_LEAVEMAP*/, 1);
         await FlushTerritoryWritesAsync();
@@ -95,6 +103,7 @@ public sealed partial class MapService
     public void OnClientDisconnect(ClientSession session)
     {
         if (session.IsControl) { if (_control == session) _control = null; return; }        // the control server's link (MapService.Gm.cs)
+        if (AlreadyClosedOrReplaced(session)) return;
         CancelDealOnLeave(session);
         // Broadcast the leave to neighbours before de-registering.
         var watching = new List<Monster>();
@@ -104,7 +113,7 @@ public sealed partial class MapService
             watching.AddRange(_state.MonstersInView(session));
         }
 
-        // Tell the world the char left this map (best-effort). The C++ closes via MW_CLOSECHAR / MW_TERMINATE.
+        // Tell the world which character and session left this map (best-effort).
         if (session.CharId != 0 && _worldReady)
             SendMW_CLOSECHAR_ACK(session.CharId, session.Key);
 
@@ -125,19 +134,26 @@ public sealed partial class MapService
         // every monster that could see it drops its hate and re-checks its host, so one this player was
         // driving is handed to someone else (or reset) instead of staying hosted by a ghost.
         foreach (var m in watching) MonsterLostSight(m, session.CharId);
+        session.State = EnterState.Disconnected;
         _log.LogDebug("Client char {Char} disconnected.", session.CharId);
     }
 
     // ---- client plane (CS_*) ----
 
-    public async Task DispatchClientAsync(ClientSession session, byte[] packet)
+    public Task DispatchClientAsync(ClientSession session, byte[] packet) =>
+        DispatchClientTurnAsync(session, packet, null);
+
+    internal async Task DispatchClientTurnAsync(ClientSession session, byte[] packet, RegionTurn? turn)
     {
         var r = new PacketReader(packet);
-        using var questResponses = r.Id is Msg.CS_QUESTEXEC_REQ or Msg.CS_QUESTDROP_REQ
+        using var deferred = r.Id is Msg.CS_QUESTEXEC_REQ or Msg.CS_QUESTDROP_REQ ||
+            (turn != null && r.Id is Msg.CS_GUILDCABINETPUTIN_REQ or Msg.CS_GUILDCABINETTAKEOUT_REQ)
             ? session.DeferResponses() : null;
         try
         {
             if (session.IsControl) { DispatchControl(session, r); return; }                     // the admin tool's link (MapService.Gm.cs)
+            if (session.State == EnterState.Disconnected) return;
+            if (session.State is EnterState.Granted or EnterState.InGame && _state.FindByChar(session.CharId) != session) return;
             if (r.Id != Msg.CS_CONNECT_REQ && session.State is EnterState.Connected or EnterState.Entering) return;
             if (session.TeleportPending && r.Id is not (Msg.CS_CONREADY_REQ or Msg.CS_PINGMEASUREMENT_REQ
                 or Msg.CS_DISCONNECT_REQ or Msg.CS_COUNTDOWN_REQ)) return;
@@ -229,8 +245,8 @@ public sealed partial class MapService
                 case Msg.CS_GUILDLOCALLIST_REQ: OnCS_GUILDLOCALLIST_REQ(session, r); break;
                 case Msg.CS_GUILDLOCALRETURN_REQ: OnCS_GUILDLOCALRETURN_REQ(session, r); break;
                 case Msg.CS_GUILDCABINETLIST_REQ: OnCS_GUILDCABINETLIST_REQ(session, r); break;
-                case Msg.CS_GUILDCABINETPUTIN_REQ: OnCS_GUILDCABINETPUTIN_REQ(session, r); break;
-                case Msg.CS_GUILDCABINETTAKEOUT_REQ: OnCS_GUILDCABINETTAKEOUT_REQ(session, r); break;
+                case Msg.CS_GUILDCABINETPUTIN_REQ: await OnCS_GUILDCABINETPUTIN_REQ(session, r, turn); break;
+                case Msg.CS_GUILDCABINETTAKEOUT_REQ: await OnCS_GUILDCABINETTAKEOUT_REQ(session, r, turn); break;
                 case Msg.CS_GUILDCONTRIBUTION_REQ: OnCS_GUILDCONTRIBUTION_REQ(session, r); break;
                 case Msg.CS_GUILDARTICLELIST_REQ: OnCS_GUILDARTICLELIST_REQ(session, r); break;
                 case Msg.CS_GUILDARTICLEADD_REQ: OnCS_GUILDARTICLEADD_REQ(session, r); break;
@@ -270,7 +286,7 @@ public sealed partial class MapService
                 case Msg.CS_GUILDPEER_REQ: OnCS_GUILDPEER_REQ(session, r); break;
                 case Msg.CS_GUILDMEMBERLIST_REQ: OnCS_GUILDMEMBERLIST_REQ(session, r); break;
                 case Msg.CS_GUILDINFO_REQ: OnCS_GUILDINFO_REQ(session, r); break;
-                case Msg.CS_PROTECTEDADD_REQ: await OnCS_PROTECTEDADD_REQ(session, r); break;      // MapService.Social.cs
+                case Msg.CS_PROTECTEDADD_REQ: await OnCS_PROTECTEDADD_REQ(session, r, turn); break; // MapService.Social.cs
                 case Msg.CS_PROTECTEDERASE_REQ: OnCS_PROTECTEDERASE_REQ(session, r); break;
                 case Msg.CS_PROTECTEDOPTION_REQ: OnCS_PROTECTEDOPTION_REQ(session, r); break;
                 case Msg.CS_FRIENDLIST_REQ: OnCS_FRIENDLIST_REQ(session); break;
@@ -430,6 +446,11 @@ public sealed partial class MapService
         catch (Exception ex)
         {
             _log.LogError(ex, "Client handler 0x{Id:X4} failed.", r.Id);
+            if (turn != null)
+            {
+                deferred?.Discard();
+                throw;
+            }
         }
         try
         {
@@ -439,9 +460,9 @@ public sealed partial class MapService
         }
         catch
         {
-            if (questResponses is not null)
+            if (deferred is not null)
             {
-                questResponses.Discard(); session.EntryValidated = false;
+                deferred.Discard(); session.EntryValidated = false;
                 session.State = EnterState.Entering; session.Conn.Close();
             }
             throw;
@@ -450,7 +471,9 @@ public sealed partial class MapService
 
     // ---- world plane (MW_* / SM_*) ----
 
-    public async Task DispatchWorldAsync(byte[] packet)
+    public Task DispatchWorldAsync(byte[] packet) => DispatchWorldTurnAsync(packet, null);
+
+    internal async Task DispatchWorldTurnAsync(byte[] packet, RegionTurn? turn)
     {
         var r = new PacketReader(packet);
         try
@@ -627,7 +650,7 @@ public sealed partial class MapService
                 case Msg.MW_CHGPARTYTYPE_REQ: OnMW_CHGPARTYTYPE_REQ(r); break;
                 case Msg.MW_PARTYMANSTAT_REQ: OnMW_PARTYMANSTAT_REQ(r); break;
                 case Msg.MW_PARTYMOVE_REQ: OnMW_PARTYMOVE_REQ(r); break;
-                case Msg.MW_TERMINATE_REQ: OnMW_TERMINATE_REQ(r); break;
+                case Msg.MW_TERMINATE_REQ: break; // Legacy server key only. No player target (SSHandler.cpp:17614).
                 case Msg.MW_CLOSECHAR_REQ: OnMW_CLOSECHAR_REQ(r); break;
                 case Msg.SM_TIMER_REQ: break; // world-driven tick; local timer already ticks
                 case Msg.SM_DELSESSION_REQ: break;
@@ -640,6 +663,7 @@ public sealed partial class MapService
         catch (Exception ex)
         {
             _log.LogError(ex, "World handler 0x{Id:X4} failed.", r.Id);
+            if (turn != null) throw;
         }
         await FlushTerritoryWritesAsync();
         await FlushQuestPostsAsync();

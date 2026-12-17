@@ -20,7 +20,7 @@ public sealed partial class MapService
 
     private void OnCS_MOVE_REQ(ClientSession s, PacketReader r)
     {
-        if (s.State != EnterState.InGame || s.Char is not { } ch) return;
+        if (!_state.IsActiveMain(s) || s.Char is not { } ch) return;
 
         r.ReadUInt16();              // wMapID — read but not persisted (the C++ MOVE handler never writes m_wMapID)
         float posX = r.ReadFloat();
@@ -79,7 +79,7 @@ public sealed partial class MapService
 
     private void OnCS_JUMP_REQ(ClientSession s, PacketReader r)
     {
-        if (s.State != EnterState.InGame || s.Char is not { } ch) return;
+        if (!_state.IsActiveMain(s) || s.Char is not { } ch) return;
 
         r.ReadUInt32();              // dwID (target object; self for a player jump)
         byte objType = r.ReadByte(); // bType
@@ -112,7 +112,7 @@ public sealed partial class MapService
 
     private void OnCS_BLOCK_REQ(ClientSession s, PacketReader r)
     {
-        if (s.State != EnterState.InGame || s.Char is not { } ch) return;
+        if (!_state.IsActiveMain(s) || s.Char is not { } ch) return;
 
         r.ReadUInt32();              // dwID
         byte objType = r.ReadByte(); // bType

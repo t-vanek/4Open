@@ -76,13 +76,14 @@ public sealed partial class MapService
     /// view, is thereby cleared).</summary>
     private void NotifyHost(Monster mon, ClientSession? prevHost = null)
     {
-        _log.LogDebug("[mon] HOST mon {Mon} -> char {Host} (notifying {Count} viewer(s)).", mon.Id, mon.HostId, _state.PlayersAround(mon).Count());
+        if (_log.IsEnabled(LogLevel.Debug))
+            _log.LogDebug("[mon] HOST mon {Mon} -> char {Host} (notifying {Count} viewer(s)).", mon.Id, mon.HostId, _state.PlayersAround(mon).Count());
         // The previous host hears FALSE even when it has walked out of view — otherwise its client keeps driving
         // a monster the server no longer lets it move.
         if (prevHost is not null) SendCS_MONHOST_ACK(prevHost, mon.Id, 0);
         foreach (var p in _state.PlayersAround(mon))
             if (p != prevHost)
-                SendCS_MONHOST_ACK(p, mon.Id, p.Char is { CharId: var cid } && cid == mon.HostId ? (byte)1 : (byte)0);
+                SendCS_MONHOST_ACK(p, mon.Id, p.CharId == mon.HostId && _state.CanDriveMonster(p, mon) ? (byte)1 : (byte)0);
     }
 
     /// <summary>C++ <c>SendCS_MONHOST_ACK</c> (CSSender.cpp:688) — <c>dwMonID · bSet</c>.</summary>
@@ -169,30 +170,7 @@ public sealed partial class MapService
     /// <see cref="Monster.Aggressive"/> — sourced from <c>TAICHART</c> in C++, not yet loaded (defaults off).</para></summary>
     private bool TryAcquireHost(Monster mon, uint nowMs)
     {
-        var players = _state.PlayersAround(mon)
-            .Where(p => p.State == EnterState.InGame && p.Char is { Hp: > 0 })
-            .ToList();
-        if (players.Count == 0) return false;
-
-        ClientSession? host = null;
-        uint dist = 0xFFFFFFFF;
-
-        if (players[0].Char!.CanHost) host = players[0];   // seed: first CanHost, no recency (TAICmdSetHost.cpp:40)
-
-        foreach (var p in players)                          // nearest Manhattan among CanHost, moved <3000ms (44-55)
-        {
-            var pc = p.Char!;
-            if (!pc.CanHost) continue;
-            uint local = (uint)(MathF.Abs(mon.PosX - pc.PosX) + MathF.Abs(mon.PosZ - pc.PosZ));
-            if (local < dist && nowMs - pc.LastMoveMs < 3000) { host = p; dist = local; }
-        }
-
-        if (host is null && !players[0].Char!.CanHost)      // lazy activate a never-eligible first player (57-64)
-        {
-            host = players[0];
-            players[0].Char!.CanHost = true;
-        }
-
+        var host = PickHost(mon, nowMs, requireRecentMove: true);
         if (host?.Char is not { CharId: var hostId }) return false;
         ApplyRetarget(mon, new Monster.AggroTarget(hostId, hostId, OtPc));
         return true;

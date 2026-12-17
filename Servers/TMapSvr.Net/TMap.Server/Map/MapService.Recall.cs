@@ -196,6 +196,7 @@ public sealed partial class MapService
         if (ch.Riding == mon.Id) PetRiding(s, ch, 0);
         SummonOnDie(mon);
         if (mon.InMap) LeaveRecall(mon, exitMap: true, forever);
+        else _state.RemoveRecall(mon); // May have left the grid for a teleport.
         ch.Recalls.Remove(monId);
     }
 
@@ -230,11 +231,13 @@ public sealed partial class MapService
         foreach (var p in _state.PlayersAround(mon)) ShowSummon(p, mon, newMember: true);
     }
 
-    private void LeaveRecall(RecallMon mon, bool exitMap, bool forever)
+    private void LeaveRecall(RecallMon mon, bool exitMap, bool forever, bool transferring = false)
     {
+        if (!ReferenceEquals(_state.FindRecall(mon.ObjType, mon.Id), mon)) return;
         _log.LogDebug("[summon] LEAVE {Type}:{Id} owner {Owner} (exitMap {Exit}, forever {Forever}).", mon.ObjType, mon.Id, mon.OwnerId, exitMap, forever);
         foreach (var p in _state.PlayersAround(mon)) HideSummon(p, mon, exitMap, forever);
-        _state.RemoveRecall(mon);
+        if (transferring) _state.SuspendRecall(mon);
+        else _state.RemoveRecall(mon);
     }
 
     /// <summary>The summons a just-arrived player can see (C++ <c>CTCell::EnterPlayer</c> — sent before the players'
@@ -261,7 +264,7 @@ public sealed partial class MapService
         PetRiding(s, ch, 0);
         ClearSelfObjs(ch);                                              // C++ ClearSelfMon(FALSE): placed objects stay behind
         foreach (var m in ch.Recalls.Values)
-            if (m.InMap) LeaveRecall(m, exitMap: false, forever: false);   // C++ LeaveAllRecallMon: LeaveMAP(mon, FALSE)
+            if (m.InMap) LeaveRecall(m, exitMap: false, forever: false, transferring: true);   // C++ LeaveAllRecallMon: LeaveMAP(mon, FALSE)
     }
 
     /// <summary>C++ <c>InitMap</c> (TMapSvr.cpp:8163-8200), on arrival: a mount nobody rides is sent away; every other
@@ -290,7 +293,10 @@ public sealed partial class MapService
         ch.Riding = 0;
         ClearSelfObjs(ch);
         foreach (var m in ch.Recalls.Values)
+        {
             if (m.InMap) LeaveRecall(m, exitMap: true, forever: true);
+            else _state.RemoveRecall(m);
+        }
         ch.Recalls.Clear();
     }
 

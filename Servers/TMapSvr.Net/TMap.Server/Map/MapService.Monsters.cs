@@ -35,6 +35,7 @@ public sealed partial class MapService
     /// <c>LeaveMonster</c> → <c>SendCS_DELMON_ACK</c>).</summary>
     public void DespawnMonster(Monster m, bool exitMap = false)
     {
+        if (!ReferenceEquals(_state.FindMonster(m.Id), m)) return;
         foreach (var p in _state.PlayersAround(m)) SendCS_DELMON_ACK(p, m.Id, exitMap);
         _state.RemoveMonster(m);
     }

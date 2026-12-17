@@ -36,7 +36,7 @@ public sealed partial class MapService
         byte mode = r.ReadByte();
         ch.Mode = mode;
         ch.LastAtkTick = NowMs;
-        if (mode == MtBattle) { ch.RecoverHpTick = NowMs + RecoverInit; ch.RecoverMpTick = NowMs + RecoverInit; }
+        if (mode == MtBattle) ch.HpRecovery = ch.MpRecovery = new RecoveryTimer(NowMs, RecoverInit);
         var w = new PacketWriter(Msg.CS_CHGMODE_ACK, capacity: 8);
         w.WriteUInt32(ch.CharId); w.WriteByte(OtPc); w.WriteByte(mode);
         var ack = w.ToArray();

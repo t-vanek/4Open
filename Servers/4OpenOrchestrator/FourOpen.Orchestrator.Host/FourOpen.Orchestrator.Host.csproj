@@ -5,6 +5,8 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="YamlDotNet" Version="16.3.0" />
+    <ProjectReference Include="../FourOpen.Game.Configuration/FourOpen.Game.Configuration.csproj" />
     <ProjectReference Include="../FourOpen.Agent.Contracts/FourOpen.Agent.Contracts.csproj" />
     <ProjectReference Include="../FourOpen.Orchestrator.Contracts/FourOpen.Orchestrator.Contracts.csproj" />
     <ProjectReference Include="../FourOpen.Orchestrator.Core/FourOpen.Orchestrator.Core.csproj" />
@@ -16,10 +18,14 @@
     <PackageReference Include="OpenIddict.Validation.ServerIntegration" Version="7.10.1" />
     <PackageReference Include="OpenIddict.EntityFrameworkCore" Version="7.10.1" />
     <InternalsVisibleTo Include="FourOpen.Orchestrator.Host.Tests" />
+    <InternalsVisibleTo Include="FourOpen.Game.Lab" />
     <ProjectReference Include="../FourOpen.Orchestrator.Operations/FourOpen.Orchestrator.Operations.csproj" />
     <PackageReference Include="Microsoft.AspNetCore.SignalR.Protocols.MessagePack" Version="10.0.13" />
     <PackageReference Include="OpenTelemetry.Extensions.Hosting" Version="1.22.0" />
     <PackageReference Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.22.0" />
     <ProjectReference Include="../FourOpen.Orchestrator.GameCommands/FourOpen.Orchestrator.GameCommands.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\FourOpen.Communication\FourOpen.Communication.csproj" />
   </ItemGroup>
 </Project>

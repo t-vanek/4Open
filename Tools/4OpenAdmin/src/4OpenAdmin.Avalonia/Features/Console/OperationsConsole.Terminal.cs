@@ -137,15 +137,20 @@ public sealed partial class OperationsConsole
         Services.Any(s => s.Row != row && string.Equals(s.Row.Name, row.Name, StringComparison.OrdinalIgnoreCase))
             ? $"{row.ServiceGroup} / {row.Name}" : row.Name;
 
+    internal string CompletionInput => _matches.Length > 0 && _reverseQuery == null ? _beforeCompletion : Input;
+
     internal void Complete(IEnumerable<string> options, int direction)
     {
-        if (_matches.Length == 0 || _reverseQuery != null)
+        var original = CompletionInput;
+        var prefix = original.TrimStart();
+        var matches = options.Where(s => s.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && s != prefix)
+            .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        if (_matches.Length == 0 || _reverseQuery != null || !_matches.SequenceEqual(matches))
         {
             EndCompletion();
-            _beforeCompletion = Input;
-            var prefix = Input.TrimStart();
-            _matches = options.Where(s => s.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && s != prefix)
-                .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            Input = original;
+            _beforeCompletion = original;
+            _matches = matches;
             _matchIndex = direction > 0 ? -1 : 0;
         }
         Cycle(direction);
@@ -153,6 +158,7 @@ public sealed partial class OperationsConsole
 
     internal void BeginInput()
     {
+        CloseMonitor();
         EndCompletion();
         if (Paused) TogglePause();
         Search = Input = Completion = _draft = "";

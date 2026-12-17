@@ -20,6 +20,7 @@ public sealed class ClientListener
 
     /// <summary>When true, accept clients in plaintext (no cipher). Mirrors the <c>NoCrypt</c> option.</summary>
     public bool NoCrypt { get; set; }
+    public MapShutdown? Shutdown { get; init; }
     public IPeerAuthenticator? ControlAuthenticator { get; init; }
 
     public int ConnectionCount => _connections.Count;
@@ -36,6 +37,25 @@ public sealed class ClientListener
         listener.Listen(backlog: 128);
         _logger.LogInformation("Map server listening for clients on port {Port} (crypt={Crypt}).", port, !NoCrypt);
 
+        // The accept loop owns one reference until no more handlers can be created.
+        // Retire each handler only after its disconnect callback has reached the batch writer.
+        var drained = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        int handlers = 1;
+        void Retire()
+        {
+            if (Interlocked.Decrement(ref handlers) == 0) drained.TrySetResult();
+        }
+        async Task HandleTracked(Socket socket)
+        {
+            try { await HandleConnectionAsync(socket, onPacket, onConnected, onDisconnected, token); }
+            catch (Exception ex)
+            {
+                Shutdown!.RecordFailure();
+                _logger.LogError(ex, "Connection cleanup failed.");
+            }
+            finally { Retire(); }
+        }
+
         while (!token.IsCancellationRequested)
         {
             Socket socket;
@@ -50,8 +70,16 @@ public sealed class ClientListener
                 continue;
             }
 
-            _ = HandleConnectionAsync(socket, onPacket, onConnected, onDisconnected, token);
+            if (Shutdown == null) _ = HandleConnectionAsync(socket, onPacket, onConnected, onDisconnected, token);
+            else
+            {
+                Interlocked.Increment(ref handlers);
+                _ = HandleTracked(socket);
+            }
         }
+        listener.Dispose();
+        Retire();
+        await drained.Task;
     }
 
     private async Task HandleConnectionAsync(
@@ -97,7 +125,7 @@ public sealed class ClientListener
             _connections.TryRemove(conn, out _);
             if (onDisconnected is not null)
             {
-                try { await onDisconnected(conn); } catch { /* ignore */ }
+                try { await onDisconnected(conn); } catch { Shutdown?.RecordFailure(); }
             }
             await conn.DisposeAsync();
             _logger.LogDebug("Client disconnected: {Endpoint}", conn.RemoteEndPoint);

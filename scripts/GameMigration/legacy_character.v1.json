@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "source": "TGame_gsp.dbo.TCHARTABLE",
+  "groupSource": "TGlobal_gsp.dbo.TGROUP.bGroupID",
+  "schema": "game",
+  "table": "legacy_character",
+  "key": ["world_id", "group_id", "character_id"],
+  "concurrency": "revision",
+  "columns": {
+    "dwCharID": "character_id",
+    "bLevel": "level",
+    "wMapID": "map_id",
+    "dwHP": "hp",
+    "dwMP": "mp"
+  }
+}

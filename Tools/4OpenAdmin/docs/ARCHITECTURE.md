@@ -2,7 +2,7 @@
 
 [První spuštění](README.md) · [Důvody rozhodnutí](DECISIONS.md) · [Plán vývoje](ROADMAP.md)
 
-Tento popis vychází z desktopu a hostitele 0.6.3 a agenta 0.6.1. Uživatel ovládá služby přes Avalonia UI. Klient udržuje relaci a sestavuje snímky. O oprávněních, platnosti náhledu a provedení zásahu rozhoduje FourOpen.Orchestrator.Host.
+Tento popis vychází z desktopu 0.6.6, hostitele 0.6.3 a agenta 0.6.1. Uživatel ovládá služby přes Avalonia UI. Klient udržuje relaci a sestavuje snímky. O oprávněních, platnosti náhledu a provedení zásahu rozhoduje FourOpen.Orchestrator.Host.
 
 ## Provozní konzole od 0.6.3
 
@@ -11,6 +11,24 @@ Tento popis vychází z desktopu a hostitele 0.6.3 a agenta 0.6.1. Uživatel ovl
 `OperationsConsole` udržuje jedinou historii instance. `LogService` filtruje události a `Selected` určuje cíl správy pro příkazy `start`, `stop` a `restart`. Výběr cíle nemění filtr. Spodní lišta používá `InstancePopulation.Read` nad viditelnými Worldy. `Workspace.ActionTarget` ověřuje, že služba stále odpovídá původnímu cíli. Změna výběru zneplatní rozpracovaný náhled. Po potvrzení si průběh uchová původní cíl i při přepnutí výpisu. Výsledky se připisují do výpisu.
 
 [Terminál](../src/4OpenAdmin.Avalonia/Features/Console/Workspace.Terminal.cs) přijímá jen vyjmenované příkazy. Příkazy `start`, `stop` a `restart` vyžadují jednoznačný cíl, volají `PrepareService` a zobrazí dopad ve výpisu. [Parser](../src/4OpenAdmin.Avalonia/Features/Console/TerminalCommand.cs) rozlišuje typ, číslo služby a skupinu. `check patch` využívá diagnostiku v `AgentPanel` přes Orchestrátor. Při ztrátě odpovědi čte výsledek podle ID původního požadavku. Kód náhledu je odvozený z ID plánu. Po jeho zadání provede `SubmitService` běžnou kontrolu aktuálnosti, dopadu a oprávnění. Příkaz `verify` čte výsledek přes `GetServiceActionReportAsync` nebo `GetAgentDiagnosticsAsync` podle typu operace. [Stav konzole](../src/4OpenAdmin.Avalonia/Features/Console/TerminalHealth.cs) kombinuje sledování služby a ověření registrace. U kontrol Worldu porovnává čas dotazu, generaci spojení a předchozí generaci registrace Mapy. Ukončení sledování zásahu samo o sobě neodstraní chybějící registraci. [Historie příkazů](../src/4OpenAdmin.Avalonia/Features/Console/OperationsConsole.Terminal.cs) zůstává v paměti. `clear` posune začátek zobrazení, `log` jej vrátí zpět.
+
+### Registr příkazů 0.6.5
+
+[`CommandRegistry`](../src/4OpenAdmin.Avalonia/Features/Console/Commands/CommandRegistry.cs) načte definice z [modulů](../src/4OpenAdmin.Avalonia/Features/Console/Modules) Monitoring, Management, Game a Terminal. Každá definice má jednu kategorii a každá kategorie jednu skupinu. Skupiny Instance, Players a Security čekají na první příkaz. Prázdné skupiny se v terminálu nezobrazují. Registr odmítne kolize názvů, zkratek a nejednoznačné kategorie. `commands` je zkratka pro stručný výpis příkazu `help`.
+
+Pro nový příkaz přidejte do modulu `CommandDefinition` s popisem, obsluhou, typem argumentu, pravidlem přístupu a podporovanými volbami. Definice může obsahovat příklady, klíčová slova a odkazy na další příkazy. Parser kontroluje povolené volby podle definice. [Doplňování](../src/4OpenAdmin.Avalonia/Features/Console/Commands/CommandCompletion.cs) navíc ověřuje návrhy voleb parserem. [Nápověda](../src/4OpenAdmin.Avalonia/Features/Console/Workspace.TerminalHelp.cs) vychází ze stejného seznamu jako F1.
+
+[EvaluateCommand](../src/4OpenAdmin.Avalonia/Features/Console/Commands/CommandAvailability.cs) vrací pro definici příkazu a aktuální snímek relace objekt `CommandDecision`. Ten obsahuje stav dostupnosti, důvod, případné doporučení a u konkrétní služby také vybraný cíl. Nápověda popisuje dočasné překážky. F1, `commands` a Tab nabízejí pouze dostupné příkazy. Při chybě syntaxe parser předá rozpoznanou definici a terminál zobrazí jen syntaxi viditelnou pro danou relaci.
+
+Tab i spuštění předávají k vyhodnocení také rozebrané argumenty a volby. Potvrzení zásahu vyžaduje platný náhled ve stejné relaci. Kontrola Patch vyžaduje jediný odpovídající cíl s živým Agentem. Těsně před odesláním zásahu i po načtení diagnostiky Agenta se platnost ověřuje znovu.
+
+### Živý monitoring
+
+[`TerminalMonitoringSnapshot`](../src/4OpenAdmin.Avalonia/Features/Console/TerminalMonitoringSnapshot.cs) propojuje snímek služeb, viditelné skupiny a oprávnění k měření a historii. Desktop jej sestaví při aktualizaci, při zadání příkazu a po asynchronním čtení infrastruktury. Pokud se mezitím změní přístup, konzole zahodí původní výsledek a vyčistí výpis i při pozastavení. Stav registrace vychází ve všech příkazech ze stejného vyhodnocení v `TerminalHealth`. Záznam o restartu přebírá akci, cíl a čas odeslání již při potvrzení plánu, takže je dohledatelný i před podrobnou zprávou.
+
+[`TerminalMonitor`](../src/4OpenAdmin.Avalonia/Features/Console/TerminalMonitor.cs) zobrazuje v terminálu jednu průběžně aktualizovanou sadu řádků. Při `Workspace.Tick` se služby čtou z viditelných řádků `OperationsConsole`. Pouze systémový a kombinovaný přehled vyžadují navíc dotaz přes `IInfrastructureReader` ve stejné relaci. Během živého sledování běží nejvýše jeden požadavek najednou s odstupem alespoň dvou sekund. Platnost odpovědi hlídají `SessionContext` a `InfrastructureOverview.Current`. Změna příkazu nebo zrušení relace ukončí čtení. Jednorázové dotazy zapisují odpověď do výpisu. Automatická obnova nepřidává řádky do výpisu událostí.
+
+[`TerminalCharts`](../src/4OpenAdmin.Avalonia/Features/Console/TerminalCharts.cs) agreguje historii služby z `ServiceRowViewModel.Metrics` a vzorky infrastruktury z `TerminalSystemHistory` do 32 časových úseků. Pro systém uchovává nejvýše 1 801 vzorků za poslední hodinu a při změně uzlu historii smaže. Zobrazený průměr a maximum vycházejí z jednotlivých platných vzorků.
 
 ## Ověření vzdáleného zásahu od 0.6.3
 

@@ -1,3 +1,4 @@
+using FourOpen.Game;
 using TMap.Protocol;
 
 namespace TMap.Server.Map;
@@ -26,7 +27,7 @@ public sealed partial class MapService
     /// <summary>Pending one-shot auto-reverts (C++ module <c>m_vTSWITCHOBJ</c>): a switch toggled with a
     /// <c>Duration</c> flips back once, <c>Duration</c> ms after the toggle tick.</summary>
     private readonly List<SwitchRevert> _switchReverts = new();
-    private readonly record struct SwitchRevert(uint EnqueueTick, uint Duration, byte Channel, ushort MapId, uint SwitchId);
+    private readonly record struct SwitchRevert(uint EnqueueTick, uint Duration, EntityHandle Target);
 
     /// <summary>Builds the per-(channel, map) runtime switches + gates from the charts (C++ <c>CTMap</c> load).
     /// Idempotent-ish (call once at bring-up). Links each gate to every switch its chart rows reference — the
@@ -45,6 +46,7 @@ public sealed partial class MapService
                     Opened = def.Start != 0, StartTime = 0,
                 });
 
+            var initialized = new HashSet<(ushort Map, uint Gate)>();
             foreach (var def in _templates.Gates)
             {
                 var sw = _state.FindSwitch(channel, def.MapId, def.SwitchId);
@@ -60,8 +62,8 @@ public sealed partial class MapService
                     };
                     _state.AddGate(gate);
                 }
-                gate.Switches.Add(sw);   // multi-row → multi-switch accumulation
-                sw.Gates.Add(gate);
+                if (initialized.Add((def.MapId, def.GateId))) gate.Opened = sw.Opened;
+                gate.Link(sw);   // multi-row → multi-switch accumulation
             }
         }
         if (_templates.Switches.Count > 0)
@@ -90,8 +92,8 @@ public sealed partial class MapService
         // cooldown (the C++ tick is large at load; the port's map clock starts at 0, so guard the sentinel).
         if (sw.StartTime != 0 && unchecked(NowMs - sw.StartTime) < sw.Duration) return false;
 
-        if (sw.Duration != 0)   // schedule the one-shot auto-revert (C++ SendSM_SWITCHSTART_REQ, collapsed local)
-            _switchReverts.Add(new SwitchRevert(NowMs, sw.Duration, s.Channel, ch.MapId, switchId));
+        if (sw.Duration != 0 && sw.Entity.Current is { } target)   // schedule the one-shot auto-revert (C++ SendSM_SWITCHSTART_REQ, collapsed local)
+            _switchReverts.Add(new SwitchRevert(NowMs, sw.Duration, target));
 
         sw.StartTime = NowMs;
         sw.Opened = !sw.Opened;   // unconditional toggle
@@ -148,7 +150,9 @@ public sealed partial class MapService
             var rv = _switchReverts[i];
             if (unchecked(now - rv.EnqueueTick) < rv.Duration) continue;
             _switchReverts.RemoveAt(i);
-            ChangeSwitchModule(rv.Channel, rv.MapId, rv.SwitchId, SwcToggle);
+            if (!_state.IsCurrent(rv.Target)) continue;
+            var key = rv.Target.Key;
+            ChangeSwitchModule(key.Space.Channel, key.Space.MapId, key.Number, SwcToggle);
         }
     }
 

@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Net;
 using System.Net.Sockets;
 using Microsoft.Extensions.Logging;
@@ -18,7 +19,13 @@ public sealed class WorldLink : IWorldSink
     private readonly int _port;
     private readonly ILogger _logger;
     private readonly PeerTlsClientOptions _tlsOptions;
-    private volatile PacketSendQueue? _sendQueue;
+    private sealed class Outbound(PacketSendQueue queue)
+    {
+        internal readonly PacketSendQueue Queue = queue;
+        internal volatile bool Registered;
+    }
+
+    private volatile Outbound? _outbound;
 
     private volatile Socket? _socket;
 
@@ -37,7 +44,20 @@ public sealed class WorldLink : IWorldSink
 
     private void Enqueue(ReadOnlySpan<byte> packet)
     {
-        if (_sendQueue is { } queue && !queue.TryEnqueue(packet) && ReferenceEquals(queue, _sendQueue))
+        if (_outbound is not { } link) return;
+        // TLS may finish while the map writer is still processing the previous session.
+        // The new connection is offline for game traffic until the registration frame is first.
+        if (!link.Registered && BinaryPrimitives.ReadUInt16LittleEndian(packet[2..]) != Msg.MW_CONNECT_ACK)
+        {
+            _logger.LogDebug("World link is still awaiting map registration.");
+            return;
+        }
+        if (link.Queue.TryEnqueue(packet))
+        {
+            link.Registered = true;
+            return;
+        }
+        if (ReferenceEquals(link, _outbound))
         {
             _logger.LogWarning("World link outbound queue limit exceeded; reconnecting.");
             try { _socket?.Shutdown(SocketShutdown.Both); } catch (SocketException) { }
@@ -76,7 +96,7 @@ public sealed class WorldLink : IWorldSink
             }
 
             var queue = new PacketSendQueue();
-            _sendQueue = queue;
+            _outbound = new Outbound(queue);
             _socket = socket;
             _logger.LogInformation("World link connected to {Host}:{Port}.", _host, _port);
 
@@ -95,7 +115,7 @@ public sealed class WorldLink : IWorldSink
             finally
             {
                 _socket = null;
-                _sendQueue = null;
+                _outbound = null;
                 queue.Complete();
                 sendCts.Cancel();
                 try { await sendLoop; } catch { /* ignore */ }

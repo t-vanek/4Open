@@ -6,6 +6,11 @@
   <Project Path="FourOpen.Orchestrator.Data.Tests/FourOpen.Orchestrator.Data.Tests.csproj" />
   <Project Path="FourOpen.Orchestrator.Core/FourOpen.Orchestrator.Core.csproj" />
   <Project Path="FourOpen.Orchestrator.Core.Tests/FourOpen.Orchestrator.Core.Tests.csproj" />
+  <Project Path="FourOpen.Communication/FourOpen.Communication.csproj" />
+  <Project Path="FourOpen.Communication.Tests/FourOpen.Communication.Tests.csproj" />
+  <Project Path="FourOpen.Game.Configuration/FourOpen.Game.Configuration.csproj" />
+  <Project Path="../FourOpen.Game/FourOpen.Game.csproj" />
+  <Project Path="../FourOpen.Game.Host/FourOpen.Game.Host.csproj" />
   <Project Path="FourOpen.Orchestrator.Contracts/FourOpen.Orchestrator.Contracts.csproj" />
   <Project Path="FourOpen.Orchestrator.Host/FourOpen.Orchestrator.Host.csproj" />
   <Project Path="FourOpen.Orchestrator.Docker/FourOpen.Orchestrator.Docker.csproj" />
@@ -16,6 +21,7 @@
   <Project Path="FourOpen.Orchestrator.Planning/FourOpen.Orchestrator.Planning.csproj" />
   <Project Path="FourOpen.Orchestrator.Operations/FourOpen.Orchestrator.Operations.csproj" />
   <Project Path="FourOpen.Orchestrator.GameCommands/FourOpen.Orchestrator.GameCommands.csproj" />
+  <Project Path="../FourOpen.Monitoring/FourOpen.Monitoring.csproj" />
   <Project Path="FourOpen.Agent.Contracts/FourOpen.Agent.Contracts.csproj" />
   <Project Path="../4OpenAgent/FourOpen.Agent.Worker/FourOpen.Agent.Worker.csproj" />
 </Solution>

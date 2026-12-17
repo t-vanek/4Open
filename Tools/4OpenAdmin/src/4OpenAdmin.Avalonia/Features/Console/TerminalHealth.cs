@@ -11,13 +11,19 @@ public sealed class ConsoleService(ServiceRowViewModel row)
 {
     public ServiceRowViewModel Row { get; } = row;
     internal ServiceTarget Target { get; } = row.Target;
+    // A previous operation can retain evidence after the live World report expires.
+    internal bool HasCurrentRegistrationReport { get; set; }
     internal RegistrationEvidence? Registration { get; set; }
     internal Guid? PendingRegistration => Registration is { Missing: true } issue ? issue.Operation : null;
     internal Guid? PendingAction { get; set; }
     internal DateTimeOffset? StoppedAt { get; set; }
     internal DateTimeOffset? ProcessMeasured { get; set; }
     internal bool Live { get; set; }
-    internal bool Missing => Registration?.Missing == true;
+    internal string RegistrationState => !Live ? "UNKNOWN" :
+        Registration is { Pending: true, Missing: true } ? "PENDING" :
+        !HasCurrentRegistrationReport || Registration == null ? "UNKNOWN" :
+        Registration.Missing ? "MISSING" : "CONFIRMED";
+    internal bool Missing => RegistrationState == "MISSING";
     internal string? AffectedMap { get; set; }
     internal bool NeedsAttention => StoppedAt != null || Missing || AffectedMap != null || Row.HasIssue || Row.Caution || Row.Outage;
     internal string Status => !Live ? "UNKNOWN" :
@@ -30,7 +36,8 @@ public sealed class ConsoleService(ServiceRowViewModel row)
         Row.Operational ? "READY" :
         Row.Health.Process == ServiceStatus.Running ? "RUNNING" : "UNKNOWN";
 
-    internal string Explanation => StoppedAt != null ? "Patch check reported a stopped process" :
+    internal string Explanation => !Live ? "No current measurement" :
+        RegistrationState == "PENDING" ? "Waiting for World registration" : StoppedAt != null ? "Patch check reported a stopped process" :
         Missing ? "World registration missing" :
         AffectedMap != null ? $"{AffectedMap} registration missing" :
         Row.Issue is { } issue ? TerminalHealth.Issue(issue.Problem.Code) :
@@ -111,18 +118,21 @@ public sealed partial class OperationsConsole
 
     private void ObserveRegistration(MonitoringFrame frame, ConsoleService item)
     {
+        item.HasCurrentRegistrationReport = false;
         if (!item.Row.IsMap || !frame.Services.TryGetValue(item.Target.Id, out var map)) return;
         var worlds = frame.Services.Values.Where(x => x.GroupId == map.GroupId &&
             x.TypeId == (byte)InstanceServiceKind.World).Take(2).ToArray();
-        if (worlds is not [var world] || !frame.Samples.TryGetValue(world.Id, out var sample) ||
-            !WorldRegistration.IsCurrent(world, sample, frame.ServerNow, map.ConnectedAtUtc)) return;
+        if (worlds is not [var world]) return;
+        var registration = MapRegistration.Read(frame, map, world);
+        if (registration.State == CheckState.Unknown) return;
+        var sample = frame.Samples[world.Id];
         if (map.StatusCode == 1 || map.Automation?.Maintenance == true) return;
+        item.HasCurrentRegistrationReport = true;
         var previous = item.Registration;
         var measured = sample.ReceivedAt - TimeSpan.FromMilliseconds(sample.PingMs);
         if (previous != null && measured <= previous.At) return;
-        var entry = sample.RegisteredMaps!.FirstOrDefault(m => m.InstanceId == map.InstanceId);
-        bool missing = entry == null || previous is { Missing: true, PreviousGeneration: long generation } &&
-            previous.WorldLink == world.LinkGeneration && entry.RegistrationGeneration == generation;
+        bool missing = registration.State == CheckState.Unmet || previous is { Missing: true, PreviousGeneration: long generation } &&
+            previous.WorldLink == world.LinkGeneration && registration.Generation == generation;
         UpdateRegistration(item, missing && previous is { Missing: true } ? previous with { At = measured } :
             new(measured, missing, null, false, world.LinkGeneration, null));
     }

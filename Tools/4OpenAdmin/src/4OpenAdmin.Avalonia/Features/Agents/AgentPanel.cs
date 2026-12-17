@@ -134,10 +134,12 @@ public sealed partial class AgentPanel : ObservableObject
 
     private Action<TerminalProbe>? _terminalResult;
 
+    internal bool PatchCheckPending => Busy || _tracking != null || _terminalResult != null;
+
     internal async Task CheckPatch(IDesktopAdminSession session, SessionContext context, Guid expectedNode,
         Func<bool> current, Action<TerminalProbe> result)
     {
-        if (Busy || _tracking != null || _terminalResult != null)
+        if (PatchCheckPending)
         {
             result(new(null, "ERROR", "Patch check in progress. Wait for the result."));
             return;

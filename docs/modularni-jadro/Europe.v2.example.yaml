@@ -1,0 +1,54 @@
+# Návrh pro budoucí v2. Současný příkaz apply podporuje pouze v1.
+apiVersion: 4open.io/v2
+kind: GameWorld
+metadata:
+  name: europe
+  environment: lab
+  baseRevision: 0
+spec:
+  packageSet: runtime-lab-2
+  gameProfile: current-client
+  runtime:
+    engine: 4Open.Game.Runtime
+    workerThreads: 2     # Příklad pro testovací hostitel s dostatkem CPU.
+    mailbox:
+      maxMessagesPerRegion: 4096
+      maxBytesPerRegion: 8388608
+      reservedCompletionSlots: 128
+    maxMessagesPerTurn: 128
+  channels: [1, 2]
+  database:
+    connectionRef: game-database
+  placement:
+    eligibleNodes: [node-a, node-b, node-c]
+    maxHosts: 3
+    minHosts: 2
+  services:
+    - name: population
+      role: service
+      scope: world
+      replicas: 1
+      settings:
+        maxSampleAgeSeconds: 15
+  simulation:
+    modules:
+      - name: population-reporter
+        settings:
+          sampleIntervalSeconds: 5
+    partitioning: adaptive
+    cellSize: 64
+    visibilityRadiusCells: 1
+    timingProfile: reference
+    targetStepMs: 50
+    planner:
+      mode: Assisted
+      sampleWindowSeconds: 30
+      consecutiveWindows: 3
+      splitAtP95Fraction: 0.8
+      mergeBelowP95Fraction: 0.35
+      cooldownSeconds: 120
+      maxConcurrentChanges: 1
+  recovery:
+    boundary: region
+    checkpointSeconds: 10
+    onAuthorityLoss: pause

@@ -7,13 +7,26 @@
 | Pochopit přihlášení, tok dat a zpracování příkazu | [Architektura a mapa zdrojových souborů](ARCHITECTURE.md) |
 | Zjistit, proč se aplikace takto chová | [Přijatá rozhodnutí a jejich důsledky](DECISIONS.md) |
 | Vybrat další úkol a způsob ověření | [Plán vývoje](ROADMAP.md) |
+| Upravit GameWorld v2, zjistit obsazenost a potvrdit restart hostitele | [Terminál a YAML](../../../docs/modularni-jadro/P4.md) · [Samostatná laboratoř pro Linux](../../../scripts/GameHostLab/README.md) |
 | Zkontrolovat vzhled a práci s hláškami | [Vizuální styl a snímky z testů](../src/4OpenAdmin.Avalonia/STYLE.md) |
 | Připojit desktop k prostředí | [Discovery a přihlášení](../DISCOVERY.md) · [Konfigurace FourOpen.Orchestrator.Host](../../../Servers/4OpenOrchestrator/FourOpen.Orchestrator.Host/README.md) |
 | Dohledat vydané změny | [České poznámky](../../../PATCHNOTES.md#4openadmin-062) · [English release notes](../../../PATCHNOTES.en.md#4openadmin-062) |
 
-## Aktuální vývoj 0.6.3
+## Aktuální vývoj desktopu 0.6.6
 
-Po přihlášení s oprávněním sledovat služby se otevře [provozní konzole](DOMAINS.md). Jde o jedinou pracovní plochu. Horní lišta zobrazuje prostředí a tlačítko pro odhlášení. Bez `services.read` se zobrazí důvod omezení přístupu. Příkaz `help` vypíše všech 16 anglických příkazů, `help log` vysvětlí filtry. [Testy příkazů](../tests/4OpenAdmin.Avalonia.Tests/OperationsConsoleCommandTests.cs) pokrývají syntaxi, výběr cíle, kontrolu Patch i potvrzování. [Scénáře terminálu](../tests/4OpenAdmin.Avalonia.Tests/OperationsConsoleUxTests.cs) ověřují i chybějící registraci, čerstvost hlášení a klávesové zkratky. [Testy výpisu](../tests/4OpenAdmin.Avalonia.Tests/OperationsConsoleTests.cs) pokrývají práci s výpisem, ztrátu oprávnění, pozastavení a limit paměti.
+[Terminál](DOMAINS.md) vyhodnocuje dostupnost všech 30 příkazů společně pro nápovědu, F1, Tab a spuštění. U čekající operace doporučí další krok. Doplňování zohledňuje oprávnění k cíli, dostupnost Agenta i platnost náhledu před další aktualizací obrazovky. [Regresní testy](../tests/4OpenAdmin.Avalonia.Tests/CommandRegistryReviewTests.cs) pokrývají šest nálezů z review 0.6.5. Změny se týkají jen desktopu a nevyžadují migraci databáze.
+
+## Předchozí vývoj desktopu 0.6.5
+
+[Provozní konzole](DOMAINS.md) řadí 30 příkazů do skupin a kategorií. Začněte příkazem `help`, pro rychlý výpis použijte `commands` a pro hledání třeba `help --find map`. [Registr příkazů](ARCHITECTURE.md#registr-příkazů-065) sdílí definice s nápovědou, F1, doplňováním i spouštěním. [Testy registru](../tests/4OpenAdmin.Avalonia.Tests/CommandRegistryTests.cs) ověřují také změnu oprávnění a platnost náhledu zásahu. Verze knihovny, hostitele, Agenta i databáze zůstávají stejné jako u desktopu 0.6.4.
+
+## Předchozí vývoj desktopu 0.6.4
+
+[Terminál](DOMAINS.md) sleduje infrastrukturu a služby, zobrazuje grafy z měření v relaci a filtruje restarty. Příkazy `help monitor` a `help restarts` vysvětlí volby. Nápověda i doplňování respektují oprávnění. Změny pokrývají [regresní testy](../tests/4OpenAdmin.Avalonia.Tests/TerminalRegressionTests.cs) a [testy voleb a grafů](../tests/4OpenAdmin.Avalonia.Tests/TerminalOptionsTests.cs). Knihovna 4OpenAdmin.Client a Orchestrátor zůstávají na verzi 0.6.3, Agent na 0.6.1. Aktualizace desktopu nevyžaduje migraci databáze.
+
+## Předchozí vývoj 0.6.3
+
+Po přihlášení s oprávněním sledovat služby se otevře [provozní konzole](DOMAINS.md). Jde o jedinou pracovní plochu. Horní lišta zobrazuje prostředí a tlačítko pro odhlášení. Bez `services.read` se zobrazí důvod omezení přístupu. Příkaz `help` vypíše dostupné anglické příkazy, `help log` vysvětlí filtry. [Testy příkazů](../tests/4OpenAdmin.Avalonia.Tests/OperationsConsoleCommandTests.cs) pokrývají syntaxi, výběr cíle, kontrolu Patch i potvrzování. [Scénáře terminálu](../tests/4OpenAdmin.Avalonia.Tests/OperationsConsoleUxTests.cs) ověřují i chybějící registraci, čerstvost hlášení a klávesové zkratky. [Testy výpisu](../tests/4OpenAdmin.Avalonia.Tests/OperationsConsoleTests.cs) pokrývají práci s výpisem, ztrátu oprávnění, pozastavení a limit paměti.
 
 [Průběh zásahu](REMOTE-CONTROL.md) odděluje výsledek příkazu od ověření provozu. Klient a Orchestrátor mají verzi 0.6.3, agent zůstává na 0.6.1. Po záloze databáze správy proveďte před spuštěním hostitele `--init-db`. Zkontrolujte [pravidla ověřování](../tests/4OpenAdmin.Client.Tests/ServiceReadinessTests.cs) i [testy průběhu v terminálu](../tests/4OpenAdmin.Avalonia.Tests/OperationsConsoleTests.cs).
 

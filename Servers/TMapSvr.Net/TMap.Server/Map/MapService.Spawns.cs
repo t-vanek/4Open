@@ -16,8 +16,7 @@ namespace TMap.Server.Map;
 /// filter on the spawn load (this single-server port loads all rows); the leader-cluster and group-order
 /// spawn branches (need live AI / <c>OS_WAKEUP</c>); linked-spawn kill (<c>m_wRegenDelSpawn</c>) and the
 /// occupation-zone country override (<c>m_wLocalID</c>); the initial-delay fidelity is approximate (slots
-/// use the spawn <c>Delay</c> off the map clock). Because monster death/combat is deferred, a filled slot
-/// never empties — so the respawn cycle only ever runs its first (initial) regen. The RNG is .NET
+/// use the spawn <c>Delay</c> off the map clock). The RNG is .NET
 /// <see cref="System.Random"/> (not C <c>rand()</c>): the selection/scatter LOGIC is exact, the concrete
 /// values are not — and were never wire-comparable to a C++ instance regardless.</para>
 /// </summary>
@@ -94,8 +93,11 @@ public sealed partial class MapService
     private sealed class SpawnSlot
     {
         public byte Index;
-        public Monster? Live;      // occupied while the monster is alive (no death yet ⇒ stays filled)
+        public Monster? Live;      // held until the monster or its lootable corpse leaves the map
         public long NextRegenMs;   // earliest map-clock tick (ms) this empty slot may regen
+        // Shared chart rows and the only input needed for their conditions. No reference to the corpse.
+        public List<AiBinding>? DeleteBindings;
+        public byte LastMode;
 
         /// <summary>C++ <c>CTMonster::m_wRegenDelSpawn</c> (set by quest Regen): a dynamic spawn to force-kill
         /// when this slot's monster next respawns. Stashed on the slot (not the monster) so it survives the
@@ -127,8 +129,8 @@ public sealed partial class MapService
     }
 
     /// <summary>The regen tick (C++ <c>CTAICmdRegen::ExecAI</c>): each empty, due slot rolls the spawn
-    /// probability; on success it spawns a monster, on failure (or missing chart data) it reschedules one
-    /// delay later.</summary>
+    /// probability. Ordinary slots retry on failure. After a scripted leave the AC_REGEN
+    /// binding controls whether another attempt is allowed.</summary>
     public void RunMonsterRegen(long nowMs)
     {
         // Snapshot: filling an original's slot may fire its regen-del link, which DelMonSpawns a dynamic spawn
@@ -144,9 +146,11 @@ public sealed partial class MapService
             if (sp.Removed) continue;
             foreach (var slot in sp.Slots)
             {
-                if (slot.Live is not null || nowMs < slot.NextRegenMs) continue;
-                // Prob-gate the regen, then fill; on a failed roll OR missing chart data, reschedule one delay on.
-                if (!TryFillSlot(sp, slot, nowMs, rollProb: true)) slot.NextRegenMs = nowMs + sp.Def.Spawn.Delay;
+                if (slot.Live is not null || nowMs < slot.NextRegenMs || slot.NextRegenMs == long.MaxValue) continue;
+                if (slot.DeleteBindings is { } bindings)
+                    RunScriptedRegen(sp, slot, bindings, nowMs);
+                else if (SpawnRng.Next(100) >= sp.Def.Spawn.Prob || !TryFillSlot(sp, slot, nowMs))
+                    slot.NextRegenMs = nowMs + sp.Def.Spawn.Delay;
             }
         }
         Array.Clear(_regenSnapshot, 0, count);   // don't keep removed spawn points alive until the next tick
@@ -154,13 +158,11 @@ public sealed partial class MapService
 
     private SpawnPoint[] _regenSnapshot = Array.Empty<SpawnPoint>();
 
-    /// <summary>Fills one empty spawn slot with a monster (C++ regen body / <c>InitMonster</c>): optionally
-    /// prob-gated, then a weighted type-pick, level-attr resolve, radius scatter, and <see cref="SpawnMonster"/>.
-    /// Returns false (nothing spawned) on a failed prob roll or missing chart data.</summary>
-    private bool TryFillSlot(SpawnPoint sp, SpawnSlot slot, long nowMs, bool rollProb)
+    /// <summary>Fills one empty spawn slot after any probability check: weighted type-pick, level-attr
+    /// resolve, radius scatter, and <see cref="SpawnMonster"/>. Returns false on missing chart data.</summary>
+    private bool TryFillSlot(SpawnPoint sp, SpawnSlot slot, long nowMs)
     {
         var s = sp.Def.Spawn;
-        if (rollProb && SpawnRng.Next(100) >= s.Prob) return false;   // C++ rand() % 100 < m_bProb
 
         var type = PickMonsterType(sp.Def.Types);
         if (type is null
@@ -199,6 +201,7 @@ public sealed partial class MapService
         m.Ai = _templates.AiScriptFor(tpl.AiType);
         m.Aggressive = m.Ai?.IsAggressive ?? false;
 
+        slot.DeleteBindings = null; // a forced quest spawn can fill the slot before its due time
         slot.Live = m;
         SpawnMonster(m);
 
@@ -237,7 +240,7 @@ public sealed partial class MapService
         };
         if (existing is null) _spawns.Add(sp);
         if (country is not null) sp.Country = country;
-        foreach (var slot in sp.Slots) { if (slot.Live is null) TryFillSlot(sp, slot, nowMs, rollProb: false); }
+        foreach (var slot in sp.Slots) { if (slot.Live is null) TryFillSlot(sp, slot, nowMs); }
         return sp.Slots.Any(sl => sl.Live is not null);
     }
 
@@ -313,9 +316,6 @@ public sealed partial class MapService
         }
     }
 
-    /// <summary>Frees a dead monster's spawn slot and schedules its respawn one <c>Delay</c> later (C++
-    /// <c>CTAICmdLeave</c> setting <c>OS_DISAPPEAR</c> + <c>CTAICmdRegen</c>'s delay). The monster's instance
-    /// id decodes to <c>(spawnId, channel, slot)</c>. No-op for monsters not owned by a spawn (API-spawned).</summary>
     /// <summary>The spawn point a monster id belongs to (<see cref="Monster.MakeId"/>: spawn · channel · slot).</summary>
     private SpawnPoint? SpawnOf(uint monsterId)
     {
@@ -324,20 +324,57 @@ public sealed partial class MapService
         return _spawns.FirstOrDefault(p => p.Def.Spawn.Id == spawnId && p.Channel == channel);
     }
 
-    private void RearmSpawnSlot(uint monsterId, long nowMs)
+    // Keep the map's first eligible AC_REGEN in chart order. TAICmdRegen.cpp and TAICommand.cpp
+    // allow that command to retry only on a lost spawn roll with Loop and a nonzero spawn delay.
+    private void RunScriptedRegen(SpawnPoint sp, SpawnSlot slot, List<AiBinding> bindings, long nowMs)
     {
-        ushort spawnId = (ushort)(monsterId >> 16);
-        byte channel = (byte)((monsterId >> 8) & 0xFF);
-        byte slotIdx = (byte)(monsterId & 0xFF);
-        var sp = SpawnOf(monsterId);
+        var spawn = sp.Def.Spawn;
+        foreach (var binding in bindings)
+        {
+            if (binding.Command.Kind != AiCommandKind.Regen || !AiConditionsMet(binding, slot.LastMode)) continue;
+            if (SpawnRng.Next(100) < spawn.Prob)
+            {
+                if (TryFillSlot(sp, slot, nowMs)) return;
+            }
+            else if (binding.Loop && spawn.Delay != 0)
+            {
+                // Recheck the same command's guards when due. Never modify the shared chart.
+                if (bindings.Count > 1) slot.DeleteBindings = [binding];
+                slot.NextRegenMs = nowMs + spawn.Delay;
+                return;
+            }
+            break;
+        }
+        slot.DeleteBindings = null;
+        slot.NextRegenMs = long.MaxValue;
+    }
+
+    private enum SpawnRelease { Normal, ScriptedLeave, Timeout }
+
+    /// <summary>Release only the slot occupied by this occurrence. Its number alone is reusable.</summary>
+    private void ReleaseSpawnSlot(Monster mon, long nowMs, SpawnRelease reason)
+    {
+        byte slotIdx = (byte)(mon.Id & 0xFF);
+        var sp = SpawnOf(mon.Id);
         if (sp is null || slotIdx >= sp.Slots.Length) return;
+        var slot = sp.Slots[slotIdx];
+        if (!ReferenceEquals(slot.Live, mon)) return;
 
         // A dynamic (quest Regen) spawn is one-shot: on its monster's removal, free the whole spawn + recycle its
         // id (C++ SE_DYNAMIC → TAICmdRemove::DelMonSpawn) rather than re-arm.
-        if (sp.Def.Spawn.Event == SeDynamic) { DelMonSpawn(spawnId, channel); return; }
+        if (sp.Def.Spawn.Event == SeDynamic) { DelMonSpawn(sp.Def.Spawn.Id, sp.Channel); return; }
 
-        sp.Slots[slotIdx].Live = null;
-        sp.Slots[slotIdx].NextRegenMs = sp.Suspended ? long.MaxValue : nowMs + sp.Def.Spawn.Delay;   // suspended: until released
+        slot.Live = null;
+        slot.NextRegenMs = long.MaxValue;
+        if (sp.Suspended || reason == SpawnRelease.Timeout) return;
+        if (reason == SpawnRelease.ScriptedLeave)
+        {
+            var bindings = mon.Ai?.Lookup(AiTrigger.Delete, 0);
+            if (bindings is null || !bindings.Exists(static b => b.Command.Kind == AiCommandKind.Regen)) return;
+            slot.DeleteBindings = bindings;
+            slot.LastMode = mon.Mode;
+        }
+        slot.NextRegenMs = nowMs + sp.Def.Spawn.Delay;
     }
 
     /// <summary>C++ weighted pick over the non-essential types by <c>m_bProb</c> (TAICmdRegen.cpp:51-101):

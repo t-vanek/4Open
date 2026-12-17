@@ -1,3 +1,5 @@
+using FourOpen.Game;
+
 namespace TMap.Server.Map;
 
 /// <summary>
@@ -5,10 +7,9 @@ namespace TMap.Server.Map;
 /// locks (replaces the C++ batch-thread + global lock). It holds the player registry (<see cref="ByChar"/>)
 /// and one <see cref="MapGrid"/> per (channel, map) — the C# counterpart of the C++
 /// <c>CTChannel</c>→<c>CTMap</c>→<c>CTCell</c> hierarchy. Visibility is the grid's fixed 3×3 cell block
-/// (C++ <c>GetNeighbor</c>), replacing the Phase-1 whole-map broadcast. Monster spawns, NPCs and world
-/// objects are deferred — see PORT_STATUS.md.
+/// (C++ <c>GetNeighbor</c>), replacing the Phase-1 whole-map broadcast. All active occurrences share this map's local ownership marker.
 /// </summary>
-public sealed class MapState
+public sealed partial class MapState
 {
     /// <summary>Live/entering players indexed by character id (populated once CS_CONNECT_REQ resolves the char).</summary>
     public Dictionary<uint, ClientSession> ByChar { get; } = new();
@@ -26,15 +27,19 @@ public sealed class MapState
     /// <summary>Registers a session under its character id (call once the char id is known, on the batch thread).</summary>
     public void Register(ClientSession s)
     {
-        if (s.CharId != 0) ByChar[s.CharId] = s;
+        if (s.CharId == 0) return;
+        if (s.Entity.Owner is { } owner && owner != Owner)
+            throw new InvalidOperationException("The session is still active on another map.");
+        if (FindByChar(s.CharId) is { } old && !ReferenceEquals(old, s)) Remove(old);
+        ByChar[s.CharId] = s;
     }
 
     /// <summary>Removes a session from the registry and its grid (batch thread). No-op if never registered.</summary>
     public void Remove(ClientSession s)
     {
+        if (ReferenceEquals(FindByChar(s.CharId), s)) ByChar.Remove(s.CharId);
         LeaveWorld(s);
-        if (s.CharId != 0 && ByChar.TryGetValue(s.CharId, out var cur) && ReferenceEquals(cur, s))
-            ByChar.Remove(s.CharId);
+        s.Entity.End(Owner);
     }
 
     public ClientSession? FindByChar(uint charId) =>
@@ -59,8 +64,11 @@ public sealed class MapState
     /// </summary>
     public void EnterWorld(ClientSession s)
     {
-        if (s.Char is null) return;
+        if (s.Char is null || s.CharId == 0) return;
+        if (FindByChar(s.CharId) is { } registered && !ReferenceEquals(registered, s)) return;
+        s.Entity.Activate(new EntityKey(Space(s.Channel, s.Char.MapId), EntityKind.Player, s.CharId), Owner);
         var g = GridFor(s.Channel, s.Char.MapId);
+        if (s.Grid != g || s.CellKey != MapGrid.KeyOf(s.Char.PosX, s.Char.PosZ)) s.Grid?.Remove(s);
         s.Grid = g;
         g.Add(s);
     }
@@ -68,8 +76,10 @@ public sealed class MapState
     /// <summary>Removes a player from its grid (C++ <c>CTMap::LeaveMAP</c> cell removal). No-op if not placed.</summary>
     public void LeaveWorld(ClientSession s)
     {
+        if (s.Entity.Owner != Owner) return;
         s.Grid?.Remove(s);
         s.Grid = null;
+        s.Entity.Suspend(Owner);
     }
 
     /// <summary>
@@ -78,7 +88,7 @@ public sealed class MapState
     /// player is not currently placed in a grid.
     /// </summary>
     public CellDiff Relocate(ClientSession s, float newX, float newZ) =>
-        s.Grid?.Relocate(s, newX, newZ) ?? CellDiff.None;
+        s.Entity.Owner == Owner && s.Grid is { } grid ? grid.Relocate(s, newX, newZ) : CellDiff.None;
 
     /// <summary>
     /// Other players that can see <paramref name="self"/> — the occupants of its 3×3 cell view block,
@@ -109,6 +119,15 @@ public sealed class MapState
     /// cell insertion). The caller announces it to nearby players.</summary>
     public void AddMonster(Monster m)
     {
+        var prior = m.Entity.Current;
+        m.Entity.Activate(new EntityKey(Space(m.Channel, m.MapId), EntityKind.Monster, m.Id), Owner);
+        if (prior is { } previous)
+        {
+            var space = previous.Key.Space;
+            GridFor(space.Channel, space.MapId).RemoveMonster(m);
+        }
+        if (FindMonster(m.Id) is { } old && !ReferenceEquals(old, m)) RemoveMonster(old);
+        if (prior is null) m.BindHostLookup(_hostSession);
         GridFor(m.Channel, m.MapId).AddMonster(m);
         _monsters[m.Id] = m;
     }
@@ -116,14 +135,19 @@ public sealed class MapState
     /// <summary>Removes a monster from its grid cell and the registry (C++ <c>CTMap::LeaveMAP</c>).</summary>
     public void RemoveMonster(Monster m)
     {
-        if (_grids.TryGetValue((m.Channel, m.MapId), out var g)) g.RemoveMonster(m);
-        // Only if the id still maps to this object — a stale remove must not take its respawn with it.
-        if (_monsters.TryGetValue(m.Id, out var cur) && ReferenceEquals(cur, m)) _monsters.Remove(m.Id);
+        if (m.Entity.Owner != Owner || m.Entity.Current is not { } target ||
+            !ReferenceEquals(FindMonster(m.Id), m)) return;
+        var space = target.Key.Space;
+        if (_grids.TryGetValue((space.Channel, space.MapId), out var g)) g.RemoveMonster(m);
+        _monsters.Remove(m.Id);
+        m.BindHostLookup(null);
+        m.Entity.End(Owner);
     }
 
     /// <summary>Moves a monster to a new position, re-bucketing its grid cell and reporting the player
     /// visibility diff (C++ <c>CTMap::OnMove(CTMonster*)</c>). No-op diff when it stays in the same cell.</summary>
     public CellDiff MoveMonster(Monster m, float x, float z) =>
+        Placement(m.Entity, m.Channel, m.MapId) is not null &&
         _grids.TryGetValue((m.Channel, m.MapId), out var g) ? g.MoveMonster(m, x, z) : CellDiff.None;
 
     public Monster? FindMonster(uint id) => _monsters.GetValueOrDefault(id);
@@ -148,6 +172,24 @@ public sealed class MapState
     /// <summary>Places a summon on its (channel, map) grid and in the registry (C++ <c>CTMap::EnterMAP(recall)</c>).</summary>
     public void AddRecall(RecallMon m)
     {
+        var kind = m.ObjType switch
+        {
+            RecallMon.OtRecall => EntityKind.Summon,
+            RecallMon.OtCompanion => EntityKind.Companion,
+            RecallMon.OtSelf => EntityKind.PlacedObject,
+            _ => throw new ArgumentOutOfRangeException(nameof(m), "Unknown summon type.")
+        };
+        var firstPlacement = m.Entity.Id is null;
+        var prior = m.Entity.Current;
+        m.Entity.Activate(new EntityKey(Space(m.Channel, m.MapId), kind, m.Id), Owner);
+        if (prior is { } previous)
+        {
+            var space = previous.Key.Space;
+            GridFor(space.Channel, space.MapId).RemoveRecall(m);
+        }
+        if (FindRecall(m.ObjType, m.Id) is { } old && !ReferenceEquals(old, m)) RemoveRecall(old);
+        if (firstPlacement)
+            m.Owner = new SummonOwner(new CharacterId(m.OwnerId), FindByChar(m.OwnerId)?.Entity.Id ?? default);
         GridFor(m.Channel, m.MapId).AddRecall(m);
         _recalls[m.Key] = m;
         m.InMap = true;
@@ -156,12 +198,24 @@ public sealed class MapState
     /// <summary>Takes a summon off the grid and out of the registry (C++ <c>CTMap::LeaveMAP</c>).</summary>
     public void RemoveRecall(RecallMon m)
     {
-        if (_grids.TryGetValue((m.Channel, m.MapId), out var g)) g.RemoveRecall(m);
-        if (_recalls.TryGetValue(m.Key, out var cur) && ReferenceEquals(cur, m)) _recalls.Remove(m.Key);
+        SuspendRecall(m);
+        if (m.Entity.End(Owner)) m.Owner = new SummonOwner(new CharacterId(m.OwnerId), default);
+    }
+
+    /// <summary>Teleport removes the summon from visibility but preserves its link to the same player.</summary>
+    internal void SuspendRecall(RecallMon m)
+    {
+        if (m.Entity.Owner != Owner || m.Entity.Current is not { } target ||
+            !ReferenceEquals(FindRecall(m.ObjType, m.Id), m)) return;
+        var space = target.Key.Space;
+        if (_grids.TryGetValue((space.Channel, space.MapId), out var g)) g.RemoveRecall(m);
+        _recalls.Remove(m.Key);
         m.InMap = false;
+        m.Entity.Suspend(Owner);
     }
 
     public CellDiff MoveRecall(RecallMon m, float x, float z) =>
+        Placement(m.Entity, m.Channel, m.MapId) is not null &&
         _grids.TryGetValue((m.Channel, m.MapId), out var g) ? g.MoveRecall(m, x, z) : CellDiff.None;
 
     public RecallMon? FindRecall(byte objType, uint id) => _recalls.GetValueOrDefault(((ulong)objType << 32) | id);
@@ -181,7 +235,13 @@ public sealed class MapState
     // ---- NPCs (C++ module m_mapTNpc — a static registry, not a grid occupant) ----
 
     /// <summary>Registers an NPC by id (C++ <c>m_mapTNpc.insert</c>). Called at bring-up / by tests.</summary>
-    public void AddNpc(Npc n) => _npcs[n.Id] = n;
+    public void AddNpc(Npc n)
+    {
+        // NPCs are shared by all channels in the legacy map.
+        n.Entity.Activate(new EntityKey(Space(0, n.MapId), EntityKind.Npc, n.Id), Owner);
+        if (FindNpc(n.Id) is { } old && !ReferenceEquals(old, n)) old.Entity.End(Owner);
+        _npcs[n.Id] = n;
+    }
 
     /// <summary>C++ <c>CTMapSvrModule::FindTNpc</c> — the NPC with this id, or null.</summary>
     public Npc? FindNpc(ushort id) => _npcs.GetValueOrDefault(id);
@@ -191,11 +251,50 @@ public sealed class MapState
 
     // ---- switches / gates (Phase 32) — per-(channel, map) static view objects, like monsters ----
 
+    // A replacement in the same slot must keep the original packet order of the links.
+    private static void ReplaceLink<T>(List<T> links, T old, T replacement) where T : class
+    {
+        int position = links.IndexOf(old);
+        if (position < 0) return;
+        if (links.Contains(replacement)) links.RemoveAt(position);
+        else links[position] = replacement;
+    }
+
     /// <summary>Places a switch into its (channel, map) grid (cell + id registry).</summary>
-    public void AddSwitch(MapSwitch sw) => GridFor(sw.Channel, sw.MapId).AddSwitch(sw);
+    public void AddSwitch(MapSwitch sw)
+    {
+        sw.Entity.Activate(new EntityKey(Space(sw.Channel, sw.MapId), EntityKind.Switch, sw.SwitchId), Owner);
+        var grid = GridFor(sw.Channel, sw.MapId);
+        if (grid.FindSwitch(sw.SwitchId) is { } old && !ReferenceEquals(old, sw))
+        {
+            foreach (var gate in old.Gates)
+            {
+                ReplaceLink(gate.Switches, old, sw);
+                gate.Link(sw);
+            }
+            old.Gates.Clear();
+            old.Entity.End(Owner);
+        }
+        grid.AddSwitch(sw);
+    }
 
     /// <summary>Places a gate into its (channel, map) grid.</summary>
-    public void AddGate(MapGate g) => GridFor(g.Channel, g.MapId).AddGate(g);
+    public void AddGate(MapGate g)
+    {
+        g.Entity.Activate(new EntityKey(Space(g.Channel, g.MapId), EntityKind.Gate, g.GateId), Owner);
+        var grid = GridFor(g.Channel, g.MapId);
+        if (grid.FindGate(g.GateId) is { } old && !ReferenceEquals(old, g))
+        {
+            foreach (var sw in old.Switches)
+            {
+                ReplaceLink(sw.Gates, old, g);
+                g.Link(sw);
+            }
+            old.Switches.Clear();
+            old.Entity.End(Owner);
+        }
+        grid.AddGate(g);
+    }
 
     /// <summary>C++ <c>CTMap::FindSwitch</c> — the switch with this id on the given (channel, map), or null.</summary>
     public MapSwitch? FindSwitch(byte channel, ushort mapId, uint id) =>

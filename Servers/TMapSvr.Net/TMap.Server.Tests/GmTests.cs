@@ -7,9 +7,15 @@ namespace TMap.Server.Tests;
 
 internal sealed class FakeGmStore : IGmStore
 {
+    private readonly TaskCompletionSource _logged = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    public Task WaitForLogAsync() => _logged.Task.WaitAsync(TimeSpan.FromSeconds(5));
     public List<(uint User, uint Char, ushort Gift, uint Gm, ushort Err)> Logs { get; } = new();
     public Task GiftLogAsync(uint userId, uint charId, ushort giftId, uint gmCharId, ushort errId)
-    { Logs.Add((userId, charId, giftId, gmCharId, errId)); return Task.CompletedTask; }
+    {
+        Logs.Add((userId, charId, giftId, gmCharId, errId));
+        _logged.TrySetResult();
+        return Task.CompletedTask;
+    }
 }
 
 /// <summary>Batch S7c: the GM tools — in-game operator commands, the world's GM messages, chat bans, help messages, the map level
@@ -114,7 +120,7 @@ public class GmTests
         Assert.Equal(("Bob", (ushort)42, Gm), (ask.ReadString(), ask.ReadUInt16(), ask.ReadUInt32()));
 
         await x.H.Service.DispatchWorldAsync(Gift(Bob, 4, 25));                                // CGT_MERIT
-        await Task.Delay(50);
+        await x.Db.WaitForLogAsync();
         Assert.Equal(25u, x.B.PvpUseablePoint);
         Assert.Equal(0, new PacketReader(x.Cg.Last(Msg.CS_CMGIFT_ACK)!).ReadByte());
         Assert.Equal((12u, Bob, (ushort)42, Gm, (ushort)0), Assert.Single(x.Db.Logs));
@@ -133,6 +139,7 @@ public class GmTests
         await x.H.Service.DispatchWorldAsync(Gift(Bob, 5, 10, tool: 1));                     // from the admin tool: the world is told
         var r = new PacketReader(x.H.World.Last(Msg.MW_CMGIFTRESULT_ACK)!);
         Assert.Equal((0, (byte)1, Gm), (r.ReadByte(), r.ReadByte(), r.ReadUInt32()));
+        await x.Db.WaitForLogAsync();
         Assert.Equal(0u, Assert.Single(x.Db.Logs).Gm);
     }
 

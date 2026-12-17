@@ -345,6 +345,19 @@
   ],
   "known_implementation_gaps": [
     {
+      "area": "Map timing, movement visibility and region execution",
+      "status": "partial_pending_reference_and_live_verification",
+      "evidence": [
+        "Servers/TMapSvr.Net/TMap.Server/Map/RecoveryTimer.cs",
+        "Servers/TMapSvr.Net/TMap.Server.Tests/RecoverTests.cs",
+        "Servers/TMapSvr.Net/TMap.Server.Tests/MapRegionTimingTests.cs",
+        "docs/modularni-jadro/P2.md",
+        "docs/modularni-jadro/P3.md",
+        "docs/modularni-jadro/P4.md"
+      ],
+      "detail": "Clock wrap regression tests cover player and monster recovery. Both Map queues reproduced the recorded S1 visibility sequence with test clients. Region execution is opt-in. Repeat movement, combat recovery, channel changes, logout and re-entry with the pinned client and isolated MS SQL data. The separate PostgreSQL and Docker exercises use synthetic actors. They do not establish publisher parity, verify a live session transfer or replace the deployed data path."
+    },
+    {
       "area": "All Gor quests including Tebekut",
       "status": "documented_repairs_and_approved_training_deployed_reference_gaps_open",
       "evidence": [

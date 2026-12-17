@@ -1,3 +1,5 @@
+using FourOpen.Game;
+
 namespace TMap.Server.Map;
 
 /// <summary>
@@ -45,7 +47,7 @@ public sealed class CellDiff
 /// <list type="bullet">
 /// <item><c>CELL_SIZE = 64</c>; the grid is indexed by world <b>X and Z</b> (never Y).</item>
 /// <item>Cell index per axis = <c>(WORD)pos / CELL_SIZE</c> — the float is cast to <b>unsigned 16-bit
-/// first</b>, then integer-divided (so it truncates toward zero and wraps at 65536; world coords are ≥ 0,
+/// first</b>, then integer-divided (world coords are ≥ 0,
 /// there is no origin offset — cell (0,0) is world [0,64)).</item>
 /// <item>Cell key = <c>MAKELONG(cellX, cellZ)</c> — X low word, Z high word.</item>
 /// <item>Visibility = the fixed 3×3 block (the centre cell + its 8 neighbours); the scan origin is
@@ -59,7 +61,7 @@ public sealed class CellDiff
 public sealed class MapGrid
 {
     /// <summary>C++ <c>#define CELL_SIZE (64)</c> (NetCode.h).</summary>
-    public const int CellSize = 64;
+    public const int CellSize = GridCell.Size;
 
     public MapGrid(byte channel, ushort mapId)
     {
@@ -80,14 +82,10 @@ public sealed class MapGrid
     // ---- coordinate math (byte-exact with the C++) ----
 
     /// <summary>Cell index for one axis: <c>(WORD)world / CELL_SIZE</c> — cast to unsigned 16-bit, then divide.</summary>
-    public static int Coord(float world) => (ushort)world / CellSize;
+    public static int Coord(float world) => GridCell.Coordinate(world);
 
     /// <summary>Packs a world position into its cell key, <c>MAKELONG(cellX, cellZ)</c> (X low, Z high).</summary>
-    public static uint KeyOf(float x, float z) => Key(Coord(x), Coord(z));
-
-    private static uint Key(int cellX, int cellZ) => ((uint)(cellZ & 0xFFFF) << 16) | (uint)(cellX & 0xFFFF);
-
-    private static (int X, int Z) Split(uint key) => ((int)(key & 0xFFFF), (int)(key >> 16));
+    public static uint KeyOf(float x, float z) => GridCell.FromWorld(x, z).Key;
 
     // ---- membership ----
 
@@ -95,7 +93,7 @@ public sealed class MapGrid
     public void Add(ClientSession s)
     {
         if (s.Char is null) return;
-        uint key = KeyOf(s.Char.PosX, s.Char.PosZ);
+        uint key = new Position(s.Char.PosX, s.Char.PosY, s.Char.PosZ).Cell.Key;
         GetOrCreate(key).Players[s.CharId] = s;
         s.CellKey = key;
     }
@@ -103,7 +101,8 @@ public sealed class MapGrid
     /// <summary>Removes a player from the cell it was last bucketed in (C++ <c>CTCell::DelPlayer</c>).</summary>
     public void Remove(ClientSession s)
     {
-        if (_cells.TryGetValue(s.CellKey, out var cell))
+        if (_cells.TryGetValue(s.CellKey, out var cell) &&
+            ReferenceEquals(cell.Players.GetValueOrDefault(s.CharId), s))
             cell.Players.Remove(s.CharId);
     }
 
@@ -115,56 +114,30 @@ public sealed class MapGrid
     public CellDiff Relocate(ClientSession s, float newX, float newZ)
     {
         uint oldKey = s.CellKey;
+        if (!_cells.TryGetValue(oldKey, out var oldCell) ||
+            !ReferenceEquals(oldCell.Players.GetValueOrDefault(s.CharId), s)) return CellDiff.None;
         uint newKey = KeyOf(newX, newZ);
         if (oldKey == newKey) return CellDiff.None;
 
-        var (ocx, ocz) = Split(oldKey);
-        var (ncx, ncz) = Split(newKey);
-
         // Snapshot the old 3×3 occupants before the player is re-bucketed.
-        var old3 = NeighborsAt(ocx, ocz, s).ToList();
+        var old3 = NeighborsAt(oldKey, s).ToList();
 
-        if (_cells.TryGetValue(oldKey, out var oldCell)) oldCell.Players.Remove(s.CharId);
+        oldCell.Players.Remove(s.CharId);
         GetOrCreate(newKey).Players[s.CharId] = s;
         s.CellKey = newKey;
 
-        var new3 = NeighborsAt(ncx, ncz, s).ToList();
+        var new3 = NeighborsAt(newKey, s).ToList();
 
         var diff = new CellDiff { CellChanged = true };
-        var oldSet = new HashSet<ClientSession>(old3);   // reference equality (ClientSession has no Equals override)
-        var newSet = new HashSet<ClientSession>(new3);
-        foreach (var p in new3) if (!oldSet.Contains(p)) diff.Entered.Add(p);
-        foreach (var p in old3) if (!newSet.Contains(p)) diff.Left.Add(p);
-
-        // Monsters don't move on a player move, so their visibility diff is just old-block vs new-block cells.
-        var oldMon = MonstersAt(ocx, ocz).ToList();
-        var newMon = MonstersAt(ncx, ncz).ToList();
-        var oldMonSet = new HashSet<Monster>(oldMon);
-        var newMonSet = new HashSet<Monster>(newMon);
-        foreach (var m in newMon) if (!oldMonSet.Contains(m)) diff.EnteredMonsters.Add(m);
-        foreach (var m in oldMon) if (!newMonSet.Contains(m)) diff.LeftMonsters.Add(m);
-
-        var oldRc = RecallsAt(ocx, ocz).ToList();
-        var newRc = RecallsAt(ncx, ncz).ToList();
-        var oldRcSet = new HashSet<RecallMon>(oldRc);
-        var newRcSet = new HashSet<RecallMon>(newRc);
-        foreach (var m in newRc) if (!oldRcSet.Contains(m)) diff.EnteredRecalls.Add(m);
-        foreach (var m in oldRc) if (!newRcSet.Contains(m)) diff.LeftRecalls.Add(m);
-
-        // Switches / gates are static, so their diff is likewise just old-block vs new-block cells.
-        var oldSw = SwitchesAt(ocx, ocz).ToList();
-        var newSw = SwitchesAt(ncx, ncz).ToList();
-        var oldSwSet = new HashSet<MapSwitch>(oldSw);
-        var newSwSet = new HashSet<MapSwitch>(newSw);
-        foreach (var w in newSw) if (!oldSwSet.Contains(w)) diff.EnteredSwitches.Add(w);
-        foreach (var w in oldSw) if (!newSwSet.Contains(w)) diff.LeftSwitches.Add(w);
-
-        var oldGt = GatesAt(ocx, ocz).ToList();
-        var newGt = GatesAt(ncx, ncz).ToList();
-        var oldGtSet = new HashSet<MapGate>(oldGt);
-        var newGtSet = new HashSet<MapGate>(newGt);
-        foreach (var g in newGt) if (!oldGtSet.Contains(g)) diff.EnteredGates.Add(g);
-        foreach (var g in oldGt) if (!newGtSet.Contains(g)) diff.LeftGates.Add(g);
+        Visibility.AppendChanges(old3, new3, diff.Entered, diff.Left);
+        Visibility.AppendChanges(MonstersInView(oldKey).ToList(), MonstersInView(newKey).ToList(),
+            diff.EnteredMonsters, diff.LeftMonsters);
+        Visibility.AppendChanges(RecallsInView(oldKey).ToList(), RecallsInView(newKey).ToList(),
+            diff.EnteredRecalls, diff.LeftRecalls);
+        Visibility.AppendChanges(SwitchesInView(oldKey).ToList(), SwitchesInView(newKey).ToList(),
+            diff.EnteredSwitches, diff.LeftSwitches);
+        Visibility.AppendChanges(GatesInView(oldKey).ToList(), GatesInView(newKey).ToList(),
+            diff.EnteredGates, diff.LeftGates);
         return diff;
     }
 
@@ -172,52 +145,35 @@ public sealed class MapGrid
 
     /// <summary>Players in <paramref name="self"/>'s 3×3 view block, excluding self (C++ <c>GetNeighbor</c>
     /// as used by the move broadcast, which has an explicit self-id guard).</summary>
-    public IEnumerable<ClientSession> Neighbors(ClientSession self)
-    {
-        var (cx, cz) = Split(self.CellKey);
-        return NeighborsAt(cx, cz, self);
-    }
+    public IEnumerable<ClientSession> Neighbors(ClientSession self) => NeighborsAt(self.CellKey, self);
 
     /// <summary>All players in <paramref name="center"/>'s 3×3 view block, <b>including</b> self — the raw
     /// C++ <c>GetNeighbor</c> player list (no self filter), used by the block broadcast which the C++
     /// echoes to the mover.</summary>
-    public IEnumerable<ClientSession> InView(ClientSession center)
-    {
-        var (cx, cz) = Split(center.CellKey);
-        return NeighborsAt(cx, cz, self: null);
-    }
+    public IEnumerable<ClientSession> InView(ClientSession center) => NeighborsAt(center.CellKey, self: null);
 
     /// <summary>Players in the 3×3 block within <c>CELL_SIZE</c> Euclidean (X/Z) of the centre's position,
     /// <b>including</b> self — the C++ <c>GetNeerPlayer</c> used by the jump broadcast.</summary>
     public IEnumerable<ClientSession> NearView(ClientSession center)
     {
         if (center.Char is not { } ch) yield break;
-        float ox = ch.PosX, oz = ch.PosZ;
-        var (cx, cz) = Split(center.CellKey);
-        foreach (var p in NeighborsAt(cx, cz, self: null))
+        var origin = new Position(ch.PosX, ch.PosY, ch.PosZ);
+        foreach (var p in NeighborsAt(center.CellKey, self: null))
         {
             if (p.Char is not { } pc) continue;
-            float dx = ox - pc.PosX, dz = oz - pc.PosZ;
-            if (dx * dx + dz * dz <= (float)CellSize * CellSize) yield return p; // GetDistance(...) <= CELL_SIZE
+            var other = new Position(pc.PosX, pc.PosY, pc.PosZ);
+            if (origin.HorizontalDistanceSquared(other) <= CellSize * CellSize) yield return p; // GetDistance(...) <= CELL_SIZE
         }
     }
 
     /// <summary>The 3×3 fan-out around a centre cell — outer loop over Z, inner over X, skipping negatives.</summary>
-    private IEnumerable<ClientSession> NeighborsAt(int centreX, int centreZ, ClientSession? self)
+    private IEnumerable<ClientSession> NeighborsAt(uint cellKey, ClientSession? self)
     {
-        for (int i = -1; i <= 1; i++)        // Z
+        foreach (var coordinate in GridCell.FromKey(cellKey).NeighborsAndSelf)
         {
-            int nz = centreZ + i;
-            if (nz < 0) continue;
-            for (int j = -1; j <= 1; j++)    // X
-            {
-                int nx = centreX + j;
-                if (nx < 0) continue;
-                if (!_cells.TryGetValue(Key(nx, nz), out var cell)) continue;
-                foreach (var p in cell.Players.Values)
-                    if (self is null || !ReferenceEquals(p, self))
-                        yield return p;
-            }
+            if (!_cells.TryGetValue(coordinate.Key, out var cell)) continue;
+            foreach (var p in cell.Players.Values)
+                if (!ReferenceEquals(p, self)) yield return p;
         }
     }
 
@@ -241,6 +197,8 @@ public sealed class MapGrid
     public CellDiff MoveMonster(Monster m, float newX, float newZ)
     {
         uint oldKey = m.CellKey;
+        if (!_cells.TryGetValue(oldKey, out var oldCell) ||
+            !ReferenceEquals(oldCell.Monsters.GetValueOrDefault(m.Id), m)) return CellDiff.None;
         uint newKey = KeyOf(newX, newZ);
         if (oldKey == newKey)
         {
@@ -248,65 +206,43 @@ public sealed class MapGrid
             return CellDiff.None;
         }
 
-        var (ocx, ocz) = Split(oldKey);
-        var (ncx, ncz) = Split(newKey);
-
         // Snapshot who can see it from the old block before re-bucketing.
-        var old3 = NeighborsAt(ocx, ocz, self: null).ToList();
+        var old3 = NeighborsAt(oldKey, self: null).ToList();
 
-        if (_cells.TryGetValue(oldKey, out var oldCell)) oldCell.Monsters.Remove(m.Id);
+        oldCell.Monsters.Remove(m.Id);
         m.PosX = newX; m.PosZ = newZ;
         GetOrCreate(newKey).Monsters[m.Id] = m;
         m.CellKey = newKey;
 
-        var new3 = NeighborsAt(ncx, ncz, self: null).ToList();
+        var new3 = NeighborsAt(newKey, self: null).ToList();
 
         var diff = new CellDiff { CellChanged = true };
-        var oldSet = new HashSet<ClientSession>(old3);
-        var newSet = new HashSet<ClientSession>(new3);
-        foreach (var pl in new3) if (!oldSet.Contains(pl)) diff.Entered.Add(pl);
-        foreach (var pl in old3) if (!newSet.Contains(pl)) diff.Left.Add(pl);
+        Visibility.AppendChanges(old3, new3, diff.Entered, diff.Left);
         return diff;
     }
 
     /// <summary>Removes a monster from the cell it was last bucketed in (C++ <c>CTCell::DelMonster</c>).</summary>
     public void RemoveMonster(Monster m)
     {
-        if (_cells.TryGetValue(m.CellKey, out var cell)) cell.Monsters.Remove(m.Id);
+        if (_cells.TryGetValue(m.CellKey, out var cell) &&
+            ReferenceEquals(cell.Monsters.GetValueOrDefault(m.Id), m))
+            cell.Monsters.Remove(m.Id);
     }
 
     /// <summary>The monsters in the 3×3 view block around <paramref name="cellKey"/> — the C++
     /// <c>CTCell::EnterPlayer</c> <c>m_mapMONSTER</c> loop over the neighbour cells.</summary>
     public IEnumerable<Monster> MonstersInView(uint cellKey)
     {
-        var (cx, cz) = Split(cellKey);
-        return MonstersAt(cx, cz);
+        foreach (var coordinate in GridCell.FromKey(cellKey).NeighborsAndSelf)
+        {
+            if (!_cells.TryGetValue(coordinate.Key, out var cell)) continue;
+            foreach (var item in cell.Monsters.Values) yield return item;
+        }
     }
 
     /// <summary>The players in the 3×3 view block around <paramref name="cellKey"/> (no self filter) — used to
     /// announce a monster's spawn/despawn to nearby players (C++ <c>CTCell::EnterMonster</c> player loop).</summary>
-    public IEnumerable<ClientSession> PlayersAround(uint cellKey)
-    {
-        var (cx, cz) = Split(cellKey);
-        return NeighborsAt(cx, cz, self: null);
-    }
-
-    /// <summary>The 3×3 monster fan-out around a centre cell — same scan as <see cref="NeighborsAt"/>.</summary>
-    private IEnumerable<Monster> MonstersAt(int centreX, int centreZ)
-    {
-        for (int i = -1; i <= 1; i++)        // Z
-        {
-            int nz = centreZ + i;
-            if (nz < 0) continue;
-            for (int j = -1; j <= 1; j++)    // X
-            {
-                int nx = centreX + j;
-                if (nx < 0) continue;
-                if (!_cells.TryGetValue(Key(nx, nz), out var cell)) continue;
-                foreach (var m in cell.Monsters.Values) yield return m;
-            }
-        }
-    }
+    public IEnumerable<ClientSession> PlayersAround(uint cellKey) => NeighborsAt(cellKey, self: null);
 
     // ---- summons (C++ CTCell::m_mapRECALLMON) — bucketed like monsters, kept apart from the field monsters ----
 
@@ -319,52 +255,38 @@ public sealed class MapGrid
 
     public void RemoveRecall(RecallMon m)
     {
-        if (_cells.TryGetValue(m.CellKey, out var cell)) cell.Recalls.Remove(m.Key);
+        if (_cells.TryGetValue(m.CellKey, out var cell) &&
+            ReferenceEquals(cell.Recalls.GetValueOrDefault(m.Key), m))
+            cell.Recalls.Remove(m.Key);
     }
 
     /// <summary>Re-buckets a moving summon and reports the players that start / stop seeing it.</summary>
     public CellDiff MoveRecall(RecallMon m, float newX, float newZ)
     {
         uint oldKey = m.CellKey;
+        if (!_cells.TryGetValue(oldKey, out var oldCell) ||
+            !ReferenceEquals(oldCell.Recalls.GetValueOrDefault(m.Key), m)) return CellDiff.None;
         uint newKey = KeyOf(newX, newZ);
         m.PosX = newX; m.PosZ = newZ;
         if (oldKey == newKey) return CellDiff.None;
 
-        var (ocx, ocz) = Split(oldKey);
-        var (ncx, ncz) = Split(newKey);
-        var old3 = NeighborsAt(ocx, ocz, self: null).ToList();
-        if (_cells.TryGetValue(oldKey, out var oldCell)) oldCell.Recalls.Remove(m.Key);
+        var old3 = NeighborsAt(oldKey, self: null).ToList();
+        oldCell.Recalls.Remove(m.Key);
         GetOrCreate(newKey).Recalls[m.Key] = m;
         m.CellKey = newKey;
-        var new3 = NeighborsAt(ncx, ncz, self: null).ToList();
+        var new3 = NeighborsAt(newKey, self: null).ToList();
 
         var diff = new CellDiff { CellChanged = true };
-        var oldSet = new HashSet<ClientSession>(old3);
-        var newSet = new HashSet<ClientSession>(new3);
-        foreach (var pl in new3) if (!oldSet.Contains(pl)) diff.Entered.Add(pl);
-        foreach (var pl in old3) if (!newSet.Contains(pl)) diff.Left.Add(pl);
+        Visibility.AppendChanges(old3, new3, diff.Entered, diff.Left);
         return diff;
     }
 
     public IEnumerable<RecallMon> RecallsInView(uint cellKey)
     {
-        var (cx, cz) = Split(cellKey);
-        return RecallsAt(cx, cz);
-    }
-
-    private IEnumerable<RecallMon> RecallsAt(int centreX, int centreZ)
-    {
-        for (int i = -1; i <= 1; i++)        // Z
+        foreach (var coordinate in GridCell.FromKey(cellKey).NeighborsAndSelf)
         {
-            int nz = centreZ + i;
-            if (nz < 0) continue;
-            for (int j = -1; j <= 1; j++)    // X
-            {
-                int nx = centreX + j;
-                if (nx < 0) continue;
-                if (!_cells.TryGetValue(Key(nx, nz), out var cell)) continue;
-                foreach (var m in cell.Recalls.Values) yield return m;
-            }
+            if (!_cells.TryGetValue(coordinate.Key, out var cell)) continue;
+            foreach (var item in cell.Recalls.Values) yield return item;
         }
     }
 
@@ -373,6 +295,8 @@ public sealed class MapGrid
     /// <summary>Places a switch into its cell + the id registry (C++ <c>CTMap::EnterMAP(LPTSWITCH)</c>).</summary>
     public void AddSwitch(MapSwitch sw)
     {
+        if (FindSwitch(sw.SwitchId) is { } old && _cells.TryGetValue(old.CellKey, out var oldCell))
+            oldCell.Switches.Remove(old.SwitchId);
         uint key = KeyOf(sw.PosX, sw.PosZ);
         GetOrCreate(key).Switches[sw.SwitchId] = sw;
         sw.CellKey = key;
@@ -382,6 +306,8 @@ public sealed class MapGrid
     /// <summary>Places a gate into its cell + the id registry (C++ <c>CTMap::EnterMAP(LPTGATE)</c>).</summary>
     public void AddGate(MapGate g)
     {
+        if (FindGate(g.GateId) is { } old && _cells.TryGetValue(old.CellKey, out var oldCell))
+            oldCell.Gates.Remove(old.GateId);
         uint key = KeyOf(g.PosX, g.PosZ);
         GetOrCreate(key).Gates[g.GateId] = g;
         g.CellKey = key;
@@ -396,41 +322,28 @@ public sealed class MapGrid
     /// <summary>Every switch on this (channel, map) — used by the auto-revert sweep.</summary>
     public IEnumerable<MapSwitch> AllSwitches() => _switchById.Values;
 
-    /// <summary>Switches / gates in the 3×3 view block around <paramref name="cellKey"/> (C++ <c>CTCell::EnterPlayer</c>
+    /// <summary>Switches in the 3×3 view block around <paramref name="cellKey"/> (C++ <c>CTCell::EnterPlayer</c>
     /// switch/gate loops).</summary>
-    public IEnumerable<MapSwitch> SwitchesInView(uint cellKey) { var (cx, cz) = Split(cellKey); return SwitchesAt(cx, cz); }
-    public IEnumerable<MapGate> GatesInView(uint cellKey) { var (cx, cz) = Split(cellKey); return GatesAt(cx, cz); }
+    public IEnumerable<MapSwitch> SwitchesInView(uint cellKey)
+    {
+        foreach (var coordinate in GridCell.FromKey(cellKey).NeighborsAndSelf)
+        {
+            if (!_cells.TryGetValue(coordinate.Key, out var cell)) continue;
+            foreach (var item in cell.Switches.Values) yield return item;
+        }
+    }
+
+    public IEnumerable<MapGate> GatesInView(uint cellKey)
+    {
+        foreach (var coordinate in GridCell.FromKey(cellKey).NeighborsAndSelf)
+        {
+            if (!_cells.TryGetValue(coordinate.Key, out var cell)) continue;
+            foreach (var item in cell.Gates.Values) yield return item;
+        }
+    }
 
     /// <summary>Players in the 3×3 block around <paramref name="cellKey"/> — the switch/gate state-change broadcast set.</summary>
-    public IEnumerable<ClientSession> PlayersAroundCell(uint cellKey) { var (cx, cz) = Split(cellKey); return NeighborsAt(cx, cz, self: null); }
-
-    private IEnumerable<MapSwitch> SwitchesAt(int centreX, int centreZ)
-    {
-        for (int i = -1; i <= 1; i++)
-        {
-            int nz = centreZ + i; if (nz < 0) continue;
-            for (int j = -1; j <= 1; j++)
-            {
-                int nx = centreX + j; if (nx < 0) continue;
-                if (!_cells.TryGetValue(Key(nx, nz), out var cell)) continue;
-                foreach (var w in cell.Switches.Values) yield return w;
-            }
-        }
-    }
-
-    private IEnumerable<MapGate> GatesAt(int centreX, int centreZ)
-    {
-        for (int i = -1; i <= 1; i++)
-        {
-            int nz = centreZ + i; if (nz < 0) continue;
-            for (int j = -1; j <= 1; j++)
-            {
-                int nx = centreX + j; if (nx < 0) continue;
-                if (!_cells.TryGetValue(Key(nx, nz), out var cell)) continue;
-                foreach (var g in cell.Gates.Values) yield return g;
-            }
-        }
-    }
+    public IEnumerable<ClientSession> PlayersAroundCell(uint cellKey) => PlayersAround(cellKey);
 
     private Cell GetOrCreate(uint key)
     {

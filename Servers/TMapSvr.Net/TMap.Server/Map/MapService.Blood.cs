@@ -24,15 +24,13 @@ public sealed partial class MapService
         }
         else if (type == Monster.OtMon)
         {
-            if (_state.FindMonster(attackId) is not { Hp: > 0 } mon || mon.HostId != ch.CharId
-                || mon.MapId != ch.MapId || mon.Channel != s.Channel) return;
+            if (_state.FindMonster(attackId) is not { Hp: > 0 } mon || !_state.CanDriveMonster(s, mon)) return;
             (mon.Hp, mon.Mp) = ApplyBlood(mon.Hp, mon.Mp, mon.MaxHp, mon.MaxMp, bloodType, blood);
             foreach (var viewer in _state.PlayersAround(mon)) SendMonsterHpMp(viewer, mon);
         }
         else if (type is RecallMon.OtRecall or RecallMon.OtSelf or RecallMon.OtCompanion)
         {
-            if (_state.FindRecall(type, attackId) is not { Hp: > 0, InMap: true } recall || recall.OwnerId != ch.CharId
-                || recall.MapId != ch.MapId || recall.Channel != s.Channel) return;
+            if (_state.FindRecall(type, attackId) is not { Hp: > 0 } recall || !_state.CanDriveSummon(s, recall)) return;
             (recall.Hp, recall.Mp) = ApplyBlood(recall.Hp, recall.Mp, recall.MaxHp, recall.MaxMp, bloodType, blood);
             foreach (var viewer in _state.PlayersAround(recall)) SendSummonHpMp(viewer, recall);
         }

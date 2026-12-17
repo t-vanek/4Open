@@ -175,7 +175,7 @@ public sealed partial class MapService
     private void MonsterSkillUse(ClientSession s, uint monId, ushort skillId, byte actionId, uint actId, uint aniId,
         float posX, float posY, float posZ, (uint id, byte type)[] targets)
     {
-        if (_state.FindMonster(monId) is not { } mon || mon.HostId != s.CharId)
+        if (_state.FindMonster(monId) is not { } mon || !_state.CanDriveMonster(s, mon))
         { _log.LogDebug("[mon] SKILLUSE for mon {Mon} from char {Char}: not its host; dropped.", monId, s.CharId); return; }
         _log.LogDebug("[mon] SKILLUSE for mon {Mon} skill {Skill} from host {Char}, {Count} target(s).", monId, skillId, s.CharId, targets.Length);
 

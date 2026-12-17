@@ -5,6 +5,11 @@ using FourOpen.Admin.Client.Discovery;
 
 const string usage = """
     4OpenAdmin.Console 0.5.6
+    Check GameWorld v2 locally without signing in: 4OpenAdmin.Console --validate-world FILE
+    YAML editor: 4OpenAdmin.Console --edit-yaml FILE
+                 4OpenAdmin.Console --infrastructure https://control.example.org [edit [REVISION|FILE]]
+    Infrastructure: 4OpenAdmin.Console --infrastructure https://control.example.org status|history|export [revision]|preview FILE|apply FILE|restart NAME|rollback REVISION|acknowledge OPERATION
+    GameWorld v2 lab: 4OpenAdmin.Console --infrastructure https://control.example.org world-edit [FILE]|world-restart FILE [SERVICE]|world-status PLAN_ID|world-verify PLAN_ID|world-history|world-population CHANNEL
     V2: 4OpenAdmin.Console --discover [--profile NAME]
     V2: 4OpenAdmin.Console --server https://control.example.org
     Sign in via the system browser. Use help in the session for v2 commands.
@@ -27,6 +32,12 @@ using var stop = new CancellationTokenSource();
 Console.CancelKeyPress += (_, e) => { e.Cancel = true; stop.Cancel(); };
 try
 {
+    if (args is ["--validate-world", var worldPath])
+        return ValidateWorldFile(worldPath);
+    if (args is ["--edit-yaml", var yamlPath])
+        return await YamlConsoleEditor.Open(null, yamlPath, stop.Token);
+    if (args is ["--infrastructure", var origin, .. var infraCommand])
+        return await InfrastructureConsole.Run(new Uri(origin), infraCommand, stop.Token);
     if (args is ["--server", _] or ["--discover"] or ["--discover", "--profile", _])
     {
         var options = args[0] == "--server"
@@ -214,6 +225,25 @@ catch (Exception ex)
 static int UsageError()
 {
     Console.Error.WriteLine(usage);
+    return 1;
+}
+
+static int ValidateWorldFile(string path)
+{
+    try
+    {
+        var yaml = YamlDraftFile.ReadWorld(path);
+        Console.WriteLine(YamlConsoleEditor.ValidateWorld(new YamlBuffer(yaml)));
+        return 0;
+    }
+    catch (InvalidDataException ex)
+    {
+        Console.Error.WriteLine($"GameWorld check failed. {ex.Message}");
+    }
+    catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException or NotSupportedException)
+    {
+        Console.Error.WriteLine("Cannot read GameWorld file. Check access and UTF-8 encoding.");
+    }
     return 1;
 }
 

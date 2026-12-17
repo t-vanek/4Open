@@ -1,0 +1,43 @@
+{
+  "Environment": "lab",
+  "Instance": "europe",
+  "ConnectionRef": "game-database",
+  "Sets": {
+    "smoke": {
+      "probe": {
+        "Type": "Patch",
+        "Nodes": [
+          "node-a"
+        ],
+        "Image": "registry.k8s.io/pause@sha256:ee6521f290b2168b6e0935a181d4cff9be1ac3f505666ef0e3c98fae8199917a",
+        "DataSchema": "demo-one"
+      }
+    },
+    "upgrade": {
+      "probe": {
+        "Type": "Patch",
+        "Nodes": [
+          "node-a"
+        ],
+        "Image": "registry.k8s.io/pause@sha256:ee6521f290b2168b6e0935a181d4cff9be1ac3f505666ef0e3c98fae8199917a",
+        "DataSchema": "demo-one",
+        "RollbackTo": [
+          "smoke"
+        ]
+      }
+    },
+    "broken": {
+      "probe": {
+        "Type": "Patch",
+        "Nodes": [
+          "node-a"
+        ],
+        "Image": "mcr.microsoft.com/dotnet/aspnet@sha256:58897b6b156e7c62003bc29d3c7f6d1f203e29d018fa30dbe7f2bc9d4bf3e065",
+        "DataSchema": "demo-one",
+        "RollbackTo": [
+          "upgrade"
+        ]
+      }
+    }
+  }
+}

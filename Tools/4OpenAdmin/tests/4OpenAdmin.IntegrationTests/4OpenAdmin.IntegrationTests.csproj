@@ -15,5 +15,7 @@
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" PrivateAssets="all" />
     <Using Include="Xunit" />
+    <Content Include="../../../../docs/modularni-jadro/Europe.v2.example.yaml" Link="Europe.v2.example.yaml"
+             CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
