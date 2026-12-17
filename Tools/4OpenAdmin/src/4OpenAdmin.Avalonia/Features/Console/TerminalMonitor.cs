@@ -20,7 +20,33 @@ internal sealed class TerminalMonitor(TerminalCommand command, ServiceTarget? ta
     internal TerminalCommand Command => command;
     internal ServiceTarget? Target => target;
     internal bool Live => command.Verb == "monitor";
-    internal bool SystemView => !Live || command.Argument is "" or "infrastructure";
+    internal bool SystemView => !Live || command.Argument == "infrastructure" ||
+        command.Argument == "" && command.Group == null && !command.Problems && command.Sort == null;
+    private DateTimeOffset _nextRender;
+    private MonitoringSource? _shownSource;
+    private bool _showingSample;
+    private (ServiceTarget Target, string Status, string Registration, bool Fresh)[] _shownStates = [];
+
+    // Rate-limit numeric changes only. Never keep a lost connection, an expired measurement
+    // or an unavailable service on screen as live until the next display interval.
+    internal bool ShouldRender(MonitoringFrame frame, ConsoleService[] services)
+    {
+        if (command.Interval is not { } interval) return true;
+        var sample = _reading?.Current(frame.ServerNow);
+        var current = sample != null;
+        var states = services.Select(s => (s.Target, s.Status, s.RegistrationState, s.Row.Good)).ToArray();
+        if (frame.ServerNow < _nextRender && _shownSource == frame.Source &&
+            _showingSample == current && _shownStates.SequenceEqual(states)) return false;
+        _nextRender = frame.ServerNow + interval;
+        if (sample != null && sample.ExpiresAtUtc < _nextRender) _nextRender = sample.ExpiresAtUtc;
+        _shownSource = frame.Source;
+        _showingSample = current;
+        _shownStates = states;
+        return true;
+    }
+
+    internal void Resume() => _nextRender = default;
+
     private SessionContext _context;
     private CancellationTokenSource? _request;
     private InfrastructureOverview? _reading;
@@ -38,26 +64,29 @@ internal sealed class TerminalMonitor(TerminalCommand command, ServiceTarget? ta
         request?.Cancel();
         request?.Dispose();
         _reading = null;
-        _next = default;
+        _next = _nextRender = default;
         _failed = false;
     }
 
-    internal async Task Read(IDesktopAdminSession session, MonitoringFrame frame)
+    internal async Task Read(IDesktopAdminSession session, TerminalMonitoringSnapshot snapshot, TerminalSystemHistory history)
     {
+        var frame = snapshot.Frame;
         var context = SessionContext.From(frame);
-        if (_context != context || !CanMeasure(session)) Dispose();
+        if (_context != context) Dispose();
         _context = context;
-        if (!context.DataIsFresh || !CanMeasure(session) || _request != null || frame.ServerNow < _next) return;
+        if (!context.DataIsFresh || !snapshot.CanMeasure || _request != null || frame.ServerNow < _next) return;
         _next = frame.ServerNow.AddSeconds(2);
         var request = _request = new CancellationTokenSource();
         try
         {
             var result = await ((IInfrastructureReader)session).GetInfrastructureAsync(request.Token);
-            if (_request == request && context.IsCurrent(session) && CanMeasure(session))
-            {
-                _reading = result;
-                _failed = false;
-            }
+            if (_request != request || !context.IsCurrent(session)) return;
+            var latest = TerminalMonitoringSnapshot.Capture(session, session.ReadMonitoring());
+            if (latest.Scope != snapshot.Scope || context != SessionContext.From(latest.Frame)) return;
+            _reading = result;
+            if (result.Current(latest.Frame.ServerNow) is { } sample)
+                history.Observe(result.Agent.NodeId, sample);
+            _failed = false;
         }
         catch (Exception ex) when (ex is ControlException or OperationCanceledException or IOException
             or InvalidOperationException or InvalidDataException or HubException
@@ -65,6 +94,7 @@ internal sealed class TerminalMonitor(TerminalCommand command, ServiceTarget? ta
         {
             if (_request != request) return;
             _reading = null;
+            _nextRender = default;
             _failed = true;
         }
         finally
@@ -77,9 +107,10 @@ internal sealed class TerminalMonitor(TerminalCommand command, ServiceTarget? ta
         }
     }
 
-    internal IEnumerable<MonitorLine> SystemLines(IDesktopAdminSession session, MonitoringFrame frame)
+    internal IEnumerable<MonitorLine> SystemLines(TerminalMonitoringSnapshot snapshot)
     {
-        if (!CanMeasure(session))
+        var frame = snapshot.Frame;
+        if (!snapshot.CanMeasure)
         {
             yield return new("Infrastructure unavailable. Requires agent access, group 0 and server support.", "DEGRADED");
             yield break;
@@ -94,6 +125,13 @@ internal sealed class TerminalMonitor(TerminalCommand command, ServiceTarget? ta
         bool AllOr(string name) => command.Verb is "monitor" or "overview" or "infrastructure" || command.Verb == name;
         yield return new($"SYSTEM  ·  {_reading.Agent.NodeName}  ·  {sample.Platform} {sample.SystemVersion} {sample.Architecture}" +
             (sample.InContainer ? "  ·  Agent in container" : "") + $"  ·  {sample.MeasuredAtUtc.ToLocalTime():HH:mm:ss}", "NOTE");
+        if (command.Compact)
+        {
+            var cpu = sample.CpuPercent is { } percent ? $"{percent:0.#}%" : "—";
+            yield return new($"CPU {cpu}   RX {Rate(sample.ReceiveBytesPerSecond)}   TX {Rate(sample.SendBytesPerSecond)}");
+            yield return new("RAM        " + Usage(sample.TotalMemoryBytes, sample.AvailableMemoryBytes));
+            yield break;
+        }
         if (AllOr("cpu")) yield return new($"CPU        {Meter(sample.CpuPercent)}   {sample.AvailableProcessors} logical processors available");
         if (AllOr("memory")) yield return new("Memory     " + Usage(sample.TotalMemoryBytes, sample.AvailableMemoryBytes));
         if (AllOr("disk")) yield return new("Volume     " + Usage(sample.VolumeBytes, sample.FreeVolumeBytes));
@@ -126,6 +164,7 @@ internal sealed class TerminalMonitor(TerminalCommand command, ServiceTarget? ta
 
 public sealed partial class OperationsConsole
 {
+    private readonly TerminalSystemHistory _systemHistory = new();
     private TerminalMonitor? _monitor;
     partial void OnMonitoringChanged(bool value) => UpdateCount();
     [ObservableProperty] private bool monitoring;
@@ -140,47 +179,58 @@ public sealed partial class OperationsConsole
         MonitorLines = [];
     }
 
-    internal async Task OpenMonitor(IDesktopAdminSession session, TerminalCommand command, ConsoleService? item)
+    internal async Task OpenMonitor(IDesktopAdminSession session, TerminalCommand command, ConsoleService? item,
+        TerminalMonitoringSnapshot snapshot, Func<TerminalMonitoringSnapshot> refresh)
     {
         var view = _monitor = new TerminalMonitor(command, item?.Target);
-        var frame = session.ReadMonitoring();
         if (view.Live)
         {
             SelectedEvent = null;
             Monitoring = true;
-            RefreshMonitor(session, frame);
+            RefreshMonitor(session, snapshot);
             return;
         }
-        var context = SessionContext.From(frame);
-        await view.Read(session, frame);
+        await view.Read(session, snapshot, _systemHistory);
         if (_monitor != view) return;
-        if (context.IsCurrent(session) && session.Permissions.Contains("services.read"))
+        if (session.Completion.IsCompleted) { Reset(); return; }
+        // Rebuild visible rows after the await. A group can disappear without a reconnect.
+        var current = refresh();
+        if (_monitor != view) return;
+        if (current.CanRead && current.Scope == snapshot.Scope &&
+            SessionContext.From(snapshot.Frame).IsCurrent(session))
         {
-            foreach (var line in Report(view, session, session.ReadMonitoring())) Answer(line.Text, line.Kind);
+            foreach (var line in Report(view, current)) Answer(line.Text, line.Kind);
         }
         else Answer("No live monitoring data.", "WARN");
         CloseMonitor();
     }
 
-    internal void RefreshMonitor(IDesktopAdminSession session, MonitoringFrame frame)
+    internal void RefreshMonitor(IDesktopAdminSession session, TerminalMonitoringSnapshot snapshot)
     {
         if (_monitor is not { Live: true } view) return;
-        if (view.SystemView) _ = view.Read(session, frame);
+        if (view.SystemView) _ = view.Read(session, snapshot, _systemHistory);
         if (Paused && MonitorLines.Length > 0) return;
-        var lines = Report(view, session, frame).ToArray();
+        if (!view.ShouldRender(snapshot.Frame, Services)) return;
+        var lines = Report(view, snapshot).ToArray();
         if (!MonitorLines.SequenceEqual(lines)) MonitorLines = lines;
     }
 
-    private IEnumerable<MonitorLine> Report(TerminalMonitor view, IDesktopAdminSession session, MonitoringFrame frame)
+    private IEnumerable<MonitorLine> Report(TerminalMonitor view, TerminalMonitoringSnapshot snapshot)
     {
+        var frame = snapshot.Frame;
         if (frame.Source != MonitoringSource.Live)
         {
-            yield return new($"Monitoring {frame.Source} · waiting for live data.", "DEGRADED");
+            var last = _lastLive is { } seen ? $" Last data {seen.ToLocalTime():HH:mm:ss}." : "";
+            yield return new($"Monitoring {frame.Source} · waiting for live data.{last}", "DEGRADED");
             yield break;
         }
-        if (view.SystemView)
-            foreach (var line in view.SystemLines(session, frame)) yield return line;
         var cmd = view.Command;
+        if (view.SystemView)
+        {
+            foreach (var line in view.SystemLines(snapshot)) yield return line;
+            if (cmd.History is { } period && snapshot.CanMeasure)
+                foreach (var line in _systemHistory.Lines(frame.ServerNow, period)) yield return line;
+        }
         if (TerminalCommand.InfrastructureCommand(cmd.Verb) || cmd.Argument == "infrastructure") yield break;
         if (view.Target is { } target)
         {
@@ -188,12 +238,26 @@ public sealed partial class OperationsConsole
             if (item == null || !target.Matches(frame))
                 yield return new("Service no longer available. Type services.", "DEGRADED");
             else
-                foreach (var line in Detail(item, frame.ServerNow)) yield return line;
+                foreach (var line in Detail(item, frame.ServerNow, cmd)) yield return line;
             yield break;
         }
 
         var rows = Services.Where(s => (cmd.Argument != "maps" || s.Row.IsMap) && cmd.MatchesGroup(s)).ToArray();
         if (rows.Length == 0) { yield return new("No matching services.", "DEGRADED"); yield break; }
+        if (cmd.Problems) rows = rows.Where(s => s.Status != "READY").ToArray();
+        if (rows.Length == 0) { yield return new("No current service issues.", "READY"); yield break; }
+        if (cmd.Sort == "players")
+            rows = rows.OrderByDescending(s => s.Row.ShowPlayers ? CurrentSample(s)?.Users : null).ToArray();
+        if (cmd.Compact)
+        {
+            foreach (var s in rows)
+            {
+                var sample = CurrentSample(s);
+                var players = s.Row.ShowPlayers ? $"  Players {sample?.Users.ToString() ?? "—"}" : "";
+                yield return new($"{Label(s)} {s.Status,-10} {Ping(sample),9}{players}  {s.Explanation}".TrimEnd(), Tone(s));
+            }
+            yield break;
+        }
         yield return new($"SERVICES  ·  {rows.Count(x => x.Status == "READY")}/{rows.Length} ready  ·  {frame.ServerNow.ToLocalTime():HH:mm:ss}", "NOTE");
         yield return new($"{"SERVICE",-13} {"GROUP",-16} {"STATUS",-10} {"PING",9} {"PLAYERS",9} {"SESSIONS",10}", "NOTE");
         foreach (var s in rows)
@@ -214,37 +278,52 @@ public sealed partial class OperationsConsole
     private static ServiceSample? CurrentSample(ConsoleService s) =>
         s.Live && s.Row.Good && s.StoppedAt == null && s.Row.Health.Process != ServiceStatus.Stopped ? s.Row.Last : null;
     private static string Ping(ServiceSample? sample) => sample == null ? "—" : $"{sample.PingMs} ms";
-    private static string RegistrationState(ConsoleService s) =>
-        !s.Live || !s.HasCurrentRegistrationReport || s.Registration == null ? "UNKNOWN" : s.Missing ? "MISSING" : "CONFIRMED";
 
-    private static IEnumerable<MonitorLine> Detail(ConsoleService s, DateTimeOffset now)
+    private static IEnumerable<MonitorLine> Detail(ConsoleService s, DateTimeOffset now, TerminalCommand cmd)
     {
         var sample = CurrentSample(s);
         yield return new($"{Label(s)} {s.Status}  {s.Explanation}".TrimEnd(), Tone(s));
+        if (cmd.Compact)
+        {
+            var activity = s.Row.IsLog ? $"Accepted {sample?.Log?.Accepted.ToString() ?? "—"}" :
+                s.Row.ShowPlayers ? $"Players {sample?.Users.ToString() ?? "—"}" : $"Sessions {sample?.Sessions.ToString() ?? "—"}";
+            yield return new($"Latency {Ping(sample)}  ·  {activity}");
+            yield break;
+        }
         yield return new($"Process       {(s.StoppedAt != null ? "Stopped" : s.Row.Health.Process)}");
         yield return new($"Connection    {(s.StoppedAt != null ? "Unknown" : s.Row.Health.Response)}");
-        if (s.Row.IsMap) yield return new($"Registration  {RegistrationState(s)}");
+        if (s.Row.IsMap) yield return new($"Registration  {s.RegistrationState}");
         if (s.Row.ShowPlayers) yield return new($"Players       {sample?.Users.ToString() ?? "—"}    Peak {sample?.PeakUsers.ToString() ?? "—"}");
         if (s.Row.IsLog) yield return new($"Messages      Accepted {sample?.Log?.Accepted.ToString() ?? "—"}    Rejected {sample?.Log?.Rejected.ToString() ?? "—"}");
         else yield return new($"Sessions      {sample?.Sessions.ToString() ?? "—"}");
         yield return new($"Latency       {Ping(sample)}");
         yield return new($"Sample        {sample?.ReceivedAt.ToLocalTime().ToString("HH:mm:ss") ?? "—"}");
-        var points = s.Row.Metrics.Since(now.AddMinutes(-15)).ToArray();
-        if (points.Length > 0)
-        {
-            var count = points.Length == 1 ? "1 sample" : $"{points.Length} samples";
-            yield return new($"Last 15 min   Avg {points.Average(x => x.Ping):0.#} ms    Max {points.Max(x => x.Ping)} ms    {count}", "NOTE");
-        }
+        foreach (var line in TerminalCharts.Service(s.Row, now, cmd.History ?? TimeSpan.FromMinutes(15)))
+            yield return line;
     }
 
-    internal void ServiceReport(string verb, ConsoleService? selected)
+    internal void ServiceReport(TerminalCommand cmd, ConsoleService? selected, TerminalMonitoringSnapshot snapshot)
     {
-        if (_source != MonitoringSource.Live) { Answer("No live service measurements.", "WARN"); return; }
+        var verb = cmd.Verb;
+        if (snapshot.Frame.Source != MonitoringSource.Live)
+        {
+            Answer($"No live service measurements. Monitoring {snapshot.Frame.Source}.", "WARN");
+            return;
+        }
         var rows = Services.Where(s => (selected == null || s == selected) &&
-            (verb != "registrations" || s.Row.IsMap) && (verb != "issues" || s.Status != "READY")).ToArray();
+            (verb != "registrations" || s.Row.IsMap) && (verb != "issues" || s.Status != "READY") &&
+            (!cmd.Critical || s.Status == "FAILED" || s.Status == "STOPPED" && !s.Row.InMaintenance)).ToArray();
+        if (cmd.Sort != null)
+        {
+            uint? Key(ConsoleService s) => verb == "latency" ? CurrentSample(s)?.PingMs :
+                s.Row.IsLog ? null : CurrentSample(s)?.Sessions;
+            var ordered = rows.OrderBy(s => Key(s) == null);
+            rows = (cmd.Sort == "desc" ? ordered.ThenByDescending(Key) : ordered.ThenBy(Key)).ToArray();
+        }
         if (rows.Length == 0)
         {
-            Answer(verb == "issues" && Services.Length != 0 ? "No current service issues." : "No matching services.", "HINT");
+            Answer(verb == "issues" && Services.Length != 0 ?
+                (cmd.Critical ? "No critical service issues." : "No current service issues.") : "No matching services.", "HINT");
             return;
         }
         foreach (var s in rows)
@@ -259,7 +338,7 @@ public sealed partial class OperationsConsole
                     break;
                 case "issues": Answer($"{label} {s.Status}  {s.Explanation}", Tone(s)); break;
                 case "registrations":
-                    Answer($"{label} {RegistrationState(s)}", s.Missing ? "DEGRADED" : "TEXT");
+                    Answer($"{label} {s.RegistrationState}", s.Missing ? "DEGRADED" : "TEXT");
                     break;
                 case "dependencies":
                     if (s.Row.Advice?.Checks is not { Length: > 0 } checks)

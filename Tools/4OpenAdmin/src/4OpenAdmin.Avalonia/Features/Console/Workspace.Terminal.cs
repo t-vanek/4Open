@@ -22,7 +22,9 @@ public sealed partial class Workspace
     internal async Task ExecuteTerminal(string input)
     {
         if (Page != TerminalPage || !TerminalAvailable || _session is not { } session ||
-            session.Completion.IsCompleted || !session.Permissions.Contains("services.read") || Busy) return;
+            session.Completion.IsCompleted || Busy) return;
+        var snapshot = ReadTerminal(session);
+        if (!snapshot.CanRead) return;
         var command = input.Trim();
         if (command.Length == 0) return;
         var preview = TerminalCode != null;
@@ -62,6 +64,12 @@ public sealed partial class Workspace
             CancelService();
             if (verb is not ("cancel" or "confirm")) Output.Answer("Previous preview cancelled.", "CANCEL");
         }
+        if (verb is not ("cancel" or "confirm") && !CommandAvailable(verb, session, snapshot))
+        {
+            Reject(TerminalCommand.InfrastructureCommand(verb) ? "Infrastructure unavailable. Check group 0, agent permissions and server support." :
+                "Command unavailable. Check permissions, service state and connection.");
+            return;
+        }
         switch (verb)
         {
             case "confirm":
@@ -69,7 +77,7 @@ public sealed partial class Workspace
                     "No valid preview. No action sent.");
                 return;
             case "operations" or "verify" or "restarts":
-                await TerminalHistory(session, cmd, command);
+                await TerminalHistory(session, cmd, command, snapshot);
                 return;
             case "cancel":
                 Output.Echo(Prompt, command);
@@ -85,7 +93,7 @@ public sealed partial class Workspace
                 return;
             case "help":
                 Output.Echo(Prompt, command);
-                TerminalHelp(arg);
+                TerminalHelp(arg, session, snapshot);
                 return;
             case "check":
                 Output.Echo(Prompt, command);
@@ -93,7 +101,7 @@ public sealed partial class Workspace
                 return;
             case "players":
                 Output.Echo(Prompt, command);
-                TerminalPlayers();
+                TerminalPlayers(snapshot.Frame.Source == MonitoringSource.Live);
                 return;
             case "services":
                 Output.Echo(Prompt, command);
@@ -118,15 +126,20 @@ public sealed partial class Workspace
             Reject("Agent monitoring permission required.");
             return;
         }
+        if (cmd.ChangesService && !Available(item!, verb, session, snapshot.Frame))
+        {
+            Reject("Action unavailable. Check permissions and service state.");
+            return;
+        }
         if (verb == "log") Output.ShowLog(item, cmd.Level is "warn", cmd);
         Output.Echo(Prompt, command);
         if (verb == "monitor" || verb == "overview" || TerminalCommand.InfrastructureCommand(verb))
-            await Output.OpenMonitor(session, cmd, item);
+            await Output.OpenMonitor(session, cmd, item, snapshot, () => ReadTerminal(session));
         else if (verb is "latency" or "connections" or "dependencies" or "registrations" or "issues")
-            Output.ServiceReport(verb, item);
+            Output.ServiceReport(cmd, item, snapshot);
         else if (verb == "log") Output.LogResult();
         else if (cmd.ChangesService) await PreviewTerminalAction(item!, cmd.Action);
-        else if (verb is "status" or "health") TerminalStatus(session, cmd, item);
+        else if (verb is "status" or "health") TerminalStatus(session, cmd, item, snapshot.Frame);
     }
 
     private async Task PreviewTerminalAction(ConsoleService item, string action)
@@ -191,17 +204,12 @@ public sealed partial class Workspace
         Output.Answer($"confirm {TerminalCode}    cancel    ·    Expires at {plan.ExpiresUtc.ToLocalTime():HH:mm:ss}", "NOTE");
     }
 
-    private async Task TerminalHistory(IDesktopAdminSession session, TerminalCommand cmd, string command)
+    private async Task TerminalHistory(IDesktopAdminSession session, TerminalCommand cmd, string command,
+        TerminalMonitoringSnapshot snapshot)
     {
         var api = session as IServiceManagement;
-        var canRead = CanReadServices && api != null && session.Permissions.Contains("operations.read.own") &&
-            (api.ControlTarget == null || CanReadAgent(session));
-        var canProbe = Agents.Supported && CanReadAgent(session) && (api == null || api.AllowsServiceGroup(0));
-        if (!canRead && (!canProbe || cmd.Verb == "restarts"))
-        {
-            Output.Answer("Operation history unavailable for this account.", "ERROR");
-            return;
-        }
+        var canRead = snapshot.CanReadHistory;
+        var canProbe = CanReadProbes(session);
         var services = History.Where(h => canRead && h.ServiceAction &&
             (h.Targets == null || h.Targets.All(t => api!.AllowsServiceGroup(t.GroupId) && CanSee(session, t.GroupId))) &&
             (h.TargetId == 0 || Output.Services.Any(s => s.Target.Id == h.TargetId)));
@@ -223,12 +231,20 @@ public sealed partial class Workspace
         if (cmd.Verb is "operations" or "restarts" && arg == "")
         {
             Output.Echo(Prompt, command);
-            if (cmd.Verb == "restarts") rows = rows.Where(h => h.TerminalAction == "Restart").ToArray();
+            if (cmd.Verb == "restarts")
+            {
+                rows = rows.Where(h => h.TerminalAction == "Restart" &&
+                    (cmd.Since == null || h.SubmittedAt >= snapshot.Frame.ServerNow - cmd.Since))
+                    .OrderByDescending(h => h.SubmittedAt).ToArray();
+            }
             if (cmd.State == "pending") rows = rows.Where(h => h.Pending).ToArray();
             if (cmd.State == "failed") rows = rows.Where(Problem).ToArray();
             if (rows.Length == 0) Output.Answer("No matching operations in this session.", "HINT");
             foreach (var h in rows.Take(cmd.Last ?? 20))
-                Output.Answer($"#{Label(h.Id)}  {Subject(h),-28} {Outcome(h)}", Problem(h) ? "DEGRADED" : "TEXT");
+            {
+                var time = cmd.Verb == "restarts" ? $"{h.SubmittedAt?.ToLocalTime():HH:mm:ss}  " : "";
+                Output.Answer($"{time}#{Label(h.Id)}  {Subject(h),-28} {Outcome(h)}", Problem(h) ? "DEGRADED" : "TEXT");
+            }
             return;
         }
         var key = arg.StartsWith('#') ? arg[1..] : arg;

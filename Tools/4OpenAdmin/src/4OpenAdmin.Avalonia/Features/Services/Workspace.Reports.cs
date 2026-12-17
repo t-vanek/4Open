@@ -23,9 +23,12 @@ public sealed partial class Workspace
         _tracker = null;
     }
 
-    private void AddResult(Guid id, string status, string detail, bool pending) =>
+    private void AddResult(Guid id, string status, string detail, bool pending, ServiceActionPlan? plan = null,
+        DateTimeOffset? submittedAt = null) =>
         AddResult(new HistoryRow(id, status, detail, pending, true)
         {
+            TerminalAction = plan?.Action, TargetId = plan?.ServiceId ?? 0, Targets = plan?.Targets,
+            SubmittedAt = submittedAt,
             TerminalDetail = status switch
             {
                 "Rejected" => "Command rejected. Check permissions and service state.",
@@ -36,8 +39,19 @@ public sealed partial class Workspace
 
     private void AddResult(HistoryRow row)
     {
-        UpdateSubmission(row);
         var index = History.ToList().FindIndex(h => h.ServiceAction && h.Id == row.Id);
+        if (index >= 0)
+        {
+            var previous = History[index];
+            row = row with
+            {
+                TerminalAction = row.TerminalAction ?? previous.TerminalAction,
+                Targets = row.Targets ?? previous.Targets,
+                TargetId = row.TargetId == 0 ? previous.TargetId : row.TargetId,
+                SubmittedAt = previous.SubmittedAt ?? row.SubmittedAt
+            };
+        }
+        UpdateSubmission(row);
         if (_tracker?.IsTracking(row.Id) == true && _session != null)
             Output.Report(row, index < 0 ? null : History[index], row.TargetId != 0 ? row.TargetId :
                 row.Id == _submission ? _progressTarget?.Id ?? 0 : 0, _session.ReadMonitoring().ServerNow, _tracker.Scope(row.Id));
@@ -99,7 +113,7 @@ public sealed partial class Workspace
         Operations.Select(id);
         BeginProgress(id, plan, current.ServerNow);
         Output.Submit(id, plan, current.ServerNow);
-        AddResult(id, "Odesílám", ActionName(plan), true);
+        AddResult(id, "Odesílám", ActionName(plan), true, plan, current.ServerNow);
         try
         {
             var result = await api.ExecuteServiceActionAsync(new(Guid.NewGuid(), id, plan.PlanId), _stop.Token);
@@ -228,7 +242,7 @@ public sealed partial class Workspace
         lines.AddRange(effects.Select(e => $"{e.Service}   ·   {e.Outcome}"));
         var affected = report.Steps.Where(x => x.Persisted == false).Select(x => x.ServiceId).Distinct().ToArray();
         var row = new HistoryRow(id, result.State, string.Join("\n", lines), pending, true)
-            { TerminalAction = plan.Action, TerminalDetail = result.ReasonCode, TerminalSteps = report.Steps,
+            { SubmittedAt = report.AcceptedUtc, TerminalAction = plan.Action, TerminalDetail = result.ReasonCode, TerminalSteps = report.Steps,
                 Summary = summary, Effects = effects.ToArray(), TargetId = plan.ServiceId, Targets = plan.Targets, Progress = progress,
                 FailedRestartId = affected.Length == 1 ? affected[0] : null };
         if (id == _submission)

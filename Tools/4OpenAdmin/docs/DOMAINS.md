@@ -12,12 +12,17 @@ Pod poslední zprávou zadejte příkaz a stiskněte Enter. Příkazy, parametry
 | --- | --- |
 | `monitor`, `monitor infrastructure`, `monitor services` | Živý přehled, samotná infrastruktura nebo služby |
 | `monitor maps --group lapiris`, `monitor map 02`, `monitor world 01`, `monitor login`, `monitor patch`, `monitor tlog` | Všechny Mapy vybrané skupiny nebo detail služby s odezvou a dostupnými statistikami |
+| `monitor --group lapiris --problems --compact` | Jeden řádek na každou službu mimo stav READY ve vybrané skupině |
+| `monitor maps --sort players --interval 5s` | Mapy od nejvyššího počtu hráčů, běžná obnova po pěti sekundách |
+| `monitor infrastructure --history 1h`, `monitor map 02 --history 15m` | Grafy systému nebo konkrétní služby s průměrem a maximem |
 | `overview`, `infrastructure` | Jednorázový souhrn systému a služeb nebo pouze systému |
 | `cpu`, `memory`, `disk`, `network`, `uptime` | Vytížení CPU, využití RAM, svazek Agenta, přenosové rychlosti nebo doba běhu systému |
-| `latency`, `connections` | Odezvy služeb nebo stav spojení a počty relací |
+| `latency --sort desc`, `connections --sort asc` | Řazení podle odezvy nebo počtu relací. U obou lze vynechat řazení nebo zvolit `asc` či `desc`. Chybějící údaje jsou vždy poslední. |
 | `dependencies`, `dependencies world 01` | Kontroly závislostí dostupných služeb nebo jednoho cíle |
 | `registrations`, `issues` | Registrace Map ve Worldech nebo služby mimo stav READY |
+| `issues --critical` | Služby ve stavu FAILED nebo zastavené mimo údržbu |
 | `restarts` | Posledních 20 vlastních operací Restart v relaci včetně neúspěšných. Vyžaduje přístup k historii operací. |
+| `restarts --failed --last 10`, `restarts --pending --since 1h` | Výsledky včetně zamítnutých restartů nebo čekající požadavky. Čas se počítá od odeslání. |
 | `status`, `status agent`, `status orchestrator`, `status map 02` | Souhrn instance nebo vybraného cíle včetně provozních problémů |
 | `services` | Dostupné služby s názvy použitelnými v příkazech |
 | `players` | Celkem podle Worldů a rozpis podle služeb. Stejní hráči se mohou objevit na Worldu i na Mapě. |
@@ -35,7 +40,9 @@ Pod poslední zprávou zadejte příkaz a stiskněte Enter. Příkazy, parametry
 | `clear` nebo **Ctrl+L** | Skrytí předchozích řádků. Obnovíte je příkazem `log`. |
 | `history` | Poslední zadané příkazy bez potvrzovacích kódů |
 
-Příkaz `monitor` aktualizuje přehled na místě. **F8** pozastaví nebo obnoví zobrazení, **Esc** vrátí výpis událostí. Nový příkaz, vyhledávání ve výpisu nebo otevření možností exportu ukončí monitor. Průběžná měření nezaplňují historii. Pro záznam do výpisu použijte `overview`. Detail služby počítá průměr a maximum odezvy z dostupných vzorků posledních 15 minut aktuální relace.
+Příkaz `monitor` aktualizuje přehled na místě. **F8** pozastaví nebo obnoví zobrazení, **Esc** vrátí výpis událostí. Nový příkaz, vyhledávání ve výpisu nebo otevření možností exportu ukončí monitor. Průběžná měření nezaplňují historii. Pro záznam do výpisu použijte `overview`. Volby `--group`, `--problems` a `--sort players` u samotného `monitor` přepnou na seznam služeb. Volba `--interval` přijímá celé sekundy od `1s` do `60s` a řídí překreslení. Změny stavu, ztráta spojení a vypršení platnosti systémového měření se projeví už při následující aktualizaci. Při změně oprávnění se vyčistí i pozastavený výpis.
+
+Detail služby standardně zobrazuje posledních 15 minut. Pro detail, infrastrukturu nebo kombinovaný přehled lze zvolit `--history` od `1m` do `60m` nebo `1h`. Grafy nelze kombinovat s `--compact`. Čas běží zleva doprava. Mezery označují chybějící měření, která se do průměru ani maxima nezapočítají. Nula je platné měření. Grafy používají pouze dostupné vzorky aktuální relace. Systémová historie se plní při čtení infrastruktury. Po odhlášení se historie grafů neuchovává.
 
 [Infrastruktura](INFRASTRUCTURE.md) vyžaduje kromě `services.read` také `agents.read`, skupinu 0 a podporu měření. Při živém sledování se klient dotazuje nejvýše jednou za dvě sekundy. Údaje popisují prostředí viditelné Agentovi. V kontejneru mohou CPU a RAM odpovídat celému hostiteli. Svazek je ten, na kterém má Agent deník nebo aplikaci. Pomlčka značí nedostupnou hodnotu. Pokud infrastruktura není dostupná, služby lze dál sledovat přes `monitor services`.
 

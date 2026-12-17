@@ -17,34 +17,75 @@ public sealed partial class Workspace
         return address + " --group " + (group.Contains(' ') ? $"\"{group}\"" : group);
     }
 
-    private static readonly string[] HelpLines =
+    private static readonly (string Title, string Commands)[] HelpGroups =
     [
-        "MONITORING    status    services    players    health    check",
-        "LIVE          monitor    overview    infrastructure",
-        "SYSTEM        cpu    memory    disk    network    uptime",
-        "SERVICES      latency    connections    dependencies    registrations    issues    restarts",
-        "CONTROL       start     stop        restart    confirm   cancel",
-        "OPERATIONS    operations    verify",
-        "TERMINAL      log       clear       history    help",
+        ("MONITORING", "status services players health check"),
+        ("LIVE", "monitor overview infrastructure"),
+        ("SYSTEM", "cpu memory disk network uptime"),
+        ("SERVICES", "latency connections dependencies registrations issues restarts"),
+        ("CONTROL", "start stop restart confirm cancel"),
+        ("OPERATIONS", "operations verify"),
+        ("TERMINAL", "log clear history help")
+    ];
+
+    private static readonly string[] KeyHelp =
+    [
         "help <command> for usage · Tab / Shift+Tab cycle · ↑↓ history · Ctrl+R recall",
         "F8 pause/resume · Ctrl+F search · F1 help · Esc close/cancel",
         "Ctrl+Shift+E copy/export options · Ctrl+L clear"
     ];
 
-    public string QuickHelpText => string.Join(Environment.NewLine, HelpLines);
+    private static bool CanReadProbes(IDesktopAdminSession session) =>
+        session is IAgentDiagnostics { SupportsAgentDiagnostics: true } && CanReadAgent(session) &&
+        RealmPanel.CanRead(session, 0) && (session as IServiceManagement)?.AllowsServiceGroup(0) != false;
 
-    private void TerminalHelp(string verb)
+    private bool CommandAvailable(string verb, IDesktopAdminSession session, TerminalMonitoringSnapshot snapshot) =>
+        snapshot.CanRead && verb switch
+        {
+            "confirm" or "cancel" => TerminalCode != null,
+            "check" => CanReadProbes(session) && Agents.CanRequest && snapshot.Frame.Source == MonitoringSource.Live,
+            "restarts" => snapshot.CanReadHistory,
+            "operations" or "verify" => snapshot.CanReadHistory || CanReadProbes(session),
+            "start" or "stop" or "restart" => Output.Services.Any(s => Available(s, verb, session, snapshot.Frame)),
+            _ => !TerminalCommand.InfrastructureCommand(verb) || snapshot.CanMeasure
+        };
+
+    public string QuickHelpText { get; private set; } = "";
+
+    private void RefreshTerminalHelp(IDesktopAdminSession session, TerminalMonitoringSnapshot snapshot)
+    {
+        var lines = new List<string>();
+        foreach (var group in HelpGroups)
+        {
+            var commands = group.Commands.Split(' ').Where(name => CommandAvailable(name, session, snapshot));
+            var text = string.Join("    ", commands);
+            if (text.Length != 0) lines.Add($"{group.Title,-14}{text}");
+        }
+        var help = string.Join(Environment.NewLine, lines.Concat(KeyHelp));
+        if (QuickHelpText == help) return;
+        QuickHelpText = help;
+        OnPropertyChanged(nameof(QuickHelpText));
+    }
+
+    private void TerminalHelp(string verb, IDesktopAdminSession session, TerminalMonitoringSnapshot snapshot)
     {
         if (verb == "")
         {
-            for (int i = 0; i < HelpLines.Length; i++)
-                Output.Answer(HelpLines[i], i < 7 ? "TEXT" : "NOTE");
+            RefreshTerminalHelp(session, snapshot);
+            foreach (var line in QuickHelpText.Split(Environment.NewLine))
+                Output.Answer(line, KeyHelp.Contains(line) ? "NOTE" : "TEXT");
+            return;
+        }
+        if (!CommandAvailable(verb, session, snapshot))
+        {
+            Output.Answer("Command unavailable for this session.", "HINT");
             return;
         }
         var (usage, description) = TerminalCommand.Commands[verb];
+        if (verb == "monitor" && !snapshot.CanMeasure) usage = usage.Replace("infrastructure | ", "");
         Output.Answer($"{verb} {usage}".TrimEnd(), "NOTE");
         Output.Answer(description);
-        if (verb is "status" or "health" or "log") Output.Answer("target   orchestrator | agent | service");
+        if (verb is "status" or "health" or "log") Output.Answer(CanReadAgent(session) ? "target   orchestrator | agent | service" : "target   orchestrator | service");
         if (verb is "status" or "health" or "log" or "monitor" or "dependencies" or "start" or "stop" or "restart")
         {
             Output.Answer("service  world 01 | map 02 | login | patch | tlog  ·  type services for available targets");
@@ -53,7 +94,11 @@ public sealed partial class Workspace
         if (verb is "start" or "stop" or "restart")
             Output.Answer("Review the impact, then use confirm <code> or cancel.");
         if (verb == "monitor")
-            Output.Answer("monitor · monitor infrastructure · monitor services · monitor maps --group lapiris", "NOTE");
+        {
+            Output.Answer("monitor services --problems · monitor maps --group lapiris --sort players", "NOTE");
+            Output.Answer("monitor map 02 --history 1h · --interval 1s to 60s · --compact", "NOTE");
+            if (snapshot.CanMeasure) Output.Answer("monitor infrastructure --history 15m", "NOTE");
+        }
         if (verb == "log")
         {
             Output.Answer("log map 02 --level warn --last 50 --since 10m --find \"registration\"", "NOTE");
@@ -81,7 +126,9 @@ public sealed partial class Workspace
     internal void CompleteTerminal(int direction = 1)
     {
         if (_session is not { } session) return;
-        var frame = session.ReadMonitoring();
+        var snapshot = ReadTerminal(session);
+        if (!snapshot.CanRead) return;
+        var frame = snapshot.Frame;
         IEnumerable<string> Choices()
         {
             if (TerminalCode != null)
@@ -96,22 +143,20 @@ public sealed partial class Workspace
             {
                 foreach (var name in TerminalCommand.Commands.Keys)
                 {
-                    if (TerminalCommand.InfrastructureCommand(name) && !TerminalMonitor.CanMeasure(session) ||
-                        name is "confirm" or "cancel" || name == "check" && !(Agents.CanRequest && Live) ||
-                        name is "operations" or "verify" && !CanReadServices && !Agents.Supported ||
-                        name is "start" or "stop" or "restart" && !Output.Services.Any(s => Available(s, name, session, frame))) continue;
-                    yield return name;
+                    if (CommandAvailable(name, session, snapshot)) yield return name;
                 }
                 yield break;
             }
+            if (!CommandAvailable(verb, session, snapshot)) yield break;
             if (verb == "monitor")
             {
-                if (TerminalMonitor.CanMeasure(session)) yield return "monitor infrastructure";
+                if (snapshot.CanMeasure) yield return "monitor infrastructure";
                 yield return "monitor services";
                 yield return "monitor maps";
             }
             if (verb == "help")
-                foreach (var name in TerminalCommand.Commands.Keys) yield return "help " + name;
+                foreach (var name in TerminalCommand.Commands.Keys)
+                    if (CommandAvailable(name, session, snapshot)) yield return "help " + name;
             if (verb == "check" && Agents.CanRequest && Live) yield return "check patch";
             if (verb is "status" or "health" or "log")
             {
@@ -143,8 +188,31 @@ public sealed partial class Workspace
                 if (parsed.Since == null) yield return prefix + "--since ";
                 if (parsed.Find == null) yield return prefix + "--find \"";
             }
-            if (verb == "operations" && parsed.Argument == "" && (CanReadServices || Agents.Supported))
+            if (verb == "monitor")
             {
+                if (parsed.Interval == null) yield return prefix + "--interval 5s";
+                if (!parsed.Compact && parsed.History == null) yield return prefix + "--compact";
+                if (parsed.History == null && !parsed.Compact && !parsed.Problems && parsed.Sort == null &&
+                    (parsed.Group == null || parsed.Argument != "") && parsed.Argument is not ("maps" or "services"))
+                    yield return prefix + "--history 1h";
+                if (parsed.ServiceList && parsed.History == null)
+                {
+                    if (!parsed.Problems) yield return prefix + "--problems";
+                    if (parsed.Sort == null) yield return prefix + "--sort players";
+                    if (parsed.Group == null)
+                        foreach (var group in Output.Services.Select(s => s.Target.Group).Distinct())
+                            yield return prefix + "--group " + group;
+                }
+            }
+            if (verb is "latency" or "connections" && parsed.Sort == null)
+            {
+                yield return prefix + "--sort desc";
+                yield return prefix + "--sort asc";
+            }
+            if (verb == "issues" && !parsed.Critical) yield return prefix + "--critical";
+            if (verb is "operations" or "restarts" && parsed.Argument == "")
+            {
+                if (verb == "restarts" && parsed.Since == null) yield return prefix + "--since 1h";
                 if (parsed.State == null)
                 {
                     yield return prefix + "--pending";

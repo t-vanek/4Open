@@ -2,7 +2,7 @@
 
 [První spuštění](README.md) · [Důvody rozhodnutí](DECISIONS.md) · [Plán vývoje](ROADMAP.md)
 
-Tento popis vychází z desktopu a hostitele 0.6.3 a agenta 0.6.1. Uživatel ovládá služby přes Avalonia UI. Klient udržuje relaci a sestavuje snímky. O oprávněních, platnosti náhledu a provedení zásahu rozhoduje FourOpen.Orchestrator.Host.
+Tento popis vychází z desktopu 0.6.4, hostitele 0.6.3 a agenta 0.6.1. Uživatel ovládá služby přes Avalonia UI. Klient udržuje relaci a sestavuje snímky. O oprávněních, platnosti náhledu a provedení zásahu rozhoduje FourOpen.Orchestrator.Host.
 
 ## Provozní konzole od 0.6.3
 
@@ -14,7 +14,11 @@ Tento popis vychází z desktopu a hostitele 0.6.3 a agenta 0.6.1. Uživatel ovl
 
 ### Živý monitoring
 
-[`TerminalMonitor`](../src/4OpenAdmin.Avalonia/Features/Console/TerminalMonitor.cs) zobrazuje v terminálu jednu průběžně aktualizovanou sadu řádků. Při `Workspace.Tick` se služby čtou z viditelných řádků `OperationsConsole`. Pouze systémový a kombinovaný přehled vyžadují navíc dotaz přes `IInfrastructureReader` ve stejné relaci. Během živého sledování běží nejvýše jeden požadavek najednou s odstupem alespoň dvou sekund. Platnost odpovědi hlídají `SessionContext` a `InfrastructureOverview.Current`. Změna příkazu nebo zrušení relace ukončí čtení. Jednorázové dotazy zapisují odpověď do výpisu. Automatická obnova zobrazení historii nemění.
+[`TerminalMonitoringSnapshot`](../src/4OpenAdmin.Avalonia/Features/Console/TerminalMonitoringSnapshot.cs) propojuje snímek služeb, viditelné skupiny a oprávnění k měření a historii. Desktop jej sestaví při aktualizaci, při zadání příkazu a po asynchronním čtení infrastruktury. Pokud se mezitím změní přístup, konzole zahodí původní výsledek a vyčistí výpis i při pozastavení. Stav registrace vychází ve všech příkazech ze stejného vyhodnocení v `TerminalHealth`. Záznam o restartu přebírá akci, cíl a čas odeslání již při potvrzení plánu, takže je dohledatelný i před podrobnou zprávou.
+
+[`TerminalMonitor`](../src/4OpenAdmin.Avalonia/Features/Console/TerminalMonitor.cs) zobrazuje v terminálu jednu průběžně aktualizovanou sadu řádků. Při `Workspace.Tick` se služby čtou z viditelných řádků `OperationsConsole`. Pouze systémový a kombinovaný přehled vyžadují navíc dotaz přes `IInfrastructureReader` ve stejné relaci. Během živého sledování běží nejvýše jeden požadavek najednou s odstupem alespoň dvou sekund. Platnost odpovědi hlídají `SessionContext` a `InfrastructureOverview.Current`. Změna příkazu nebo zrušení relace ukončí čtení. Jednorázové dotazy zapisují odpověď do výpisu. Automatická obnova nepřidává řádky do výpisu událostí.
+
+[`TerminalCharts`](../src/4OpenAdmin.Avalonia/Features/Console/TerminalCharts.cs) agreguje historii služby z `ServiceRowViewModel.Metrics` a vzorky infrastruktury z `TerminalSystemHistory` do 32 časových úseků. Pro systém uchovává nejvýše 1 801 vzorků za poslední hodinu a při změně uzlu historii smaže. Zobrazený průměr a maximum vycházejí z jednotlivých platných vzorků.
 
 ## Ověření vzdáleného zásahu od 0.6.3
 

@@ -7,7 +7,7 @@ internal sealed record TerminalCommand(string Verb, string Argument)
 {
     internal static readonly Dictionary<string, (string Usage, string Description)> Commands = new()
     {
-        ["monitor"] = ("[infrastructure | services | maps | service] [--group name]", "Live view · F8 pause/resume · Esc exit"),
+        ["monitor"] = ("[infrastructure | services | maps | service] [--group name] [--interval 5s] [--problems] [--compact] [--sort players] [--history 15m|1h]", "Live view · F8 pause/resume · Esc exit"),
         ["overview"] = ("", "Instance, system and service snapshot"),
         ["infrastructure"] = ("", "System metrics as seen by the agent"),
         ["cpu"] = ("", "CPU utilization and available processors"),
@@ -15,12 +15,12 @@ internal sealed record TerminalCommand(string Verb, string Argument)
         ["disk"] = ("", "Space on the agent volume"),
         ["network"] = ("", "Receive and send rates"),
         ["uptime"] = ("", "System uptime"),
-        ["latency"] = ("", "Service response times"),
-        ["connections"] = ("", "Service connections and sessions"),
+        ["latency"] = ("[--sort asc|desc]", "Service response times"),
+        ["connections"] = ("[--sort asc|desc]", "Service connections and sessions"),
         ["dependencies"] = ("[service] [--group name]", "Dependency checks for visible services"),
         ["registrations"] = ("", "Map registrations with Worlds"),
-        ["issues"] = ("", "Services requiring attention"),
-        ["restarts"] = ("", "Recent restart operations in this session"),
+        ["issues"] = ("[--critical]", "Services requiring attention"),
+        ["restarts"] = ("[--failed | --pending] [--since 1h] [--last n]", "Recent restart operations in this session"),
         ["status"] = ("[target] [--group name]", "Instance or target status"),
         ["services"] = ("", "Available services and command targets"),
         ["players"] = ("", "Online players by world and map"),
@@ -43,6 +43,13 @@ internal sealed record TerminalCommand(string Verb, string Argument)
     internal string? Level { get; private set; }
     internal string? Find { get; private set; }
     internal string? State { get; private set; }
+    internal string? Sort { get; private set; }
+    internal bool Problems { get; private set; }
+    internal bool Critical { get; private set; }
+    internal bool Compact { get; private set; }
+    internal TimeSpan? Interval { get; private set; }
+    internal TimeSpan? History { get; private set; }
+    internal bool ServiceList => Verb == "monitor" && Argument is "" or "services" or "maps";
     internal int? Last { get; private set; }
     internal TimeSpan? Since { get; private set; }
     internal static bool InfrastructureCommand(string verb) =>
@@ -87,7 +94,10 @@ internal sealed record TerminalCommand(string Verb, string Argument)
         {
             var key = args[i++].ToLowerInvariant();
             if (!seen.Add(key)) return null;
-            if (verb == "operations" && arg == "" && key is "--pending" or "--failed" && cmd.State == null)
+            if (key == "--problems" && cmd.ServiceList) { cmd.Problems = true; continue; }
+            if (key == "--compact" && verb == "monitor") { cmd.Compact = true; continue; }
+            if (key == "--critical" && verb == "issues") { cmd.Critical = true; continue; }
+            if (verb is "operations" or "restarts" && arg == "" && key is "--pending" or "--failed" && cmd.State == null)
             {
                 cmd.State = key[2..];
                 continue;
@@ -97,10 +107,10 @@ internal sealed record TerminalCommand(string Verb, string Argument)
             if (string.IsNullOrWhiteSpace(value)) return null;
             switch (key)
             {
-                case "--group" when (filter || cmd.ChangesService) && arg != "" && !cmd.Component && arg != "infrastructure":
+                case "--group" when (filter || cmd.ChangesService) && (arg != "" || verb == "monitor") && !cmd.Component && arg != "infrastructure":
                     cmd.Group = value;
                     break;
-                case "--last" when verb == "log" || verb == "operations" && arg == "":
+                case "--last" when verb == "log" || verb is "operations" or "restarts" && arg == "":
                     if (!Positive(value, out var n)) return null;
                     cmd.Last = n;
                     break;
@@ -111,17 +121,34 @@ internal sealed record TerminalCommand(string Verb, string Argument)
                 case "--find" when verb == "log":
                     cmd.Find = value;
                     break;
-                case "--since" when verb == "log":
+                case "--interval" when verb == "monitor":
+                    if (char.ToLowerInvariant(value[^1]) != 's' || !Positive(value[..^1], out var seconds) || seconds > 60) return null;
+                    cmd.Interval = TimeSpan.FromSeconds(seconds);
+                    break;
+                case "--sort" when cmd.ServiceList || verb is "latency" or "connections":
+                    cmd.Sort = value.ToLowerInvariant();
+                    if (cmd.ServiceList ? cmd.Sort != "players" : cmd.Sort is not ("asc" or "desc")) return null;
+                    break;
+                case "--history" when verb == "monitor" && arg is not ("services" or "maps"):
+                case "--since" when verb is "log" or "restarts":
                     if (!Positive(value[..^1], out var duration) || duration > 87600) return null;
-                    cmd.Since = char.ToLowerInvariant(value[^1]) switch
+                    var span = char.ToLowerInvariant(value[^1]) switch
                     {
-                        'm' => TimeSpan.FromMinutes(duration), 'h' => TimeSpan.FromHours(duration), _ => null
+                        'm' => TimeSpan.FromMinutes(duration), 'h' => TimeSpan.FromHours(duration), _ => TimeSpan.Zero
                     };
-                    if (cmd.Since == null) return null;
+                    if (span == TimeSpan.Zero) return null;
+                    if (key == "--history")
+                    {
+                        if (span > TimeSpan.FromHours(1)) return null;
+                        cmd.History = span;
+                    }
+                    else cmd.Since = span;
                     break;
                 default: return null;
             }
         }
+        if (cmd.History != null && (cmd.Compact || arg == "" && (cmd.Group != null || cmd.Sort != null || cmd.Problems)))
+            return null;
         return cmd;
     }
 

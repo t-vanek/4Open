@@ -11,7 +11,11 @@
 | Připojit desktop k prostředí | [Discovery a přihlášení](../DISCOVERY.md) · [Konfigurace FourOpen.Orchestrator.Host](../../../Servers/4OpenOrchestrator/FourOpen.Orchestrator.Host/README.md) |
 | Dohledat vydané změny | [České poznámky](../../../PATCHNOTES.md#4openadmin-062) · [English release notes](../../../PATCHNOTES.en.md#4openadmin-062) |
 
-## Aktuální vývoj 0.6.3
+## Aktuální vývoj desktopu 0.6.4
+
+[Terminál](DOMAINS.md) sleduje infrastrukturu a služby, zobrazuje grafy z měření v relaci a filtruje restarty. Příkazy `help monitor` a `help restarts` vysvětlí volby. Nápověda i doplňování respektují oprávnění. Změny pokrývají [regresní testy](../tests/4OpenAdmin.Avalonia.Tests/TerminalRegressionTests.cs) a [testy voleb a grafů](../tests/4OpenAdmin.Avalonia.Tests/TerminalOptionsTests.cs). Knihovna 4OpenAdmin.Client a Orchestrátor zůstávají na verzi 0.6.3, Agent na 0.6.1. Aktualizace desktopu nevyžaduje migraci databáze.
+
+## Předchozí vývoj 0.6.3
 
 Po přihlášení s oprávněním sledovat služby se otevře [provozní konzole](DOMAINS.md). Jde o jedinou pracovní plochu. Horní lišta zobrazuje prostředí a tlačítko pro odhlášení. Bez `services.read` se zobrazí důvod omezení přístupu. Příkaz `help` vypíše dostupné anglické příkazy, `help log` vysvětlí filtry. [Testy příkazů](../tests/4OpenAdmin.Avalonia.Tests/OperationsConsoleCommandTests.cs) pokrývají syntaxi, výběr cíle, kontrolu Patch i potvrzování. [Scénáře terminálu](../tests/4OpenAdmin.Avalonia.Tests/OperationsConsoleUxTests.cs) ověřují i chybějící registraci, čerstvost hlášení a klávesové zkratky. [Testy výpisu](../tests/4OpenAdmin.Avalonia.Tests/OperationsConsoleTests.cs) pokrývají práci s výpisem, ztrátu oprávnění, pozastavení a limit paměti.
 

@@ -10,6 +10,7 @@ public sealed record HistoryEffect(string Service, string Outcome, bool Attentio
 
 public sealed record HistoryRow(Guid Id, string Status, string Detail, bool Pending, bool ServiceAction = false)
 {
+    internal DateTimeOffset? SubmittedAt { get; init; }
     internal string? TerminalAction { get; init; }
     internal string? TerminalDetail { get; init; }
     internal ServiceActionStep[] TerminalSteps { get; init; } = [];
@@ -183,10 +184,8 @@ public sealed partial class Workspace : ObservableObject
         Security.Synchronize(context, Page == 5);
         if (Page == 5 && !Security.Supported) Page = 0;
         Connection.Update(frame, session as IConnectionDiagnostics, Page == 4);
-        var management = session as IServiceManagement;
-        var monitoring = session.Permissions.Contains("services.read");
-        Services.Update(frame, monitoring && management?.SupportsServicePlans == true ? session.Permissions : [], management,
-            group => monitoring && CanSee(session, group));
+        var snapshot = UpdateRows(session, frame);
+        var monitoring = snapshot.CanRead;
         if (monitoring)
         {
             // The console uses the monitoring frame directly and needs no realm directory requests.
@@ -213,16 +212,10 @@ public sealed partial class Workspace : ObservableObject
             AnnouncementGroup = choices.FirstOrDefault(g => g == announcement);
         }
         UpdateServiceActions(frame);
-        if (monitoring)
-        {
-            var groups = management?.AllowedServiceGroups == null ? "*" : string.Join(",", management.AllowedServiceGroups);
-            var view = string.Join(",", frame.Groups.Keys.Where(g => CanSee(session, g)).Order());
-            Output.Observe(frame, Services.AllServices, $"{groups}/{view}/{CanReadServices}/{session.Permissions.Contains("agents.read")}");
-        }
-        else if (TerminalAvailable) Output.Reset();
-        if (Page == TerminalPage && monitoring) Output.RefreshMonitor(session, frame);
+        ObserveTerminal(snapshot);
+        if (Page == TerminalPage && monitoring) Output.RefreshMonitor(session, snapshot);
         else Output.CloseMonitor();
-        TerminalAvailable = monitoring;
+        RefreshTerminalHelp(session, snapshot);
         BindHistory(session);
         if (Page != TerminalPage)
         {
