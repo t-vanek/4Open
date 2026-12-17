@@ -21,9 +21,11 @@ Pod poslední zprávou zadejte příkaz a stiskněte Enter. Příkazy, parametry
 | `help --all` | Všechny viditelné příkazy s popisy |
 | `commands` | Stručný přehled právě použitelných příkazů jako při stisku **F1** |
 
-Po zadání `help --section ` nebo `help --category ` použijte **Tab**. Skupina příkazů určuje obsah nápovědy. Volba `--group` nadále určuje herní skupinu, například v příkazu `status map 02 --group lapiris`. Filtry nápovědy používejte jednotlivě.
+Po zadání `help --section ` nebo `help --category ` použijte **Tab**. Skupina příkazů určuje obsah nápovědy. Volba `--group` nadále určuje herní skupinu, například v příkazu `status map 02 --group lapiris`. Filtry nápovědy používejte jednotlivě. U vstupu `restart map 2 --g` doplní **Tab** herní skupinu dostupnou pro daný zásah. Zachová číslo `2` a název s mezerami uzavře do uvozovek.
 
-Nápověda skrývá příkazy bez oprávnění nebo podpory serveru i prázdné skupiny. U dočasně nedostupné akce zobrazí `Unavailable` s důvodem. **Tab** a **F1** nabízejí pouze použitelné příkazy. Například `confirm` a `cancel` se objeví při aktivním náhledu. Během prohlížení nápovědy dál běží platnost náhledu.
+Nápověda skrývá příkazy bez oprávnění nebo podpory serveru i prázdné skupiny. U dočasně nedostupné akce zobrazí `Unavailable` s důvodem. **Tab** a **F1** nabízejí pouze použitelné příkazy. Během prohlížení nápovědy dál běží platnost náhledu. Po vypršení platnosti zmizí nabídka `confirm`. Otevřený náhled můžete zrušit pomocí `cancel`. Pokud předchozí zásah ještě čeká na výsledek, použijte `operations --pending` nebo `verify`.
+
+Příkaz `check patch` vyžaduje jedinou cílovou službu Patch s připojeným Agentem. Podrobnosti o překážce zobrazí `help check`. Pro systémový graf `monitor --history 1h` potřebujete přístup k měření infrastruktury. Historii viditelné služby, například `monitor map 2 --history 1h`, lze zobrazit i se samotným oprávněním `services.read`.
 
 ### Přehled příkazů
 

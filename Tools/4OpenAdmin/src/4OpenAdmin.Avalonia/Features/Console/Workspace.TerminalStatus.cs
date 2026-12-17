@@ -123,22 +123,18 @@ public sealed partial class Workspace
     {
         var revision = Output.SessionRevision;
         var context = _context;
-        Guid? Node()
-        {
-            var frame = session.ReadMonitoring();
-            var patches = Output.Services.Where(s => s.Row.IsPatch && s.Target.Matches(frame)).ToArray();
-            return patches is [var patch] && frame.AgentFor(frame.Services[patch.Target.Id]) is { Link: AgentLink.Live } report
-                ? report.NodeId : null;
-        }
         bool Current() => session == _session && revision == Output.SessionRevision && context.IsCurrent(session) &&
-            session.Permissions.Contains("agents.read") && session.Permissions.Contains("services.read") &&
-            (session is not IServiceManagement manager || manager.AllowsServiceGroup(0));
-        if (!Current() || !Agents.Supported || !Agents.CanRequest || !session.Permissions.Contains("agents.probe") || Node() is not Guid node)
+            session.Permissions.Contains("services.read") && CanReadProbes(session);
+        if (!Current() || !Agents.Supported || !Agents.CanRequest || !session.Permissions.Contains("agents.probe") ||
+            ResolvePatch(session.ReadMonitoring()).Node is not Guid node)
         {
             Output.Answer("Patch check requires permission and a live agent.", "ERROR");
             return Task.CompletedTask;
         }
-        return Agents.CheckPatch(session, context, node, () => Current() && Page == TerminalPage && Node() == node,
+        // Diagnostics may outlive the displayed list. Refresh it before checking uniqueness again.
+        bool StillSelected() => Current() && Page == TerminalPage &&
+            ResolvePatch(ReadTerminal(session).Frame).Node == node && revision == Output.SessionRevision;
+        return Agents.CheckPatch(session, context, node, StillSelected,
             probe =>
             {
                 if (Current()) Output.RecordProbe(probe);

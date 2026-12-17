@@ -11,7 +11,11 @@
 | Připojit desktop k prostředí | [Discovery a přihlášení](../DISCOVERY.md) · [Konfigurace FourOpen.Orchestrator.Host](../../../Servers/4OpenOrchestrator/FourOpen.Orchestrator.Host/README.md) |
 | Dohledat vydané změny | [České poznámky](../../../PATCHNOTES.md#4openadmin-062) · [English release notes](../../../PATCHNOTES.en.md#4openadmin-062) |
 
-## Aktuální vývoj desktopu 0.6.5
+## Aktuální vývoj desktopu 0.6.6
+
+[Terminál](DOMAINS.md) vyhodnocuje dostupnost všech 30 příkazů společně pro nápovědu, F1, Tab a spuštění. U čekající operace doporučí další krok. Doplňování zohledňuje oprávnění k cíli, dostupnost Agenta i platnost náhledu před další aktualizací obrazovky. [Regresní testy](../tests/4OpenAdmin.Avalonia.Tests/CommandRegistryReviewTests.cs) pokrývají šest nálezů z review 0.6.5. Změny se týkají jen desktopu a nevyžadují migraci databáze.
+
+## Předchozí vývoj desktopu 0.6.5
 
 [Provozní konzole](DOMAINS.md) řadí 30 příkazů do skupin a kategorií. Začněte příkazem `help`, pro rychlý výpis použijte `commands` a pro hledání třeba `help --find map`. [Registr příkazů](ARCHITECTURE.md#registr-příkazů-065) sdílí definice s nápovědou, F1, doplňováním i spouštěním. [Testy registru](../tests/4OpenAdmin.Avalonia.Tests/CommandRegistryTests.cs) ověřují také změnu oprávnění a platnost náhledu zásahu. Verze knihovny, hostitele, Agenta i databáze zůstávají stejné jako u desktopu 0.6.4.
 

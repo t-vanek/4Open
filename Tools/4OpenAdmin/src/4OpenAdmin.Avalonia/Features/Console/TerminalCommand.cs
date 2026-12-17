@@ -25,23 +25,23 @@ internal sealed record TerminalCommand(CommandDefinition Definition, string Argu
     internal bool MonitorList => Verb == "monitor" && Argument is "maps" or "services" or "infrastructure";
     internal bool Component => Argument is "agent" or "orchestrator";
     internal bool TakesTarget => Definition.TakesService && Argument != "" && !Component && !MonitorList;
-    internal bool ChangesService => Definition.RequiresConfirmation;
+    internal bool RequiresInfrastructure => Definition.Argument == CommandArgument.Monitor &&
+        (Argument == "infrastructure" || Argument == "" && History != null);
     internal string Action => char.ToUpperInvariant(Verb[0]) + Verb[1..];
 
     private static bool Positive(string value, out int number) =>
         int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out number) && number > 0;
 
     // Quotes delimit a complete option value. There is no shell expansion or command chaining.
-    internal static TerminalCommand? Parse(string input, out string error)
+    internal static TerminalCommand? Parse(string input, out CommandDefinition? recognized)
     {
-        error = "Enter one command per line, up to 160 characters.";
+        recognized = null;
         if (input.Length > 160 || input.Any(char.IsControl)) return null;
         var line = input.Trim();
         var verb = line.Split(' ', 2)[0].ToLowerInvariant();
-        error = "Unknown command. Type help.";
         var registry = CommandRegistry.Default;
         if (registry.Find(verb) is not { } definition) return null;
-        error = $"Usage: {definition.Usage()}";
+        recognized = definition;
         var tokens = Regex.Matches(line, """\G *("[^"]+"|[^" ]+)(?= |$)""");
         if (tokens.Count == 0 || tokens[^1].Index + tokens[^1].Length != line.Length) return null;
         var args = tokens.Skip(1).Select(m => m.Groups[1].Value).ToArray();
@@ -51,7 +51,6 @@ internal sealed record TerminalCommand(CommandDefinition Definition, string Argu
         var cmd = new TerminalCommand(definition, arg);
         if (verb == definition.Alias)
         {
-            error = $"Usage: {verb}";
             return args.Length == 0 ? cmd with { HelpOption = "compact" } : null;
         }
         if (definition.Argument == CommandArgument.Help)

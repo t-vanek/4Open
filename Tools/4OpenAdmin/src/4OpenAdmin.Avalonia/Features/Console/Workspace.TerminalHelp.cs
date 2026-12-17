@@ -21,7 +21,7 @@ public sealed partial class Workspace
 
     private IEnumerable<string> CompactHelp(CommandContext context)
     {
-        var entries = VisibleCommands(context).Where(x => x.State == CommandAvailability.Available);
+        var entries = VisibleCommands(context).Where(x => x.Decision.CanExecute);
         foreach (var category in entries.GroupBy(x => x.Definition.Category))
         {
             var names = category.Select(x => x.Definition.Alias is { } alias
@@ -48,12 +48,17 @@ public sealed partial class Workspace
         bool Match(string name) => string.Equals(name, cmd.HelpValue, StringComparison.OrdinalIgnoreCase);
         void Title(string text) => Output.Answer(text.ToUpperInvariant(), "NOTE");
         void Missing() => Output.Answer("No matching commands in this session.", "HINT");
-        void Row(CommandDefinition d, CommandAvailability state, bool path = false)
+        void Rows(IEnumerable<(CommandDefinition Definition, CommandDecision Decision)> entries, bool path = false)
         {
-            var detail = path ? $"{d.Category.Section.Name} / {d.Category.Name}" : d.Description;
-            var disabled = state == CommandAvailability.Disabled;
-            var suffix = disabled ? "  ·  " + DisabledReason(context) : "";
-            Output.Answer($"  {d.Name,-16}{detail}{suffix}", disabled ? "DEGRADED" : "TEXT");
+            var recommendations = new HashSet<string>();
+            foreach (var (d, decision) in entries)
+            {
+                var detail = path ? $"{d.Category.Section.Name} / {d.Category.Name}" : d.Description;
+                var suffix = decision.CanExecute ? "" : "  ·  " + decision.Status;
+                Output.Answer($"  {d.Name,-16}{detail}{suffix}", decision.CanExecute ? "TEXT" : "DEGRADED");
+                if (decision.Recommendation != null) recommendations.Add(decision.Recommendation);
+            }
+            foreach (var hint in recommendations) Output.Answer("  " + hint, "HINT");
         }
 
         if (cmd.Argument != "")
@@ -61,7 +66,7 @@ public sealed partial class Workspace
             var definition = CommandRegistry.Default.Find(cmd.Argument);
             var entry = visible.FirstOrDefault(x => x.Definition == definition);
             if (entry.Definition == null) { Missing(); return; }
-            CommandDetail(entry.Definition, entry.State, context);
+            CommandDetail(entry.Definition, entry.Decision, context);
             return;
         }
         switch (cmd.HelpOption)
@@ -86,7 +91,7 @@ public sealed partial class Workspace
                 var matches = visible.Where(x => x.Definition.MatchesSearch(cmd.HelpValue!)).ToArray();
                 if (matches.Length == 0) { Missing(); return; }
                 Title("Search results · " + cmd.HelpValue);
-                foreach (var (definition, state) in matches) Row(definition, state, true);
+                Rows(matches, path: true);
                 return;
             case "--all":
             case "--section":
@@ -99,22 +104,19 @@ public sealed partial class Workspace
                         cmd.HelpOption == "--category" && !Match(key.Name)) continue;
                     found = true;
                     Title($"{key.Section.Name} / {key.Name}");
-                    foreach (var (definition, state) in category) Row(definition, state);
+                    Rows(category);
                 }
                 if (!found) Missing();
                 return;
         }
     }
 
-    private static string DisabledReason(CommandContext context) => context.Snapshot.Frame.Source == MonitoringSource.Live
-        ? "Unavailable · no eligible target" : $"Unavailable · {context.Snapshot.Frame.Source}";
-
-    private void CommandDetail(CommandDefinition d, CommandAvailability state, CommandContext context)
+    private void CommandDetail(CommandDefinition d, CommandDecision decision, CommandContext context)
     {
         var snapshot = context.Snapshot;
         Output.Answer($"{d.Name}  ·  {d.Category.Section.Name} / {d.Category.Name}".ToUpperInvariant(), "NOTE");
         Output.Answer(d.Description);
-        if (state == CommandAvailability.Disabled) Output.Answer(DisabledReason(context), "WARN");
+        if (!decision.CanExecute) Output.Answer(decision.Message, "WARN");
         Output.Answer("USAGE     " + d.Usage(snapshot.CanMeasure), "NOTE");
         if (d.Alias != null) Output.Answer($"  {d.Alias}   Compact list of available commands");
         if (d.Argument == CommandArgument.Target)
@@ -130,7 +132,12 @@ public sealed partial class Workspace
         if (!d.Options.IsEmpty)
         {
             Output.Answer("OPTIONS", "NOTE");
-            foreach (var option in d.Options) Output.Answer($"  {option.Syntax,-21}{option.Description}");
+            foreach (var option in d.Options)
+            {
+                var description = option == CommandOption.History && !snapshot.CanMeasure
+                    ? "Graph a single service over 1 to 60 minutes" : option.Description;
+                Output.Answer($"  {option.Syntax,-21}{description}");
+            }
             if (d.Options.Contains(CommandOption.Pending)) Output.Answer("  Select either --pending or --failed.");
         }
         if (d.RequiresConfirmation)
@@ -144,8 +151,7 @@ public sealed partial class Workspace
         }
         if (d.Argument == CommandArgument.Operation)
             Output.Answer("Use a full ID or eight unique leading characters from operations.");
-        var related = d.Related.Where(name => Availability(TerminalCommand.Commands[name], context) ==
-            CommandAvailability.Available).ToArray();
+        var related = d.Related.Where(name => EvaluateCommand(TerminalCommand.Commands[name], context).CanExecute).ToArray();
         if (related.Length != 0) Output.Answer("RELATED   " + string.Join("   ", related), "NOTE");
     }
 }

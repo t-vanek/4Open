@@ -7,13 +7,12 @@ public sealed partial class Workspace
         if (_session is not { } session) return;
         var snapshot = ReadTerminal(session);
         if (!snapshot.CanRead) return;
-        var frame = snapshot.Frame;
         IEnumerable<string> Choices()
         {
             var input = Output.CompletionInput.TrimStart();
             var verb = input.Split(' ')[0].ToLowerInvariant();
             var context = new CommandContext(this, session, snapshot);
-            var active = VisibleCommands(context).Where(x => x.State == CommandAvailability.Available)
+            var active = VisibleCommands(context).Where(x => x.Decision.CanExecute)
                 .Select(x => x.Definition).ToArray();
             if (!input.Contains(' '))
             {
@@ -47,49 +46,62 @@ public sealed partial class Workspace
                 yield break;
             }
             if (TerminalCode != null) yield break;
-            if (definition.Argument == CommandArgument.Monitor)
+            bool Suggest(string candidate) =>
+                candidate.StartsWith(input, StringComparison.OrdinalIgnoreCase) &&
+                TerminalCommand.Parse(candidate, out _) is { } parsed &&
+                EvaluateCommand(definition, context, parsed).CanExecute;
+
+            string[] targets = definition.Argument switch
             {
-                if (snapshot.CanMeasure) yield return "monitor infrastructure";
-                yield return "monitor services";
-                yield return "monitor maps";
-            }
-            if (definition.Argument == CommandArgument.Patch) yield return "check patch";
-            if (definition.Argument == CommandArgument.Target)
+                CommandArgument.Monitor => ["infrastructure", "services", "maps"],
+                CommandArgument.Patch => ["patch"],
+                CommandArgument.Target => ["orchestrator", "agent"],
+                _ => []
+            };
+            foreach (var target in targets)
             {
-                yield return verb + " orchestrator";
-                if (CanReadAgent(session)) yield return verb + " agent";
+                var candidate = $"{verb} {target}";
+                if (Suggest(candidate)) yield return candidate;
             }
             if (definition.TakesService)
-                foreach (var s in Output.Services.Where(s => TerminalCommand.ServiceName(s) != "" && Available(s, verb, session, frame)))
+            {
+                foreach (var service in Output.Services)
                 {
-                    var address = verb + " " + TerminalCommand.Address(s);
-                    yield return verb + " " + ServiceAddress(s, input.StartsWith(address + " -", StringComparison.OrdinalIgnoreCase));
+                    if (TerminalCommand.ServiceName(service) == "") continue;
+                    var candidate = $"{verb} {ServiceAddress(service)}";
+                    if (Suggest(candidate)) yield return candidate;
                 }
-            var prefix = input[..(input.LastIndexOf(' ') + 1)];
+            }
+
+            // Keep the typed address (including single-digit numbers) and any spaces in a quoted group.
+            const string quotedGroup = " --group \"";
+            var groupStart = input.LastIndexOf(quotedGroup, StringComparison.OrdinalIgnoreCase);
+            var prefix = groupStart >= 0 && !input[(groupStart + quotedGroup.Length)..].Contains('"')
+                ? input[..(groupStart + 1)] : input[..(input.LastIndexOf(' ') + 1)];
             // Let the parser reject duplicate, conflicting and target-specific options.
             foreach (var option in definition.Options)
             {
+                var start = prefix.EndsWith(option.Key + " ", StringComparison.OrdinalIgnoreCase)
+                    ? prefix[..^(option.Key.Length + 1)] : prefix;
                 IEnumerable<string> values = option.Key switch
                 {
                     "--level" => ["warn", "error"],
                     "--sort" => option == CommandOption.Players ? ["players"] : ["desc", "asc"],
-                    "--group" when definition.Argument == CommandArgument.Monitor =>
-                        Output.Services.Select(s => s.Target.Group.ToString()).Distinct(),
-                    "--group" => [],
+                    "--group" when definition.Argument == CommandArgument.Monitor &&
+                        TerminalCommand.Parse(start, out _) is { ServiceList: true } list =>
+                        Output.Services.Where(s => list.Argument != "maps" || s.Row.IsMap)
+                            .Select(s => s.Target.Group.ToString()).Distinct(),
+                    "--group" => Output.Services.DistinctBy(s => s.Target.Group).Select(GroupArgument),
                     "--interval" => ["5s"],
                     "--since" or "--history" => ["1h"],
                     "--last" => ["10"],
                     "--find" => ["text"],
                     _ => [""]
                 };
-                var start = prefix.EndsWith(option.Key + " ", StringComparison.OrdinalIgnoreCase)
-                    ? prefix[..^(option.Key.Length + 1)] : prefix;
                 foreach (var value in values)
                 {
                     var candidate = (start + option.Key + " " + value).TrimEnd();
-                    if (TerminalCommand.Parse(candidate, out _) is not { } parsed ||
-                        parsed.Argument == "infrastructure" && !snapshot.CanMeasure) continue;
-                    if (parsed.TakesTarget && !Output.Services.Any(parsed.Matches)) continue;
+                    if (!Suggest(candidate)) continue;
                     yield return option.Key switch
                     {
                         "--last" => start + "--last ",

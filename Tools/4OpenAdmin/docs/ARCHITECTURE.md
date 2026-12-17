@@ -2,7 +2,7 @@
 
 [První spuštění](README.md) · [Důvody rozhodnutí](DECISIONS.md) · [Plán vývoje](ROADMAP.md)
 
-Tento popis vychází z desktopu 0.6.5, hostitele 0.6.3 a agenta 0.6.1. Uživatel ovládá služby přes Avalonia UI. Klient udržuje relaci a sestavuje snímky. O oprávněních, platnosti náhledu a provedení zásahu rozhoduje FourOpen.Orchestrator.Host.
+Tento popis vychází z desktopu 0.6.6, hostitele 0.6.3 a agenta 0.6.1. Uživatel ovládá služby přes Avalonia UI. Klient udržuje relaci a sestavuje snímky. O oprávněních, platnosti náhledu a provedení zásahu rozhoduje FourOpen.Orchestrator.Host.
 
 ## Provozní konzole od 0.6.3
 
@@ -18,7 +18,9 @@ Tento popis vychází z desktopu 0.6.5, hostitele 0.6.3 a agenta 0.6.1. Uživate
 
 Pro nový příkaz přidejte do modulu `CommandDefinition` s popisem, obsluhou, typem argumentu, pravidlem přístupu a podporovanými volbami. Definice může obsahovat příklady, klíčová slova a odkazy na další příkazy. Parser kontroluje povolené volby podle definice. [Doplňování](../src/4OpenAdmin.Avalonia/Features/Console/Commands/CommandCompletion.cs) navíc ověřuje návrhy voleb parserem. [Nápověda](../src/4OpenAdmin.Avalonia/Features/Console/Workspace.TerminalHelp.cs) vychází ze stejného seznamu jako F1.
 
-[Přístup](../src/4OpenAdmin.Avalonia/Features/Console/Commands/CommandAvailability.cs) se vyhodnocuje v kontextu aktuální relace. Skryté příkazy nelze najít ani vyhledáváním nebo přes související příkazy. Dočasně nedostupné zásahy se zobrazí s důvodem v podrobné nápovědě. Terminál znovu prověří konkrétní cíl při spuštění. Potvrzení zásahu zůstává vázané na původní plán a revizi přístupu. Změna rozsahu přístupu zruší i rozpracovaný náhled.
+[EvaluateCommand](../src/4OpenAdmin.Avalonia/Features/Console/Commands/CommandAvailability.cs) vrací pro definici příkazu a aktuální snímek relace objekt `CommandDecision`. Ten obsahuje stav dostupnosti, důvod, případné doporučení a u konkrétní služby také vybraný cíl. Nápověda popisuje dočasné překážky. F1, `commands` a Tab nabízejí pouze dostupné příkazy. Při chybě syntaxe parser předá rozpoznanou definici a terminál zobrazí jen syntaxi viditelnou pro danou relaci.
+
+Tab i spuštění předávají k vyhodnocení také rozebrané argumenty a volby. Potvrzení zásahu vyžaduje platný náhled ve stejné relaci. Kontrola Patch vyžaduje jediný odpovídající cíl s živým Agentem. Těsně před odesláním zásahu i po načtení diagnostiky Agenta se platnost ověřuje znovu.
 
 ### Živý monitoring
 

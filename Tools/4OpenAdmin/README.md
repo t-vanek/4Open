@@ -14,7 +14,7 @@ Read the current instance using `IInstanceReader.GetInstanceAsync()` or the V2 c
 
 [Local setup and tests](docs/README.md) · [Architecture](docs/ARCHITECTURE.md) · [Decisions](docs/DECISIONS.md) · [Roadmap](docs/ROADMAP.md) (Czech)
 
-Avalonia 0.6.5 discovers a trusted 4OpenOrchestrator 0.6.3 instance on startup and after logout.
+Avalonia 0.6.6 discovers a trusted 4OpenOrchestrator 0.6.3 instance on startup and after logout.
 Use [the deployment guide](DISCOVERY.md) to install a profile for LAN or VPN use.
 Without an installed profile the only default is https://localhost:7443/.
 The operator signs in directly in Avalonia, including MFA, without a browser or local listener.
@@ -53,7 +53,7 @@ The local admin profile includes Login, Patch and TLog in group 0. Run the setup
 
 With `services.read`, the desktop opens a single full-width [operations console](docs/DOMAINS.md). Use `help` to browse sections, `help --all` for descriptions, `help --find map` to search or F1 for temporary help. The `commands` shortcut lists currently available commands by category. F8 pauses and resumes the feed. Ctrl+F opens search and Ctrl+Shift+E opens copy and export options. Type `services` to find a target, `log world 01` to filter the feed, and `operations <id>` to inspect a recorded operation. The console keeps the last 1,500 events in session memory. The header shows the environment and a sign-out button. Accounts without monitoring access can sign out without seeing service data.
 
-Use desktop 0.6.5 with 4OpenOrchestrator 0.6.3 and 4OpenAgent 0.6.1. The desktop update requires no database changes. When upgrading the host to 0.6.3, stop the host, back up the control database and run `dotnet FourOpen.Orchestrator.Host.dll --init-db` to add `AgentVerifications`. The console command `progress GUID` reads the saved verification for a single command. `ServiceReadinessEvaluator.Evaluate` separates the command receipt from the operational checks. In the desktop, review the impact of a service command in the terminal and use `confirm <code>` or `cancel`. See [the operator guide](docs/REMOTE-CONTROL.md).
+Use desktop 0.6.6 with 4OpenOrchestrator 0.6.3 and 4OpenAgent 0.6.1. The desktop update requires no database changes. When upgrading the host to 0.6.3, stop the host, back up the control database and run `dotnet FourOpen.Orchestrator.Host.dll --init-db` to add `AgentVerifications`. The console command `progress GUID` reads the saved verification for a single command. `ServiceReadinessEvaluator.Evaluate` separates the command receipt from the operational checks. In the desktop, review the impact of a service command in the terminal and use `confirm <code>` or `cancel`. See [the operator guide](docs/REMOTE-CONTROL.md).
 
 Both components check the impact of a stop or restart. A transition from zero players to a positive count or loss of a known count requires a new preview. The server checks every target again before dispatch. Ordinary changes in a positive count update the display without invalidating the plan. Drain the queue, stop the old host and back up the control database. On a new installation or upgrade from 0.5.0 run `--init-db` before startup to install the permanent registry. The 0.5.1 schema is unchanged.
 
