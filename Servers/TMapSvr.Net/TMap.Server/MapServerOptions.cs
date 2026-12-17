@@ -8,6 +8,12 @@ namespace TMap.Server;
 /// </summary>
 public sealed class MapServerOptions
 {
+    /// <summary>Opt in to the local P2 profile. One writer owns the entire legacy MapState.</summary>
+    public bool UseRegionRuntime { get; set; }
+
+    /// <summary>Maps to report locally for every hosted channel, including empty maps.</summary>
+    public ushort[] PopulationMaps { get; set; } = Array.Empty<ushort>();
+
     /// <summary>This server's own client-facing TCP listen port. C++ <c>GamePort</c> (default 5816).</summary>
     public int Port { get; set; } = 5816;
 

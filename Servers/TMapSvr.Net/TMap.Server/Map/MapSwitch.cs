@@ -1,3 +1,5 @@
+using FourOpen.Game;
+
 namespace TMap.Server.Map;
 
 /// <summary>
@@ -9,6 +11,8 @@ namespace TMap.Server.Map;
 /// </summary>
 public sealed class MapSwitch
 {
+    internal EntityLifetime Entity { get; } = new();
+
     public uint SwitchId { get; init; }
     public ushort MapId { get; init; }
     public byte Channel { get; init; }
@@ -42,6 +46,8 @@ public sealed class MapSwitch
 /// </summary>
 public sealed class MapGate
 {
+    internal EntityLifetime Entity { get; } = new();
+
     public uint GateId { get; init; }
     public uint SwitchId { get; init; }
     public ushort MapId { get; init; }
@@ -58,6 +64,12 @@ public sealed class MapGate
 
     /// <summary>C++ <c>m_vSwitch</c> — every switch wired to this gate (accumulated across chart rows).</summary>
     public List<MapSwitch> Switches { get; } = new();
+
+    internal void Link(MapSwitch sw)
+    {
+        if (!Switches.Contains(sw)) Switches.Add(sw);
+        if (!sw.Gates.Contains(this)) sw.Gates.Add(this);
+    }
 
     /// <summary>GATE_TYPE GT_MULTISWITCH — the gate opens only when all linked switches match the new state.</summary>
     public const byte GtMultiSwitch = 2;

@@ -1,5 +1,7 @@
 <Solution>
   <Folder Name="/4OpenOrchestrator/">
+    <Project Path="../../Servers/4OpenOrchestrator/FourOpen.Communication/FourOpen.Communication.csproj" />
+    <Project Path="../../Servers/4OpenOrchestrator/FourOpen.Game.Configuration/FourOpen.Game.Configuration.csproj" />
     <Project Path="../../Servers/4OpenOrchestrator/FourOpen.Orchestrator.Protocol/FourOpen.Orchestrator.Protocol.csproj" />
     <Project Path="../../Servers/4OpenOrchestrator/FourOpen.Orchestrator.Contracts/FourOpen.Orchestrator.Contracts.csproj" />
     <Project Path="../../Servers/4OpenOrchestrator/FourOpen.Orchestrator.Data/FourOpen.Orchestrator.Data.csproj" />

@@ -19,6 +19,9 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="TMap.Server.Tests" />
+    <InternalsVisibleTo Include="MapVisibility" />
+    <ProjectReference Include="..\..\FourOpen.Game\FourOpen.Game.csproj" />
     <ProjectReference Include="..\TMap.Protocol\TMap.Protocol.csproj" />
     <ProjectReference Include="..\TMap.Data\TMap.Data.csproj" />
     <ProjectReference Include="..\..\FourOpen.Mail\FourOpen.Mail.csproj" />

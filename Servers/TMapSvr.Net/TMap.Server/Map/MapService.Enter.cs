@@ -161,8 +161,8 @@ public sealed partial class MapService
         byte dbLoad = r.ReadByte();
         uint charId = r.ReadUInt32();
         uint key = r.ReadUInt32();
-        var s = _state.FindByChar(charId);
-        if (s is null || s.Key != key) return;
+        var s = FindPlayer(charId, key);
+        if (s is null) return;
 
         // Also runs on promotion of an existing secondary connection to the main map.
         {
@@ -218,8 +218,7 @@ public sealed partial class MapService
     {
         uint charId = r.ReadUInt32();
         uint key = r.ReadUInt32();
-        var s = _state.FindByChar(charId);
-        if (s?.Char is not { } ch) return;
+        if (FindPlayer(charId, key)?.Char is not { } ch) return;
 
         var w = new PacketWriter(Msg.MW_CHARDATA_ACK);
         w.WriteUInt32(charId);
@@ -242,8 +241,8 @@ public sealed partial class MapService
     {
         uint charId = r.ReadUInt32();
         uint key = r.ReadUInt32();
-        var s = _state.FindByChar(charId);
-        if (s?.Char is not { } ch || s.Key != key || s.RestoringWorld) return;
+        var s = FindPlayer(charId, key);
+        if (s?.Char is not { } ch || s.RestoringWorld) return;
 
         // Guild / party / title context the world resolved for this char.
         ch.GuildId = r.ReadUInt32();
@@ -300,8 +299,7 @@ public sealed partial class MapService
         uint charId = r.ReadUInt32();
         uint key = r.ReadUInt32();
         // channel, mapId, pos follow — validated in the C++; single-map deployment needs no cross-routing.
-        var s = _state.FindByChar(charId);
-        if (s is null || s.Key != key || !s.EntryValidated) return;
+        if (FindPlayer(charId, key) is not { EntryValidated: true }) return;
 
         var w = new PacketWriter(Msg.MW_ROUTE_ACK);
         w.WriteUInt32(charId);
@@ -314,8 +312,8 @@ public sealed partial class MapService
     {
         uint charId = r.ReadUInt32();
         uint key = r.ReadUInt32();
-        var s = _state.FindByChar(charId);
-        if (s is null || s.Key != key || s.Char is not { } ch) return;
+        var s = FindPlayer(charId, key);
+        if (s?.Char is not { } ch) return;
         // A secondary map joins an already-authenticated world character through ENTERCHAR rather
         // than ENTERSVR. Recheck its credentials, but do not replace the main map's DB route.
         if (!s.EntryValidated)
@@ -382,7 +380,7 @@ public sealed partial class MapService
         uint charId = r.ReadUInt32();
         uint key = r.ReadUInt32();
         // channel, mapId, pos follow; single-server → this map is always the main cell.
-        var s = _state.FindByChar(charId);
+        var s = FindPlayer(charId, key);
         if (s is null) return;
 
         s.IsMain = true;
@@ -401,8 +399,8 @@ public sealed partial class MapService
         int count = r.ReadByte();
         for (int i = 0; i < count; i++) serverIds.Add(r.ReadByte());
 
-        var s = _state.FindByChar(charId);
-        if (s is null || s.Key != key || !s.EntryValidated) return;
+        var s = FindPlayer(charId, key);
+        if (s is null || !s.EntryValidated) return;
 
         if (s.RestoringWorld)
         {
@@ -430,16 +428,7 @@ public sealed partial class MapService
     {
         uint charId = r.ReadUInt32();
         uint key = r.ReadUInt32();
-        var s = _state.FindByChar(charId);
-        s?.Conn.Close();
-    }
-
-    private void OnMW_TERMINATE_REQ(PacketReader r)
-    {
-        // World asked the map to drop a char (kick / world shutdown).
-        uint charId = r.ReadUInt32();
-        var s = _state.FindByChar(charId);
-        s?.Conn.Close();
+        FindPlayer(charId, key)?.Conn.Close();
     }
 
     private void SendMW_CLOSECHAR_ACK(uint charId, uint key)

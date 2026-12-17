@@ -9,11 +9,16 @@
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <ProjectReference Include="../../FourOpen.Monitoring/FourOpen.Monitoring.csproj" PrivateAssets="compile" />
     <PackageReference Include="Microsoft.Data.Sqlite.Core" Version="10.0.13" />
     <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.13" />
     <ProjectReference Include="../../4OpenOrchestrator/FourOpen.Agent.Contracts/FourOpen.Agent.Contracts.csproj" />
     <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="10.0.13" />
     <Compile Include="../../4OpenOrchestrator/FourOpen.Orchestrator.Operations/ContainerWire.cs" Link="ContainerWire.cs" />
     <InternalsVisibleTo Include="FourOpen.Orchestrator.Host.Tests" />
+    <InternalsVisibleTo Include="FourOpen.Game.Lab" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\4OpenOrchestrator\FourOpen.Communication\FourOpen.Communication.csproj" />
   </ItemGroup>
 </Project>

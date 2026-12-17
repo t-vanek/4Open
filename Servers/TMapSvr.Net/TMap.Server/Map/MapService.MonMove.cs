@@ -22,8 +22,8 @@ namespace TMap.Server.Map;
 /// <c>CS_ACTION</c> — the host already knows where it put them.</para>
 ///
 /// <para>Summons (<c>OT_RECALL</c>) take the same packet from their owner (<c>m_dwHostID</c> must be the sender,
-/// CSHandler.cpp:972); the monster-only home and leash checks don't apply to them. <b>Deferred:</b>
-/// <c>OT_SELF</c>/<c>OT_COMPANION</c> resolve to nothing and are skipped, as the C++ does for an unknown id.</para>
+/// CSHandler.cpp:972). Placed objects and companions use their own wire type and owner lists.
+/// The monster-only home and leash checks do not apply to them.</para>
 /// </summary>
 public sealed partial class MapService
 {
@@ -36,8 +36,9 @@ public sealed partial class MapService
     private void OnCS_MONMOVE_REQ(ClientSession s, PacketReader r)
     {
         // C++ gate: if(!pPlayer->m_pMAP) return;
-        if (s.State != EnterState.InGame || s.Char is null) return;
+        if (!_state.TryGetDriver(s, out var driver)) return;
 
+        bool debug = _log.IsEnabled(LogLevel.Debug);
         ushort count = r.ReadUInt16();              // wMonCount
         var moved = new List<Monster>(count);
         var movedRecalls = new List<RecallMon>();
@@ -59,14 +60,9 @@ public sealed partial class MapService
 
             if (objType is RecallMon.OtRecall or RecallMon.OtCompanion or RecallMon.OtSelf)
             {
-                // C++ pPlayer->FindRecallMon / FindCompanion / FindSelfObj: the sender's own object only.
-                IReadOnlyDictionary<uint, RecallMon> own = objType switch
-                {
-                    RecallMon.OtRecall => s.Char.Recalls,
-                    RecallMon.OtCompanion => s.Char.CompanionObjs,
-                    _ => s.Char.SelfObjs,
-                };
-                if (!own.TryGetValue(monId, out var rec) || rec.OwnerId != s.CharId || !rec.InMap) continue;
+                // Validate the active occurrence and the owner's matching list before any field changes.
+                if (_state.DrivenSummon(s, driver, objType, monId) is not { DeleteAsked: false } rec ||
+                    rec.Expired(NowMs)) continue;
                 if (rec.Hp == 0) { mouseDir = Monster.TkdirN; keyDir = Monster.TkdirN; }
                 if (rec.Action == TaDead || posX <= 0 || posZ <= 0) continue;
                 rec.MouseDir = mouseDir; rec.KeyDir = keyDir; rec.Action = action;
@@ -75,14 +71,14 @@ public sealed partial class MapService
                 if (rec.Hp != 0) movedRecalls.Add(rec);
                 continue;
             }
-            // Only OT_MON and OT_RECALL resolve here (C++ FindSelfObj/FindCompanion are unported).
             if (objType != Monster.OtMon) continue;
 
             // The authority check: only the monster's own host may move it.
-            if (_state.FindMonster(monId) is not { } mon)
-            { _log.LogDebug("[mon] MONMOVE from char {Char}: unknown monster {Mon}.", s.CharId, monId); continue; }
-            if (mon.HostId != s.CharId)
-            { _log.LogDebug("[mon] MONMOVE from char {Char}: mon {Mon} is hosted by {Host}; rejected.", s.CharId, monId, mon.HostId); continue; }
+            if (_state.DrivenMonster(driver, monId) is not { } mon)
+            {
+                if (debug) _log.LogDebug("[mon] MONMOVE from char {Char} rejected for monster {Mon}.", s.CharId, monId);
+                continue;
+            }
 
             // A corpse stops steering; a monster already in the dead animation is skipped outright.
             if (mon.Hp == 0) { mouseDir = Monster.TkdirN; keyDir = Monster.TkdirN; }
@@ -93,12 +89,13 @@ public sealed partial class MapService
             mon.MouseDir = mouseDir; mon.KeyDir = keyDir; mon.Action = action;
             mon.Pitch = pitch; mon.Dir = dir; mon.PosY = posY;
 
-            _log.LogDebug("[mon] MONMOVE mon {Mon}: ({FromX:F1},{FromZ:F1}) -> ({ToX:F1},{ToZ:F1}) action {Action} mode {Mode}.",
-                mon.Id, mon.PosX, mon.PosZ, posX, posZ, action, mon.Mode);
+            if (debug)
+                _log.LogDebug("[mon] MONMOVE mon {Mon}: ({FromX:F1},{FromZ:F1}) -> ({ToX:F1},{ToZ:F1}) action {Action} mode {Mode}.",
+                    mon.Id, mon.PosX, mon.PosZ, posX, posZ, action, mon.Mode);
             ApplyMonsterMove(mon, posX, posZ);
 
             // Coming to a stand re-arms the MP-regen anchor (C++ m_dwRecoverMPTick = tick + RECOVER_INIT).
-            if (prevAction != TaStand && action == TaStand) mon.RecoverMpTick = NowMs + RecoverInit;
+            if (prevAction != TaStand && action == TaStand) mon.MpRecovery = new RecoveryTimer(NowMs, RecoverInit);
 
             if (mon.Mode == MtBattle)
             {
@@ -121,6 +118,9 @@ public sealed partial class MapService
             if (mon.Status != OsDead) moved.Add(mon);
         }
 
+        // A later step in the same batch can synchronously kill or remove an earlier mover.
+        // Do not announce a move for the old occurrence after its DIE/DELMON packet.
+        moved.RemoveAll(static m => m.Status == OsDead || m.Entity.Owner is null);
         if (moved.Count == 0 && movedRecalls.Count == 0) return;
 
         // Relay to the neighbours EXCLUDING the sender (C++ if(pChar->m_dwID != pPlayer->m_dwID)).

@@ -151,48 +151,56 @@ public static class ControlHost
         builder.Logging.AddFilter("OpenIddict", LogLevel.Warning);
         builder.Logging.AddFilter("Microsoft.AspNetCore.Hosting.Diagnostics", LogLevel.Warning);
         builder.Logging.AddFilter("Microsoft.EntityFrameworkCore.Database.Command", LogLevel.Warning);
-        builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = 16384);
+        var distributed = config.GetValue<bool>("Infrastructure:Enabled");
+        builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = distributed ? 131072 : 16384);
         services.AddDbContextFactory<ControlDb>(o =>
         {
             if (config.GetConnectionString("ControlState") is { Length: > 0 } sql) o.UseSqlServer(sql);
-            else if (builder.Environment.IsDevelopment() && config.GetConnectionString("LocalState") is { Length: > 0 } local)
+            else if ((builder.Environment.IsDevelopment() || distributed && config.GetValue<bool>("Infrastructure:SingleHostSqlite")) && config.GetConnectionString("LocalState") is { Length: > 0 } local)
                 o.UseSqlite(local);
             else throw new InvalidOperationException("Set ConnectionStrings:ControlState to a dedicated database.");
             o.UseOpenIddict();
         });
         services.Configure<ControlServerOptions>(config.GetSection("Control"));
-        services.AddSingleton<IServiceController, LocalProcessController>();
-        services.AddSingleton<IPlatformMonitor, LocalPlatformMonitor>();
-        services.AddSingleton<IFileDeploy, LocalFileDeploy>();
-        services.AddSingleton(new ControlMailbox { OnDequeued = (start, caller) => ControlTelemetry.Phase("mailbox.queue", start, caller) });
-        services.AddHostedService<FourOpen.Hosting.ManagedProcessLifetime>();
-        services.AddHostedService<ControlWorker>();
-        if (config.GetValue<bool>("Control:DockerControl"))
-        {
-            services.AddSingleton<DockerControl>();
-            services.AddHostedService(sp => sp.GetRequiredService<DockerControl>());
-        }
         services.AddSingleton(TimeProvider.System);
-        services.AddSingleton<AgentControls>();
-        if (config.GetValue<bool>("Agents:Enabled"))
+        if (distributed) Infrastructure.Endpoints.Register(services, config);
+        else
         {
-            var agents = config.GetSection("Agents").Get<AgentOptions>(o => o.ErrorOnUnknownConfiguration = true)!;
-            agents.Validate();
-            services.AddSingleton(agents);
-            services.PostConfigure<ControlServerOptions>(agents.BindPatch);
-            if (agents.Nodes.Length > 0) services.AddSingleton<AgentFleet>();
-            else
+            services.AddSingleton<IServiceController, LocalProcessController>();
+            services.AddSingleton<IPlatformMonitor, LocalPlatformMonitor>();
+            services.AddSingleton<IFileDeploy, LocalFileDeploy>();
+            services.AddSingleton(new ControlMailbox { OnDequeued = (start, caller) => ControlTelemetry.Phase("mailbox.queue", start, caller) });
+            services.AddHostedService<FourOpen.Hosting.ManagedProcessLifetime>();
+            services.AddHostedService<ControlWorker>();
+            if (config.GetValue<bool>("Control:DockerControl"))
             {
-                services.AddSingleton<AgentSessions>();
-                services.AddSingleton<AgentProbes>();
+                services.AddSingleton<DockerControl>();
+                services.AddHostedService(sp => sp.GetRequiredService<DockerControl>());
             }
-            services.AddHostedService<AgentListener>();
+            services.AddSingleton<AgentControls>();
+            if (config.GetValue<bool>("Agents:Enabled"))
+            {
+                var agents = config.GetSection("Agents").Get<AgentOptions>(o => o.ErrorOnUnknownConfiguration = true)!;
+                agents.Validate();
+                services.AddSingleton(agents);
+                services.PostConfigure<ControlServerOptions>(agents.BindPatch);
+                if (agents.Nodes.Length > 0) services.AddSingleton<AgentFleet>();
+                else
+                {
+                    services.AddSingleton<AgentSessions>();
+                    services.AddSingleton<AgentProbes>();
+                }
+                services.AddHostedService<AgentListener>();
+            }
         }
         services.AddSingleton<AccessPolicy>();
-        services.AddSingleton<AuditLog>();
-        services.AddSingleton<AuditFilter>();
-        services.AddSingleton<HistoryReader>();
         services.AddSingleton<Sessions>();
+        services.AddSingleton<AuditLog>();
+        if (!distributed)
+        {
+            services.AddSingleton<AuditFilter>();
+            services.AddSingleton<HistoryReader>();
+        }
         // Keep the existing key ring and operator MFA data readable across the product rename.
         var keys = services.AddDataProtection().SetApplicationName("4Open.TControl");
         if (config["Identity:KeyDirectory"] is { Length: > 0 } directory)
@@ -208,18 +216,21 @@ public static class ControlHost
         services.AddOpenTelemetry().ConfigureResource(r => r.AddService("FourOpen.Orchestrator.Host"))
             .WithTracing(o => { o.AddSource(ControlTelemetry.Name); if (export) o.AddOtlpExporter(); })
             .WithMetrics(o => { o.AddMeter(ControlTelemetry.Name); if (export) o.AddOtlpExporter(); });
-        services.Configure<PolicyOptions>(config.GetSection("ServicePolicies"),
-            binder => binder.ErrorOnUnknownConfiguration = true);
-        services.AddSingleton<ServicePolicyEvaluator>();
-        services.AddSingleton<Projection>();
-        services.AddHostedService(sp => sp.GetRequiredService<Projection>());
-        services.AddHostedService<SnapshotPublisher>();
-        services.AddSingleton<ISettingsSink>(sp => sp.GetRequiredService<Projection>());
-        services.AddSingleton<Commands>();
-        services.AddSingleton<GameCommands>();
-        services.AddHostedService(sp => sp.GetRequiredService<Commands>());
-        builder.Host.UseWolverine(o => o.Discovery.DisableConventionalDiscovery().IncludeType(typeof(CommandHandler))
-            .IncludeType(typeof(GameCommandHandler)));
+        if (!distributed)
+        {
+            services.Configure<PolicyOptions>(config.GetSection("ServicePolicies"),
+                binder => binder.ErrorOnUnknownConfiguration = true);
+            services.AddSingleton<ServicePolicyEvaluator>();
+            services.AddSingleton<Projection>();
+            services.AddHostedService(sp => sp.GetRequiredService<Projection>());
+            services.AddHostedService<SnapshotPublisher>();
+            services.AddSingleton<ISettingsSink>(sp => sp.GetRequiredService<Projection>());
+            services.AddSingleton<Commands>();
+            services.AddSingleton<GameCommands>();
+            services.AddHostedService(sp => sp.GetRequiredService<Commands>());
+            builder.Host.UseWolverine(o => o.Discovery.DisableConventionalDiscovery().IncludeType(typeof(CommandHandler))
+                .IncludeType(typeof(GameCommandHandler)));
+        }
         Identity.Register(builder);
         services.AddRateLimiter(o =>
         {
@@ -245,6 +256,11 @@ public static class ControlHost
         app.UseAuthentication();
         app.UseAuthorization();
         Identity.Map(app);
+        if (distributed)
+        {
+            Infrastructure.Endpoints.Map(app);
+            return app;
+        }
         app.MapHub<ControlHub>("/admin/v2", o =>
         {
             o.Transports = HttpTransportType.WebSockets;
@@ -272,6 +288,8 @@ public static class ControlHost
             await Identity.RegisterClient(services.GetRequiredService<IOpenIddictApplicationManager>());
             return;
         }
+
+        if (services.GetService<Infrastructure.Fleet>() != null) return;
 
         // Obtain the existing exclusive supervisor lease before touching live operations.
         _ = services.GetRequiredService<IServiceController>();

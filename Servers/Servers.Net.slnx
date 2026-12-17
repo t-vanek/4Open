@@ -1,5 +1,10 @@
 <Solution>
   <Folder Name="/Shared/">
+    <Project Path="FourOpen.Game/FourOpen.Game.csproj" />
+    <Project Path="FourOpen.Game.Host/FourOpen.Game.Host.csproj" />
+    <Project Path="FourOpen.Game.PopulationReporter/FourOpen.Game.PopulationReporter.csproj" />
+    <Project Path="FourOpen.Game.Persistence/FourOpen.Game.Persistence.csproj" />
+    <Project Path="FourOpen.Game.Persistence.Tests/FourOpen.Game.Persistence.Tests.csproj" />
     <Project Path="FourOpen.Mail/FourOpen.Mail.csproj" />
     <Project Path="FourOpen.Monitoring/FourOpen.Monitoring.csproj" />
   </Folder>
@@ -48,6 +53,9 @@
     <Project Path="4OpenOrchestrator/FourOpen.Orchestrator.GameCommands/FourOpen.Orchestrator.GameCommands.csproj" />
     <Project Path="4OpenOrchestrator/FourOpen.Orchestrator.Host/FourOpen.Orchestrator.Host.csproj" />
     <Project Path="4OpenOrchestrator/FourOpen.Orchestrator.Host.Tests/FourOpen.Orchestrator.Host.Tests.csproj" />
+    <Project Path="4OpenOrchestrator/FourOpen.Communication/FourOpen.Communication.csproj" />
+    <Project Path="4OpenOrchestrator/FourOpen.Communication.Tests/FourOpen.Communication.Tests.csproj" />
+    <Project Path="4OpenOrchestrator/FourOpen.Game.Configuration/FourOpen.Game.Configuration.csproj" />
     <Project Path="4OpenOrchestrator/FourOpen.Orchestrator.Planning/FourOpen.Orchestrator.Planning.csproj" />
     <Project Path="4OpenOrchestrator/FourOpen.Orchestrator.Operations/FourOpen.Orchestrator.Operations.csproj" />
     <Project Path="4OpenOrchestrator/FourOpen.Orchestrator.Persistence/FourOpen.Orchestrator.Persistence.csproj" />

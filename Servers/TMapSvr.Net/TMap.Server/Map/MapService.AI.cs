@@ -135,7 +135,8 @@ public sealed partial class MapService
         // a broadcast — the host answers with CS_SKILLUSE_REQ for the monster, whose ACK animates everyone.
         // Broadcasting it made every nearby client send that request, playing the swing once per viewer. A
         // monster with no assigned host (the script-less path) is hosted by the player it is attacking.
-        _state.FindByChar(mon.HostId != 0 ? mon.HostId : target.OwnerId)?.Send(BuildMonsterAttackAck(mon, target.Id, target.Type, skillId));
+        var host = mon.HostId != 0 ? _state.ControllerOf(mon) : _state.FindByChar(target.OwnerId);
+        host?.Send(BuildMonsterAttackAck(mon, target.Id, target.Type, skillId));
     }
 
     /// <summary>The landed half of a monster swing: C++ <c>OnCS_DEFEND_REQ</c> with <c>bAttackType == OT_MON</c>

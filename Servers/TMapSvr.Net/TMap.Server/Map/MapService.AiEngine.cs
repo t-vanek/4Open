@@ -1,3 +1,4 @@
+using FourOpen.Game;
 using TMap.Data;
 using TMap.Protocol;
 
@@ -50,9 +51,21 @@ public sealed partial class MapService
     private const byte TaRun = 4;            // TACTION_TYPE TA_RUN (TaWalk/TaFollow live in MapService.AI.cs)
 
     /// <summary>A command waiting on its delay — the local stand-in for the C++ world round trip. Holds the
-    /// monster's <see cref="Monster.HostKey"/> at schedule time so a stale wake-up can be dropped.</summary>
+    /// target occurrence and <see cref="Monster.HostKey"/> captured at schedule time.</summary>
     private readonly record struct PendingAi(
-        Monster Mon, AiBinding Binding, uint HostKey, uint EventHost, uint RhId, byte RhType);
+        EntityHandle Actor, AiBinding Binding, uint HostKey, uint EventHost, uint RhId, byte RhType,
+        EntityHandle? Victim);
+
+    private EntityHandle? AttackTargetAt(EntitySpace space, uint id, byte type)
+    {
+        var victim = type switch
+        {
+            0 or OtPc => _state.PlacedPlayer(id),
+            RecallMon.OtRecall or RecallMon.OtSelf or RecallMon.OtCompanion => _state.PlacedRecall(type, id),
+            _ => null
+        };
+        return victim?.Key.Space == space ? victim : null;
+    }
 
     private readonly PriorityQueue<PendingAi, long> _aiQueue = new();
 
@@ -105,13 +118,20 @@ public sealed partial class MapService
 
         if (delay != 0)
         {
-            _aiQueue.Enqueue(new PendingAi(mon, binding, mon.HostKey, eventHost, rhId, rhType),
+            if (mon.Entity.Current is not { } actor) return;
+            EntityHandle? victim = null;
+            if (binding.Command.Kind == AiCommandKind.Attack)
+            {
+                victim = AttackTargetAt(actor.Key.Space, rhId, rhType);
+                if (victim is null) return;
+            }
+            _aiQueue.Enqueue(new PendingAi(actor, binding, mon.HostKey, eventHost, rhId, rhType, victim),
                 _tickSeconds * 1000L + delay);
             return;
         }
 
         // Immediate path: the C++ discards ExecAI's return here, so an undelayed command never loops.
-        if (AiCanRun(binding, mon, eventHost, rhId, rhType))
+        if (AiCanRun(binding, mon, eventHost))
             AiExec(binding, mon, eventHost, rhId, rhType);
     }
 
@@ -129,16 +149,14 @@ public sealed partial class MapService
         {
             var p = _aiQueue.Dequeue();
 
-            // C++ OnSM_AICMD_ACK: the monster must still exist in the map, and its epoch must not have moved.
-            if (p.Mon.HostKey != p.HostKey) continue;
-            // The same object, not just the same id: a respawn reuses its slot's id, and a command left over from
-            // the dead body (its Leave, retrying while the corpse had loot) would otherwise run on — and despawn —
-            // the new monster.
-            if (!ReferenceEquals(_state.FindMonster(p.Mon.Id), p.Mon)) continue;
+            // The same spawn slot (even the same CLR object) may now hold another occurrence.
+            // HostKey independently rejects commands queued before a mode or controller change.
+            if (_state.ResolveMonster(p.Actor) is not { } mon || mon.HostKey != p.HostKey) continue;
+            if (p.Victim is { } victim && !_state.IsCurrent(victim)) continue;
 
-            if (AiCanRun(p.Binding, p.Mon, p.EventHost, p.RhId, p.RhType)
-                && AiExec(p.Binding, p.Mon, p.EventHost, p.RhId, p.RhType))
-                DoAiCmd(p.Binding, p.Mon, p.EventHost, p.RhId, p.RhType);
+            if (AiCanRun(p.Binding, mon, p.EventHost)
+                && AiExec(p.Binding, mon, p.EventHost, p.RhId, p.RhType))
+                DoAiCmd(p.Binding, mon, p.EventHost, p.RhId, p.RhType);
         }
     }
 
@@ -166,9 +184,10 @@ public sealed partial class MapService
     /// </summary>
     private void OnAggroBoundReq(ClientSession s, PacketReader r, AiTrigger trigger)
     {
-        if (s.State != EnterState.InGame || s.Char is null) return;
+        if (!_state.IsActiveMain(s) || s.Char is null) return;
 
         uint charId = r.ReadUInt32();
+        if (charId != s.CharId) return;
         uint targetId = r.ReadUInt32();
         byte targetType = r.ReadByte();
         uint monId = r.ReadUInt32();
@@ -206,11 +225,8 @@ public sealed partial class MapService
     /// C++ <c>CTAICommand::CanRun</c> plus each subclass's hard state gate. The subclass gate runs first and
     /// short-circuits (exactly as the overrides do), then the chart conditions are AND-folded.
     /// </summary>
-    private bool AiCanRun(AiBinding b, Monster mon, uint eventHost, uint rhId, byte rhType)
+    private bool AiCanRun(AiBinding b, Monster mon, uint eventHost)
     {
-        var host = mon.HostId != 0 ? _state.FindByChar(mon.HostId) : null;
-        bool hasHost = host is { State: EnterState.InGame, Char: not null };
-
         bool gate = b.Command.Kind switch
         {
             // CTAICmdRegen: only a despawned slot regenerates.
@@ -225,9 +241,9 @@ public sealed partial class MapService
             AiCommandKind.ChgMode => mon.Status == OsWakeup && mon.HostId == eventHost
                                      && !(mon.Mode == MtNormal && !CheckAttack(mon)),
             AiCommandKind.BeginAtk => mon.Status == OsWakeup && mon.Mode == MtBattle && mon.TargetId != 0
-                                      && hasHost && CheckAttack(mon),
+                                      && _state.ControllerOf(mon) is not null && CheckAttack(mon),
             AiCommandKind.Attack => mon.Status == OsWakeup && mon.Mode == MtBattle && mon.TargetId != 0
-                                    && hasHost,
+                                    && _state.ControllerOf(mon) is not null,
             AiCommandKind.Follow => mon.Status == OsWakeup && mon.Mode == MtBattle && mon.HostId == eventHost
                                     && mon.TargetId != 0 && !IsFixedMonster(mon) && CheckAttack(mon),
             AiCommandKind.Getaway => mon.Status == OsWakeup,
@@ -238,10 +254,13 @@ public sealed partial class MapService
             AiCommandKind.Lottery => mon.Status == OsDead,
             _ => true,                                   // the default CTAICommand — no state gate
         };
-        if (!gate) return false;
+        return gate && AiConditionsMet(b, mon.Mode);
+    }
 
+    private bool AiConditionsMet(AiBinding b, byte mode)
+    {
         foreach (var cond in b.Command.Conditions)
-            if (!CheckAiCondition(cond, mon, rhId, rhType))
+            if (!CheckAiCondition(cond, mode))
                 return false;
         return true;
     }
@@ -255,10 +274,10 @@ public sealed partial class MapService
     /// <c>return TRUE</c> and the condition always passes. Shipped monster behaviour is tuned around that, so
     /// "fixing" it here would silently change live AI. Kept, and asserted by a test.</para>
     /// </summary>
-    private bool CheckAiCondition(AiCondition cond, Monster mon, uint rhId, byte rhType) => cond.Kind switch
+    private bool CheckAiCondition(AiCondition cond, byte mode) => cond.Kind switch
     {
         AiConditionKind.Prob => SpawnRng.Next(100) < cond.Value,
-        AiConditionKind.Mode => mon.Mode == cond.Value,
+        AiConditionKind.Mode => mode == cond.Value,
         AiConditionKind.ChgHost => true,   // see the remark above — the C++ arm never returns
         _ => true,
     };
@@ -306,8 +325,8 @@ public sealed partial class MapService
     /// successors, which is the entire point of the chart being data.</summary>
     private bool ExecSetHost(AiBinding b, Monster mon, uint eventHost, uint rhId, byte rhType)
     {
-        var pick = PickHost(mon, requireRecentMove: true);
-        var old = FindHost(mon, mon.HostId);
+        var pick = PickHost(mon, NowMs, requireRecentMove: true);
+        var old = FindHost(mon);
 
         if (pick is null)
         {
@@ -330,10 +349,10 @@ public sealed partial class MapService
     private bool ExecChkHost(AiBinding b, Monster mon, uint eventHost, uint rhId, byte rhType)
     {
         // FindHost only looks in the monster's own 3×3: a host that walked out of view no longer counts.
-        var old = FindHost(mon, mon.HostId);
+        var old = FindHost(mon);
         if (old is { Char: { Hp: > 0, CanHost: true } }) return false; // still fine
 
-        var pick = PickHost(mon, requireRecentMove: false);
+        var pick = PickHost(mon, NowMs, requireRecentMove: false);
         if (pick is null)
         {
             mon.HostKey++;
@@ -354,7 +373,8 @@ public sealed partial class MapService
     private bool ExecChgHost(AiBinding b, Monster mon, uint eventHost, uint rhId, byte rhType)
     {
         var neu = eventHost != 0 ? _state.FindByChar(eventHost) : null;
-        if (neu is not { State: EnterState.InGame, Char: { } nc })
+        if (neu is not { Char: { } nc } || !_state.IsActiveMain(neu) ||
+            neu.Channel != mon.Channel || nc.MapId != mon.MapId)
         {
             mon.HostKey++;
             Disengage(mon, rhId, rhType != 0 ? rhType : OtPc, NowMs);
@@ -363,7 +383,7 @@ public sealed partial class MapService
         }
         if (mon.Country == nc.Country) return false;                 // no same-country hosting
 
-        if (eventHost != mon.HostId)
+        if (eventHost != mon.HostId || mon.Controller.Session != neu.SessionId)
         {
             mon.HostKey++;
             mon.HostId = eventHost;
@@ -429,7 +449,7 @@ public sealed partial class MapService
     private bool ExecFollow(AiBinding b, Monster mon, uint eventHost, uint rhId, byte rhType)
     {
         _log.LogDebug("[mon] FOLLOW mon {Mon} host {Host} target {Target} mode {Mode}.", mon.Id, mon.HostId, mon.TargetId, mon.Mode);
-        if (_state.FindByChar(mon.HostId) is { State: EnterState.InGame, Char: { } host })
+        if (_state.ControllerOf(mon)?.Char is { } host)
             foreach (var p in _state.PlayersAround(mon))
                 SendCS_MONACTION_ACK(p, mon.Id, TaFollow, host.PosX, host.PosY, host.PosZ,
                     mon.TargetId, mon.TargetType != 0 ? mon.TargetType : OtPc);
@@ -493,7 +513,7 @@ public sealed partial class MapService
     /// gives up fleeing and re-fires <c>AT_DEFEND</c>, which is preserved.</summary>
     private bool ExecGetaway(AiBinding b, Monster mon, uint eventHost, uint rhId, byte rhType)
     {
-        if (_state.FindByChar(mon.HostId) is not { State: EnterState.InGame, Char: not null }) return false;
+        if (_state.ControllerOf(mon) is null) return false;
 
         if (CheckAttack(mon))   // C++: !m_bCall && CheckAttack() ⇒ bRet = FALSE ⇒ stop fleeing, re-engage
         {
@@ -531,6 +551,9 @@ public sealed partial class MapService
         else
         {
             OnAiEvent(mon, AiTrigger.Timeout, 0, 0, rhId, rhType);
+            // A synchronous AC_REMOVE may already have released or re-armed the slot.
+            // Only a slot still holding this occurrence needs the timeout fallback.
+            ReleaseSpawnSlot(mon, _tickSeconds * 1000L, SpawnRelease.Timeout);
             return false;
         }
 
@@ -539,6 +562,9 @@ public sealed partial class MapService
         mon.TargetId = 0;
         mon.TargetType = 0;
         mon.InvenLock = 0;
+        // The departed occurrence can no longer receive delayed AI commands. Only its spawn
+        // slot can create the next occurrence, after the single delay specified by AC_REGEN.
+        ReleaseSpawnSlot(mon, _tickSeconds * 1000L, SpawnRelease.ScriptedLeave);
         return AiComplete(b, mon, eventHost, rhId, rhType);
     }
 
@@ -549,7 +575,7 @@ public sealed partial class MapService
     {
         CancelAi(mon);
         DespawnMonster(mon, exitMap: true);
-        RearmSpawnSlot(mon.Id, _tickSeconds * 1000L);
+        ReleaseSpawnSlot(mon, _tickSeconds * 1000L, SpawnRelease.Normal);
         return false;
     }
 
@@ -559,7 +585,7 @@ public sealed partial class MapService
     /// (<c>m_lpvGroup</c>) is the deferred leader/cluster branch.</summary>
     private bool ExecRegen(AiBinding b, Monster mon, uint eventHost, uint rhId, byte rhType)
     {
-        RearmSpawnSlot(mon.Id, _tickSeconds * 1000L);
+        ReleaseSpawnSlot(mon, _tickSeconds * 1000L, SpawnRelease.Normal);
         return AiComplete(b, mon, eventHost, rhId, rhType);
     }
 
@@ -571,42 +597,40 @@ public sealed partial class MapService
     /// <c>CanHost</c> player in the 3×3 view, optionally restricted to those that moved within the last
     /// 3000 ms, with the C++ quirks preserved — the unconditional first-player seed and the lazy activation
     /// of a never-eligible first player (TAICmdSetHost.cpp:40,57-64).</summary>
-    private ClientSession? PickHost(Monster mon, bool requireRecentMove)
+    private ClientSession? PickHost(Monster mon, uint nowMs, bool requireRecentMove)
     {
-        var players = _state.PlayersAround(mon)
-            .Where(p => p.State == EnterState.InGame && p.Char is { Hp: > 0 })
-            .ToList();
-        if (players.Count == 0) return null;
-
+        ClientSession? first = null;
         ClientSession? host = null;
-        uint best = 0xFFFFFFFF;
-
-        if (requireRecentMove && players[0].Char!.CanHost) host = players[0];  // the seed (no recency test)
-
-        foreach (var p in players)
+        uint best = uint.MaxValue;
+        foreach (var p in _state.PlayersAround(mon))
         {
-            var pc = p.Char!;
+            if (p.Char is not { Hp: > 0 } pc || !_state.IsActiveMain(p)) continue;
+            if (first is null)
+            {
+                first = p;
+                if (requireRecentMove && pc.CanHost) host = p; // seed without the recency check
+            }
             if (!pc.CanHost) continue;
             uint local = (uint)(MathF.Abs(mon.PosX - pc.PosX) + MathF.Abs(mon.PosZ - pc.PosZ));
             if (local >= best) continue;
-            if (requireRecentMove && NowMs - pc.LastMoveMs >= 3000) continue;
+            if (requireRecentMove && nowMs - pc.LastMoveMs >= 3000) continue;
             host = p;
             best = local;
         }
 
-        if (host is null && !players[0].Char!.CanHost)
+        if (host is null && first?.Char is { CanHost: false } candidate)
         {
-            host = players[0];
-            players[0].Char!.CanHost = true;
+            host = first;
+            candidate.CanHost = true;
         }
         return host;
     }
 
     /// <summary>C++ <c>CTMonster::FindHost</c> (TMonster.cpp:485) — the host, but only if it is in the monster's
     /// own 3×3 view.</summary>
-    private ClientSession? FindHost(Monster mon, uint hostId) => hostId == 0 ? null
+    private ClientSession? FindHost(Monster mon) => mon.HostId == 0 ? null
         : _state.PlayersAround(mon).FirstOrDefault(p =>
-            p.State == EnterState.InGame && p.Char is { CharId: var cid } && cid == hostId);
+            p.CharId == mon.HostId && _state.CanDriveMonster(p, mon));
 
     /// <summary>C++ <c>CTObjBase::ChgMode</c> (TObjBase.cpp:295) — set the mode and tell every viewer. The client
     /// needs the ACK: it is what clears the monster's follow target and sets or clears its go-home flag
@@ -648,13 +672,14 @@ public sealed partial class MapService
         // outlives LeaveMAP). The port has already dropped that session, so "had a host" stands in for it.
         if (!hadHost) return;
         if (oldHost is not null) NotifyHost(mon, oldHost);
-        if (Distance(mon.StartX, mon.StartZ, mon.PosX, mon.PosZ) > MapGrid.CellSize / 2f)
-            _pendingResetHome.Add(mon);
+        if (mon.Entity.Current is { } target &&
+            Distance(mon.StartX, mon.StartZ, mon.PosX, mon.PosZ) > MapGrid.CellSize / 2f)
+            _pendingResetHome.Add(target);
     }
 
     /// <summary>Monsters waiting for their <c>SM_RESETHOST_ACK</c>. The C++ posts the request to its own batch
     /// queue, so it lands after the current event chain; this is drained once per tick.</summary>
-    private readonly List<Monster> _pendingResetHome = new();
+    private readonly List<EntityHandle> _pendingResetHome = new();
 
     /// <summary>C++ <c>OnSM_RESETHOST_ACK</c> (SSHandler.cpp:464) — a monster that is still on the map and still
     /// unhosted snaps back to its spawn point, facing the spawn direction, and every viewer is told it now stands
@@ -665,9 +690,9 @@ public sealed partial class MapService
         var due = _pendingResetHome.ToList();
         _pendingResetHome.Clear();
 
-        foreach (var mon in due)
+        foreach (var target in due)
         {
-            if (_state.FindMonster(mon.Id) != mon || mon.HostId != 0) continue;
+            if (_state.ResolveMonster(target) is not { HostId: 0 } mon) continue;
             if (SpawnOf(mon.Id) is not { } sp) continue;
 
             var s = sp.Def.Spawn;

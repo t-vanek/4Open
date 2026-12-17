@@ -1,3 +1,4 @@
+using FourOpen.Game.Runtime;
 using Microsoft.Extensions.Logging;
 using TMap.Data;
 using TMap.Protocol;
@@ -21,8 +22,8 @@ namespace TMap.Server.Map;
 /// <para><b>Fixed C++ bugs:</b> the C++ map read a cabinet item from the world with two more fields (companion, custom
 /// texture) than the C++ world writes — the world's layout is used both ways here; and an item taken out of a cabinet stack
 /// came back with the stack's own row id (two rows, one id) — it gets a fresh id. <b>Deviations:</b> the money and exp a
-/// contribution takes are saved with the character (no separate <c>TSaveMoney</c> / <c>TSaveExp</c>); the database answers
-/// come back on the next timer tick. <b>Not ported:</b> the security-code lock, the UDP guild log; <c>CS_GUILDLOCALRETURN</c>
+/// contribution takes are saved with the character (no separate <c>TSaveMoney</c> / <c>TSaveExp</c>); only the legacy
+/// actor defers cabinet answers until its next tick. <b>Not ported:</b> the security-code lock, the UDP guild log; <c>CS_GUILDLOCALRETURN</c>
 /// does nothing in the C++ either.</para>
 /// </summary>
 public sealed partial class MapService
@@ -48,6 +49,39 @@ public sealed partial class MapService
     }
 
     // ================================ the cabinet ================================
+
+    internal sealed record CabinetWrites(
+        Func<uint, ItemSaveData, Task<(int Ret, uint ItemId)>> PutIn,
+        Func<uint, uint, byte, Task<(int Ret, ItemSaveData Item)>> TakeOut,
+        Func<uint, uint, ItemSaveData, Task> Rollback);
+
+    internal CabinetWrites? GuildCabinetStore
+    {
+        get => field ??= _gameDb is { } db ? new(
+            (guild, item) => db.GuildItemPutInAsync(guild, item),
+            (guild, slot, count) => db.GuildItemTakeOutAsync(guild, slot, count),
+            (guild, slot, item) => db.GuildItemRollbackAsync(guild, slot, item)) : null;
+        set;
+    }
+
+    // Keep the region writer until the inventory and cabinet agree, even after the last tick.
+    // A failed journal drain skips the callback (null). Once started, a lost SQL reply cannot
+    // be treated as a refusal: stop the region before a retry or a second copy can be issued.
+    private async Task<T?> RegionCabinetWriteAsync<T>(string operation, uint guild, uint character,
+        Func<Task<T>> write) where T : struct
+    {
+        T? result = null;
+        Exception? failure = null;
+        await EnqueueDbWrite(async () =>
+        {
+            try { result = await write(); }
+            catch (Exception ex) { failure = ex; }
+        });
+        if (failure != null)
+            throw new InvalidOperationException(
+                $"{operation} outcome unknown for guild {guild}, character {character}. Verify cabinet and inventory before recovery.", failure);
+        return result;
+    }
 
     /// <summary>C++ <c>OnCS_GUILDCABINETLIST_REQ</c> (CSHandler.cpp:4104).</summary>
     private void OnCS_GUILDCABINETLIST_REQ(ClientSession s, PacketReader r)
@@ -104,7 +138,7 @@ public sealed partial class MapService
     }
 
     /// <summary>C++ <c>OnCS_GUILDCABINETPUTIN_REQ</c> (CSHandler.cpp:4126) + <c>OnDM_GUILDCABINETPUTIN_REQ/ACK</c>.</summary>
-    private void OnCS_GUILDCABINETPUTIN_REQ(ClientSession s, PacketReader r)
+    private async Task OnCS_GUILDCABINETPUTIN_REQ(ClientSession s, PacketReader r, RegionTurn? turn)
     {
         if (!s.IsMain || s.Char is not { GuildId: not 0, TacticsId: 0 } ch || IsTutorial(ch)) return;
         if (s.Store.IsOpen || s.Deal.InProgress) return;
@@ -133,24 +167,39 @@ public sealed partial class MapService
             if (ret != 0)
             {
                 if (CanPush(c, new[] { pending })) PushTItem(p, new[] { pending });   // C++ BackGuildItem
+                else if (turn != null)
+                {
+                    // PushBags excludes equipment. The same turn still owns the original slot.
+                    bool removed = item.Count == 0;
+                    item.Count += pending.Count;
+                    if (removed) { inv.Items.Add(item); SendCS_ADDITEM_ACK(p, invId, item); }
+                    else SendCS_UPDATEITEM_ACK(p, invId, item);
+                }
                 SendToWorld(Msg.MW_GUILDCABINETLIST_ACK, p);
                 return;
             }
             SendToWorld(Msg.MW_GUILDCABINETPUTIN_ACK, p, w => { w.WriteUInt32(cabinetSlot); WriteWorldItem(w, pending); });
         }
-        if (_gameDb is not { } db) { Done(0, 1); return; }
+        if (GuildCabinetStore is not { } db) { Done(0, 1); return; }
         var row = BuildItemSave(0, copy);
+        if (turn != null)
+        {
+            var (ret, id) = await RegionCabinetWriteAsync("TGuildItemPutIn", guild, s.CharId,
+                () => db.PutIn(guild, row)) ?? (GuildNotFound, 0u);
+            Done(ret, id);
+            return;
+        }
         _ = EnqueueDbWrite(async () =>
         {
             (int ret, uint id) res;
-            try { res = await db.GuildItemPutInAsync(guild, row); }
+            try { res = await db.PutIn(guild, row); }
             catch (Exception ex) { _log.LogWarning(ex, "TGuildItemPutIn failed."); res = (GuildNotFound, 0); }
             _dbResults.Enqueue(() => Done(res.ret, res.id));
         });
     }
 
     /// <summary>C++ <c>OnCS_GUILDCABINETTAKEOUT_REQ</c> (CSHandler.cpp:4199) + <c>OnDM_GUILDCABINETTAKEOUT_REQ/ACK</c>.</summary>
-    private void OnCS_GUILDCABINETTAKEOUT_REQ(ClientSession s, PacketReader r)
+    private async Task OnCS_GUILDCABINETTAKEOUT_REQ(ClientSession s, PacketReader r, RegionTurn? turn)
     {
         if (!s.IsMain || s.Char is not { GuildId: not 0, TacticsId: 0 } ch || IsTutorial(ch)) return;
         if (s.Store.IsOpen || s.Deal.InProgress) return;
@@ -164,14 +213,19 @@ public sealed partial class MapService
             return;
         }
         uint guild = ch.GuildId;
-        void Done(int ret, Item? taken)
+        void NoRoom(ClientSession p, Character c)
         {
-            if (FindPlayer(s.CharId, s.Key) is not { Char: { } c } p || IsTutorial(c)) return;
+            SendByte(p, Msg.CS_GUILDCABINETTAKEOUT_ACK, c.FindInven(invId) is null ? GuildCabinetFail : GuildCabinetInvenFull);
+            SendToWorld(Msg.MW_GUILDCABINETLIST_ACK, p);
+        }
+        ItemSaveData? Done(int ret, Item? taken)
+        {
+            if (FindPlayer(s.CharId, s.Key) is not { Char: { } c } p || IsTutorial(c)) return null;
             if (ret != 0 || taken is null)
             {
                 SendByte(p, Msg.CS_GUILDCABINETTAKEOUT_ACK, (byte)ret);
                 SendToWorld(Msg.MW_GUILDCABINETLIST_ACK, p);
-                return;
+                return null;
             }
             byte got = taken.Count;
             bool placed = false;
@@ -188,21 +242,41 @@ public sealed partial class MapService
             }
             if (!placed)
             {
-                SendByte(p, Msg.CS_GUILDCABINETTAKEOUT_ACK, c.FindInven(invId) is null ? GuildCabinetFail : GuildCabinetInvenFull);
-                SendToWorld(Msg.MW_GUILDCABINETLIST_ACK, p);
-                if (_gameDb is { } rdb) { var back = BuildItemSave(0, taken); _ = EnqueueDbWrite(() => rdb.GuildItemRollbackAsync(guild, cabinetSlot, back)); }
-                return;
+                if (turn == null) NoRoom(p, c);
+                return BuildItemSave(0, taken);
             }
             SendByte(p, Msg.CS_GUILDCABINETTAKEOUT_ACK, GuildCabinetSuccess);
             SendToWorld(Msg.MW_GUILDCABINETTAKEOUT_ACK, p, w => { w.WriteUInt32(cabinetSlot); w.WriteByte(got); });
+            return null;
         }
-        if (_gameDb is not { } db) { Done(GuildCabinetFail, null); return; }
+        if (GuildCabinetStore is not { } db) { Done(GuildCabinetFail, null); return; }
+        if (turn != null)
+        {
+            var (ret, item) = await RegionCabinetWriteAsync("TGuildItemTakeOut", guild, s.CharId,
+                () => db.TakeOut(guild, cabinetSlot, count)) ?? (GuildNotFound, default);
+            if (Done(ret, ret == 0 ? ItemFromSave(item) : null) is { } back)
+            {
+                var restored = await RegionCabinetWriteAsync("TGuildItemRollback", guild, s.CharId, async () =>
+                {
+                    await db.Rollback(guild, cabinetSlot, back);
+                    return true;
+                });
+                if (restored != true)
+                    throw new InvalidOperationException($"Rollback skipped for guild {guild}, slot {cabinetSlot}. Verify cabinet before recovery.");
+                NoRoom(s, ch);
+            }
+            return;
+        }
         _ = EnqueueDbWrite(async () =>
         {
             (int ret, ItemSaveData item) res;
-            try { res = await db.GuildItemTakeOutAsync(guild, cabinetSlot, count); }
+            try { res = await db.TakeOut(guild, cabinetSlot, count); }
             catch (Exception ex) { _log.LogWarning(ex, "TGuildItemTakeOut failed."); res = (GuildNotFound, default); }
-            _dbResults.Enqueue(() => Done(res.ret, res.ret == 0 ? ItemFromSave(res.item) : null));
+            _dbResults.Enqueue(() =>
+            {
+                if (Done(res.ret, res.ret == 0 ? ItemFromSave(res.item) : null) is { } back)
+                    _ = EnqueueDbWrite(() => db.Rollback(guild, cabinetSlot, back));
+            });
         });
     }
 

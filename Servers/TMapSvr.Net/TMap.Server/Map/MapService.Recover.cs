@@ -43,25 +43,25 @@ public sealed partial class MapService
         bool canRecover = !BuffLayer.HasStatus(ch.MaintainSkills, BuffLayer.StatusStopRecover);
 
         uint maxHp = MaxHpFor(ch);
-        if (canRecover && ch.Mode == MtNormal && now >= ch.RecoverHpTick + RecoverTime && ch.Hp < maxHp)
+        if (canRecover && ch.Mode == MtNormal && ch.HpRecovery.Due(now, RecoverTime) && ch.Hp < maxHp)
         {
             ch.Hp = (uint)Math.Min((ulong)ch.Hp + StatEngine.HpRecover(ch, _templates), maxHp);
-            ch.RecoverHpTick = now;
+            ch.HpRecovery = new RecoveryTimer(now);
             changed = true;
         }
 
         uint maxMp = MaxMpFor(ch);
-        if (canRecover && now >= ch.RecoverMpTick + RecoverTime && ch.Mp < maxMp) // MP regen is NOT mode-gated
+        if (canRecover && ch.MpRecovery.Due(now, RecoverTime) && ch.Mp < maxMp) // MP regen is NOT mode-gated
         {
             ch.Mp = (uint)Math.Min((ulong)ch.Mp + StatEngine.MpRecover(ch, _templates), maxMp);
-            ch.RecoverMpTick = now;
+            ch.MpRecovery = new RecoveryTimer(now);
             changed = true;
         }
 
         if (changed) BroadcastHpMp(s, ch);
 
         // C++ CTPlayer::OnTimer: leave battle 5s after the last combat action (re-enables HP regen next tick).
-        if (ch.Mode == MtBattle && ch.LastAtkTick + RecoverInit < now) ch.Mode = MtNormal;
+        if (ch.Mode == MtBattle && unchecked(now - ch.LastAtkTick) > RecoverInit) ch.Mode = MtNormal;
     }
 
     private void RecoverMonster(Monster mon, uint now)
@@ -71,21 +71,21 @@ public sealed partial class MapService
         bool changed = false;
         bool keeperChanged = false;
 
-        if (mon.Mode != MtBattle && now >= mon.RecoverHpTick + RecoverTime && mon.Hp < mon.MaxHp)
+        if (mon.Mode != MtBattle && mon.HpRecovery.Due(now, RecoverTime) && mon.Hp < mon.MaxHp)
         {
             uint previousHp = mon.Hp;
             uint amount = BuffLayer.Apply(mon.MaintainSkills, mon.MaxHp / 4, BuffLayer.Hpr);
             mon.Hp = (uint)Math.Min((ulong)mon.Hp + amount, mon.MaxHp);
-            mon.RecoverHpTick = now;
+            mon.HpRecovery = new RecoveryTimer(now);
             keeperChanged = mon.RecoverDamageCredit(previousHp);
             changed = true;
         }
 
-        if (now >= mon.RecoverMpTick + RecoverTime && mon.Mp < mon.MaxMp)
+        if (mon.MpRecovery.Due(now, RecoverTime) && mon.Mp < mon.MaxMp)
         {
             uint amount = BuffLayer.Apply(mon.MaintainSkills, mon.MaxMp / 4, BuffLayer.Mpr);
             mon.Mp = (uint)Math.Min((ulong)mon.Mp + amount, mon.MaxMp);
-            mon.RecoverMpTick = now;
+            mon.MpRecovery = new RecoveryTimer(now);
             changed = true;
         }
 

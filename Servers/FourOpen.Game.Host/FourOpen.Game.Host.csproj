@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../4OpenOrchestrator/FourOpen.Communication/FourOpen.Communication.csproj" />
+    <ProjectReference Include="../4OpenOrchestrator/FourOpen.Game.Configuration/FourOpen.Game.Configuration.csproj" />
+    <ProjectReference Include="../FourOpen.Game/FourOpen.Game.csproj" />
+  </ItemGroup>
+</Project>

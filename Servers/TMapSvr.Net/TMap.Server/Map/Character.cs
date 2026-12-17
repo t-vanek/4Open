@@ -150,9 +150,10 @@ public sealed class Character
 
     // ---- Phase 16: HP/MP regen (Recover) state. Ticks are absolute deadlines vs the map ms clock. ----
     /// <summary>C++ <c>m_dwRecoverHPTick</c> — the anchor the next HP regen is measured from.</summary>
-    public uint RecoverHpTick { get; set; }
+    public uint RecoverHpTick { get => HpRecovery.Anchor; set => HpRecovery = RecoveryTimer.FromAnchor(value); }
     /// <summary>C++ <c>m_dwRecoverMPTick</c>.</summary>
-    public uint RecoverMpTick { get; set; }
+    public uint RecoverMpTick { get => MpRecovery.Anchor; set => MpRecovery = RecoveryTimer.FromAnchor(value); }
+    internal RecoveryTimer HpRecovery, MpRecovery;
     /// <summary>C++ <c>m_dwLastAtkTick</c> — set on every combat action; drives the battle→normal timeout.</summary>
     public uint LastAtkTick { get; set; }
 
@@ -164,8 +165,7 @@ public sealed class Character
         if (Mode != 1) // MT_BATTLE
         {
             Mode = 1;
-            RecoverHpTick = now + recoverInit;
-            RecoverMpTick = now + recoverInit;
+            HpRecovery = MpRecovery = new RecoveryTimer(now, recoverInit);
         }
         LastAtkTick = now;
     }

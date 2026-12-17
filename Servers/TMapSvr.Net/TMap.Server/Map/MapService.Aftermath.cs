@@ -103,7 +103,7 @@ public sealed partial class MapService
         }
         if (ch.Hp == 0) ch.Hp = 1;
         RespawnCompanion(s, ch);                                        // TPlayer.cpp:3744
-        ch.RecoverHpTick = NowMs; ch.RecoverMpTick = NowMs;
+        ch.HpRecovery = ch.MpRecovery = new RecoveryTimer(NowMs);
 
         var reviveAck = BuildRevivalAck(ch.CharId, ch.PosX, ch.PosY, ch.PosZ);
         foreach (var p in _state.InView(s))

@@ -1,6 +1,7 @@
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 COPY Directory.Build.props ./
+COPY FourOpen.Communication/ FourOpen.Communication/
 COPY FourOpen.Orchestrator.Docker/ FourOpen.Orchestrator.Docker/
 COPY FourOpen.Orchestrator.Operations/ContainerWire.cs FourOpen.Orchestrator.Operations/
 RUN dotnet publish FourOpen.Orchestrator.Docker/FourOpen.Orchestrator.Docker.csproj -c Release -o /app

@@ -1,0 +1,75 @@
+name: fouropen-distributed
+
+x-isolated: &isolated
+  security_opt: [no-new-privileges:true]
+  cap_drop: [ALL]
+  read_only: true
+  tmpfs: [/tmp]
+  restart: unless-stopped
+
+x-helper: &helper
+  <<: *isolated
+  image: open-local/helper:dev
+  build:
+    context: ../../Servers/4OpenOrchestrator
+    dockerfile: Dockerfile.control-helper
+  network_mode: none
+  env_file: runtime/helper.env
+
+services:
+  observer:
+    <<: *helper
+    environment:
+      CONTROL_OBSERVE_SERVICES: "1"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./runtime/catalog:/catalog:ro
+      - ownership:/ownership:ro
+      - observe:/run/4open-observer
+  controller:
+    <<: *helper
+    environment:
+      CONTROL_AGENT: "1"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./runtime/catalog:/catalog:ro
+      - ownership:/ownership
+      - control:/run/4open
+  agent:
+    <<: *isolated
+    image: open-local/agent:dev
+    build:
+      context: ../../Servers
+      dockerfile: 4OpenAgent/Dockerfile
+    depends_on: [observer, controller]
+    group_add: ["0"]
+    env_file: runtime/agent.env
+    volumes:
+      - ./runtime/agent:/credentials:ro
+      - journal:/var/lib/4open-agent
+      - observe:/run/4open-observer:ro
+      - control:/run/4open:ro
+  orchestrator:
+    <<: *isolated
+    image: open-local/host:dev
+    profiles: [first]
+    build:
+      context: ../../Servers/4OpenOrchestrator
+      dockerfile: Dockerfile.admin
+    env_file:
+      - path: runtime/host.env
+        required: false
+    volumes:
+      - ./runtime/host:/credentials:ro
+      - ./runtime/catalog:/catalog:ro
+      - authority:/authority
+    ports:
+      - "${ADMIN_BIND:-127.0.0.1}:7443:7443"
+      - "${AGENT_BIND:-127.0.0.1}:9443:9443"
+
+volumes:
+  ownership:
+  control:
+  observe:
+  journal:
+  authority:

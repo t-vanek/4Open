@@ -1,3 +1,4 @@
+using FourOpen.Game;
 using TMap.Data;
 
 namespace TMap.Server.Map;
@@ -12,6 +13,8 @@ namespace TMap.Server.Map;
 /// </summary>
 public sealed class Npc
 {
+    internal EntityLifetime Entity { get; } = new();
+
     // TCONTRY_TYPE / SDT_TRANS_TYPE (NetCode.h) used by CanTalk.
     private const byte TcontryN = 3;              // TCONTRY_N (neutral — anyone may talk)
     private const byte SdtTransDisguiseD = 4;     // SDT_TRANS_DISGUISE_D (disguise value = country + 4)

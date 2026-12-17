@@ -15,6 +15,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\FourOpen.Game\FourOpen.Game.csproj" />
+    <ProjectReference Include="..\..\FourOpen.Game.PopulationReporter\FourOpen.Game.PopulationReporter.csproj"
+                      ReferenceOutputAssembly="false" OutputItemType="Content" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../../docs/modularni-jadro/Population.v1.cases.json"
+          Link="Population.v1.cases.json" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="..\TMap.Protocol\TMap.Protocol.csproj" />
     <ProjectReference Include="..\TMap.Server\TMap.Server.csproj" />
   </ItemGroup>

@@ -45,8 +45,7 @@ public sealed partial class MapService
             if (d.Type != SkillTemplate.SdtStatus || d.Exec != SkillTemplate.SdtStatusWarp) continue;
             if (mon.ChartId is >= 30756 and <= 30768 || !float.IsFinite(x) || !float.IsFinite(y) || !float.IsFinite(z))
                 return false;
-            if (_state.FindByChar(mon.HostId) is not { State: EnterState.InGame, Char: { } host } s
-                || s.Channel != mon.Channel || host.MapId != mon.MapId)
+            if (_state.ControllerOf(mon) is not { } s)
                 return false;
             SendCS_WARP_ACK(s, mon.Id, Monster.OtMon, (uint)Math.Max(0, tpl.GetValue(d, level)), x, y, z);
         }

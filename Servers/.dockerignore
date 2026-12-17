@@ -1,4 +1,6 @@
 **
+!FourOpen.Game/
+!FourOpen.Game/**
 !FourOpen.Mail/
 !FourOpen.Mail/**
 !TMapSvr.Net/
@@ -30,3 +32,8 @@
 **/*.user
 **/TestResults
 **/publish
+
+!4OpenOrchestrator/FourOpen.Communication/
+!4OpenOrchestrator/FourOpen.Communication/**
+**/bin
+**/obj

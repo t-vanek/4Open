@@ -100,7 +100,12 @@ public sealed class PeerTransportTests
     }
 
     [Fact]
-    public async Task WorldLinkSendsAndReceivesOnlyAfterMutualTlsHandshake()
+    public Task WorldLinkSendsAndReceivesOnlyAfterMutualTlsHandshake() => CheckRegistration(false);
+
+    [Fact]
+    public Task LateResultCannotPrecedeRegistrationOnNewWorldTransport() => CheckRegistration(true);
+
+    private static async Task CheckRegistration(bool lateResult)
     {
         using var certificates = new Certificates(PeerRole.Map);
         using var tls = new TlsPeerAuthenticator(certificates.Server);
@@ -108,7 +113,14 @@ public sealed class PeerTransportTests
         var listener = new TcpListener(IPAddress.Loopback, 0); listener.Start();
         var link = new WorldLink("127.0.0.1", ((IPEndPoint)listener.LocalEndpoint).Port, NullLogger.Instance, certificates.Client);
         var received = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var run = link.RunAsync(() => { link.Send(new PacketWriter(Msg.MW_CONNECT_ACK).WriteUInt16(0x0401).WriteByte(0)); return ValueTask.CompletedTask; },
+        var after = new PacketWriter(Msg.MW_ADDCHAR_ACK).WriteUInt32(11).ToArray();
+        var run = link.RunAsync(() =>
+        {
+            if (lateResult) link.Send(new PacketWriter(Msg.MW_PROTECTEDCHECK_ACK).WriteUInt32(11));
+            link.Send(new PacketWriter(Msg.MW_CONNECT_ACK).WriteUInt16(0x0401).WriteByte(0));
+            link.Send(after);
+            return ValueTask.CompletedTask;
+        },
             p => { received.TrySetResult(p); return ValueTask.CompletedTask; }, () => ValueTask.CompletedTask, cts.Token);
         try
         {
@@ -116,6 +128,9 @@ public sealed class PeerTransportTests
             var peer = await tls.AuthenticateAsync(socket, cts.Token); await using var stream = peer.Stream;
             var packet = new byte[PacketHeader.Size + 3]; await stream.ReadExactlyAsync(packet, cts.Token);
             Assert.Equal(Msg.MW_CONNECT_ACK, PacketHeader.ReadId(packet));
+            var second = new byte[after.Length];
+            await stream.ReadExactlyAsync(second, cts.Token);
+            Assert.Equal(after, second);
             var response = new PacketWriter(Msg.MW_CHARDATA_REQ).WriteUInt32(20).WriteUInt32(30).ToArray();
             await stream.WriteAsync(response, cts.Token);
             Assert.Equal(response, await received.Task.WaitAsync(cts.Token));

@@ -8,4 +8,7 @@
     <Compile Include="../FourOpen.Orchestrator.Operations/ContainerWire.cs" Link="ContainerWire.cs" />
     <InternalsVisibleTo Include="FourOpen.Orchestrator.Host.Tests" />
   </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\FourOpen.Communication\FourOpen.Communication.csproj" />
+  </ItemGroup>
 </Project>

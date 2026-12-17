@@ -2,6 +2,7 @@
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
 WORKDIR /src
 
+COPY FourOpen.Game/FourOpen.Game.csproj FourOpen.Game/
 COPY FourOpen.Mail/FourOpen.Mail.csproj FourOpen.Mail/
 COPY TMapSvr.Net/TMap.Protocol/TMap.Protocol.csproj TMapSvr.Net/TMap.Protocol/
 COPY TMapSvr.Net/TMap.Data/TMap.Data.csproj TMapSvr.Net/TMap.Data/
@@ -10,6 +11,7 @@ COPY TWorldSvr.Net/TWorld.Protocol/TWorld.Protocol.csproj TWorldSvr.Net/TWorld.P
 COPY TWorldSvr.Net/TWorld.Data/TWorld.Data.csproj TWorldSvr.Net/TWorld.Data/
 RUN dotnet restore TMapSvr.Net/TMap.Server/TMap.Server.csproj
 
+COPY FourOpen.Game/ FourOpen.Game/
 COPY FourOpen.Mail/ FourOpen.Mail/
 COPY TMapSvr.Net/TMap.Protocol/ TMapSvr.Net/TMap.Protocol/
 COPY TMapSvr.Net/TMap.Data/ TMapSvr.Net/TMap.Data/
@@ -21,5 +23,6 @@ RUN dotnet publish TMapSvr.Net/TMap.Server/TMap.Server.csproj -c Release -o /app
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS runtime
 WORKDIR /app
 COPY --from=build /app .
+LABEL io.4open.map-shutdown="save-queue-v1"
 EXPOSE 5816
 ENTRYPOINT ["dotnet", "TMap.Server.dll"]

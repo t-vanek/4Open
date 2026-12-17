@@ -79,16 +79,16 @@ internal sealed class AgentWorker(IConfiguration config, PatchMonitor monitor, I
 {
     internal string ControlSocket { get; init; } = ContainerWire.SocketPath;
 
-    private static void ValidateEndpoint(Uri endpoint)
+    private static void ValidateEndpoint(Uri endpoint, bool deployment = false)
     {
-        if (endpoint.Scheme != "https" || endpoint.AbsolutePath != AgentProtocol.Path ||
+        if (endpoint.Scheme != "https" || endpoint.AbsolutePath != (deployment ? "/agents/v2" : AgentProtocol.Path) ||
             endpoint.UserInfo != "" || endpoint.Query != "" || endpoint.Fragment != "")
-            throw new InvalidOperationException("Agent:Endpoint requires HTTPS and /agents/v1.");
+            throw new InvalidOperationException("Agent:Endpoint requires HTTPS and the configured agent protocol path.");
     }
 
-    internal static HubConnection Connect(Uri endpoint, X509Certificate2 certificate, X509Certificate2? serverCa = null)
+    internal static HubConnection Connect(Uri endpoint, X509Certificate2 certificate, X509Certificate2? serverCa = null, bool deployment = false)
     {
-        ValidateEndpoint(endpoint);
+        ValidateEndpoint(endpoint, deployment);
         return new HubConnectionBuilder().WithUrl(endpoint, options =>
         {
             options.SkipNegotiation = true;

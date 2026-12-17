@@ -7,6 +7,7 @@
 | Pochopit přihlášení, tok dat a zpracování příkazu | [Architektura a mapa zdrojových souborů](ARCHITECTURE.md) |
 | Zjistit, proč se aplikace takto chová | [Přijatá rozhodnutí a jejich důsledky](DECISIONS.md) |
 | Vybrat další úkol a způsob ověření | [Plán vývoje](ROADMAP.md) |
+| Upravit GameWorld v2, zjistit obsazenost a potvrdit restart hostitele | [Terminál a YAML](../../../docs/modularni-jadro/P4.md) · [Samostatná laboratoř pro Linux](../../../scripts/GameHostLab/README.md) |
 | Zkontrolovat vzhled a práci s hláškami | [Vizuální styl a snímky z testů](../src/4OpenAdmin.Avalonia/STYLE.md) |
 | Připojit desktop k prostředí | [Discovery a přihlášení](../DISCOVERY.md) · [Konfigurace FourOpen.Orchestrator.Host](../../../Servers/4OpenOrchestrator/FourOpen.Orchestrator.Host/README.md) |
 | Dohledat vydané změny | [České poznámky](../../../PATCHNOTES.md#4openadmin-062) · [English release notes](../../../PATCHNOTES.en.md#4openadmin-062) |

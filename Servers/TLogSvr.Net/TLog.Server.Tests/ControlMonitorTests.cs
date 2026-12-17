@@ -16,6 +16,32 @@ namespace TLog.Server.Tests;
 public sealed class ControlMonitorTests
 {
     [Fact]
+    public void WorldMapSnapshotRequiresCompleteChannelsAndDistinctGenerations()
+    {
+        var route = new MonitorClient { Type = "World" };
+        byte[] Snapshot(long generation)
+        {
+            var writer = new PacketWriter(Msg.CT_SERVICEMONITOR_REQ)
+                .WriteUInt32(78).WriteUInt32(2).WriteUInt32(5).WriteUInt32(4)
+                .WriteUInt32(Proto.MapChannelsV1).WriteUInt16(2);
+            foreach (byte id in new byte[] { 1, 2 })
+            {
+                writer.WriteByte(id).WriteUInt32(id).WriteInt64(id == 1 ? 8 : generation);
+                writer.WriteByte((byte)(id == 1 ? 6 : 24));
+                for (int i = 1; i < 32; i++) writer.WriteByte(0);
+            }
+            return writer.ToArray();
+        }
+        var frame = Snapshot(9);
+        var report = route.Decode(frame, 78);
+        Assert.Equal(new byte[] { 3, 4 }, report.Maps![1].Channels);
+        Assert.Equal(9, report.Maps[1].Generation);
+        Assert.Throws<IOException>(() => route.Decode(frame, 79));
+        Assert.Throws<IOException>(() => route.Decode(frame[..^1], 78));
+        Assert.Throws<IOException>(() => route.Decode(Snapshot(8), 78));
+    }
+
+    [Fact]
     public void ReadOnlyNumericFieldsFromLegacyLoginAndPatchDatagrams()
     {
         byte[] packet = new byte[540];
@@ -47,6 +73,43 @@ public sealed class ControlMonitorTests
         using var cert = req.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-2), DateTimeOffset.UtcNow.AddDays(1));
         File.WriteAllBytes(path, cert.Export(X509ContentType.Pfx));
         return cert.GetCertHashString(HashAlgorithmName.SHA256);
+    }
+
+    [Theory]
+    [InlineData("CT")]
+    [InlineData("4Open")]
+    public async Task AgentReadsIdenticalStatisticsOverSelectedProtocol(string protocol)
+    {
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            var server = Path.Combine(dir.FullName, "server.pfx");
+            var client = Path.Combine(dir.FullName, "agent.pfx");
+            var options = new MonitorOptions { Port = Port(), Protocol = protocol, Service = "log-01", Tls = new()
+            {
+                CertificatePath = server, Peers = [new() { Role = PeerRole.Control, Sha256 = Cert(client, false) }]
+            } };
+            var route = new MonitorClient { Host = "127.0.0.1", Port = options.Port, Protocol = protocol, Tls = new()
+            {
+                CertificatePath = client, ServerName = "localhost", ServerSha256 = Cert(server, true)
+            } };
+            var service = ControlMonitor.RunAsync(options, () => new(5, 123, 4), token => Task.Delay(-1, token),
+                NullLogger.Instance, limit.Token);
+            try
+            {
+                var response = await route.Read("log-01", limit.Token);
+                Assert.Equal(new FourOpen.Communication.Metrics(5, 123, 4), response);
+                if (protocol == "4Open")
+                    await Assert.ThrowsAnyAsync<IOException>(() => route.Read("wrong", limit.Token));
+            }
+            finally
+            {
+                await limit.CancelAsync();
+                await service;
+            }
+        }
+        finally { dir.Delete(true); }
     }
 
     [Theory]

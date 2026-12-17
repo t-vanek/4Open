@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../Servers/4OpenOrchestrator/FourOpen.Orchestrator.Host/FourOpen.Orchestrator.Host.csproj" />
+    <ProjectReference Include="../../Servers/4OpenAgent/FourOpen.Agent.Worker/FourOpen.Agent.Worker.csproj" />
+    <ProjectReference Include="../../Servers/FourOpen.Game.Host/FourOpen.Game.Host.csproj" />
+    <ProjectReference Include="../../Servers/FourOpen.Game.Persistence/FourOpen.Game.Persistence.csproj" />
+    <Content Include="../../Servers/FourOpen.Game.Persistence/Migrations/001_local.sql" Link="001_local.sql"
+             CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="journey.sql;journey_verify.sql" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../docs/modularni-jadro/Europe.v2.example.yaml" Link="Europe.v2.example.yaml"
+             CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <!-- Core is referenced both by the host and through its libraries. A self-contained
+       publish can receive both the RID and portable entry points. The lab loads
+       Core.dll only, and uses its own apphost, deps and runtime configuration. -->
+  <Target Name="ExcludeCoreEntryPoints" BeforeTargets="_HandleFileConflictsForPublish">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
+          Condition="'%(ResolvedFileToPublish.RelativePath)' == 'FourOpen.Orchestrator.Core'
+                  Or '%(ResolvedFileToPublish.RelativePath)' == 'FourOpen.Orchestrator.Core.deps.json'
+                  Or '%(ResolvedFileToPublish.RelativePath)' == 'FourOpen.Orchestrator.Core.runtimeconfig.json'" />
+    </ItemGroup>
+  </Target>
+</Project>

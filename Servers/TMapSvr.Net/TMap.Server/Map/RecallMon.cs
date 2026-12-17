@@ -1,3 +1,4 @@
+using FourOpen.Game;
 using TMap.Data;
 
 namespace TMap.Server.Map;
@@ -10,16 +11,36 @@ namespace TMap.Server.Map;
 /// </summary>
 public sealed class RecallMon
 {
+    internal EntityLifetime Entity { get; } = new();
+
     public const byte OtRecall = 7;                  // OBJ_TYPE OT_RECALL
     public const byte OtCompanion = 18;              // OBJ_TYPE OT_COMPANION
     public const byte OtSelf = 11;                   // OBJ_TYPE OT_SELF — a placed object (C++ CTSelfObj)
     public const byte TypePet = 7;                   // TRECALL_TYPE TRECALLTYPE_PET
 
-    public uint Id { get; set; }
+    public uint Id
+    {
+        get;
+        set
+        {
+            if (Entity.Id is not null && value != field)
+                throw new InvalidOperationException("End the occurrence before changing its number.");
+            field = value;
+        }
+    }
 
     /// <summary><c>OT_RECALL</c>, or <c>OT_COMPANION</c> for a companion (C++ <c>CTCompanion : CTRecallMon</c>) —
     /// the same object, shown with its own packets and kept in its owner's companion list.</summary>
-    public byte ObjType { get; set; } = OtRecall;
+    public byte ObjType
+    {
+        get;
+        set
+        {
+            if (Entity.Id is not null && value != field)
+                throw new InvalidOperationException("End the occurrence before changing its kind.");
+            field = value;
+        }
+    } = OtRecall;
     public bool IsCompanion => ObjType == OtCompanion;
     public bool IsSelf => ObjType == OtSelf;
 
@@ -34,7 +55,13 @@ public sealed class RecallMon
     public uint SnapMgMin { get; set; }
     public uint SnapMgMax { get; set; }
     public ushort SnapAttackLevel { get; set; }
-    public uint OwnerId { get; set; }                // m_dwHostID — the owning player's char id
+    // The wire ID is persisted. The occurrence is attached locally on first placement.
+    internal SummonOwner Owner { get; set; }
+    public uint OwnerId
+    {
+        get => Owner.Character.Value;
+        set => Owner = new SummonOwner(new CharacterId(value), default);
+    }
     public ushort ChartId { get; set; }              // m_pMON->m_wID
     public MonsterTemplate? Template { get; set; }
     public MonAttrRow? Attr { get; set; }            // m_pATTR — TMONATTRCHART at (wSummonAttr, level)

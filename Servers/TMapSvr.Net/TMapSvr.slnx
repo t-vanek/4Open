@@ -1,4 +1,6 @@
 <Solution>
+  <Project Path="../FourOpen.Game/FourOpen.Game.csproj" />
+  <Project Path="../FourOpen.Game.PopulationReporter/FourOpen.Game.PopulationReporter.csproj" />
   <Project Path="TMap.Protocol/TMap.Protocol.csproj" />
   <Project Path="TMap.Protocol.Tests/TMap.Protocol.Tests.csproj" />
   <Project Path="TMap.Data/TMap.Data.csproj" />

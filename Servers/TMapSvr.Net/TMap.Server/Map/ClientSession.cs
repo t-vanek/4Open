@@ -1,3 +1,4 @@
+using FourOpen.Game;
 using TMap.Protocol;
 using TMap.Server.Net;
 
@@ -17,6 +18,9 @@ public enum EnterState
 
     /// <summary>CS_CONREADY_REQ received; the player is live in a cell and visible to neighbours.</summary>
     InGame,
+
+    /// <summary>Logout completed. A late packet or duplicate socket close has no effect.</summary>
+    Disconnected,
 }
 
 /// <summary>
@@ -25,6 +29,9 @@ public enum EnterState
 /// </summary>
 public sealed class ClientSession
 {
+    internal EntityLifetime Entity { get; } = new();
+    internal SessionId SessionId { get; } = SessionId.New();
+
     public ClientSession(IClientChannel conn) => Conn = conn;
 
     public IClientChannel Conn { get; }

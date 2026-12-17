@@ -1,3 +1,5 @@
+using FourOpen.Game.Runtime;
+using Microsoft.Extensions.Logging;
 using TMap.Data;
 using TMap.Protocol;
 
@@ -89,7 +91,7 @@ public sealed partial class MapService
     // ================================ the protected list ================================
 
     /// <summary>C++ <c>OnCS_PROTECTEDADD_REQ</c> (CSHandler.cpp:10490) and <c>OnDM_PROTECTEDADD_ACK</c> (SSHandler.cpp:12766).</summary>
-    private async Task OnCS_PROTECTEDADD_REQ(ClientSession s, PacketReader r)
+    private async Task OnCS_PROTECTEDADD_REQ(ClientSession s, PacketReader r, RegionTurn? turn)
     {
         string name = r.ReadString();
         if (!s.IsMain || s.Char is not { } ch) return;
@@ -99,7 +101,35 @@ public sealed partial class MapService
             return;
         }
         byte option = ProtectedChat;
+        if (turn != null && ProtectedStore is { } store && _state.IsActiveMain(s) &&
+            s.Entity.Current is { } placement)
+        {
+            // Only immutable arguments cross the I/O boundary. The session, placement, and
+            // the result of the write are checked on the same writer that admitted it.
+            var write = new ProtectedWrite(store, ch.CharId, name, option);
+            var admission = turn.TryStartIo(s.SessionId.Value, 64, write.ExecuteAsync, (_, reply) =>
+            {
+                if (reply.Error != null)
+                    _log.LogWarning(reply.Error, "Protected-list write outcome unknown for {Char}.", write.CharId);
+                if (!_state.IsActiveMain(s) || !_state.IsCurrent(placement)) return;
+                var (ret, target) = reply.Error == null ? reply.Value : (1, 0u);
+                FinishProtectedAdd(s, ch, name, option, ret, target);
+            }, MapRegion.CharacterResource(ch.CharId));
+            if (admission != Admission.Accepted)
+                SendCS_PROTECTEDADD_ACK(s, ProtectedFail, 0, name, 0);
+            return;
+        }
         var (result, id) = ProtectedStore is { } db ? await Safe(() => db.ProtectedInsertAsync(ch.CharId, name, option), (1, 0u)) : (1, 0u);
+        FinishProtectedAdd(s, ch, name, option, result, id);
+    }
+
+    private sealed record ProtectedWrite(IProtectedStore Store, uint CharId, string Name, byte Option)
+    {
+        internal Task<(int Ret, uint ProtectedId)> ExecuteAsync() => Store.ProtectedInsertAsync(CharId, Name, Option);
+    }
+
+    private void FinishProtectedAdd(ClientSession s, Character ch, string name, byte option, int result, uint id)
+    {
         if (s.Char != ch || !s.IsMain) return;
         if (result == 0)
         {

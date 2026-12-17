@@ -572,7 +572,9 @@ proper enter/leave-on-move, replacing the Phase-1 whole-map broadcast.
   forwarded to the world via `MW_CHAT_ACK`.
 - [x] **Session housekeeping** — `CS_PINGMEASUREMENT_REQ`→`CS_PINGMEASUREMENT_ACK`, `CS_DISCONNECT_REQ`,
   `CS_TERMINATE_REQ` (the C++ backdoor-probe no-op), and clean disconnect (view-leave broadcast +
-  `MW_CLOSECHAR_ACK` to the world). Inbound `MW_TERMINATE_REQ` / `MW_CLOSECHAR_REQ` drop the char.
+  `MW_CLOSECHAR_ACK` to the world). Inbound `MW_CLOSECHAR_REQ`, `MW_CHARDATA_REQ` and `MW_CHECKMAIN_REQ`
+  require the current character ID and session key. The legacy `MW_TERMINATE_REQ` carries a server key
+  and has no player target (SSHandler.cpp:17614). See `WorldSessionKeyTests`.
 
 > **Fidelity notes / documented simplifications (Phase 1):**
 > - ~~Visibility uses a **whole-map broadcast**~~ — **superseded by Phase 3**: visibility is now the C++
