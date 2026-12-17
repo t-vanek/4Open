@@ -153,6 +153,7 @@ public sealed partial class OperationsConsole
 
     internal void BeginInput()
     {
+        CloseMonitor();
         EndCompletion();
         if (Paused) TogglePause();
         Search = Input = Completion = _draft = "";

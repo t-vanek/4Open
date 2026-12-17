@@ -89,7 +89,7 @@
   <Grid RowDefinitions="*,Auto" Background="#0B0F15"
         TextElement.FontFamily="Consolas, Cascadia Mono, DejaVu Sans Mono, Liberation Mono" TextElement.FontSize="14">
     <Grid RowDefinitions="Auto,*,Auto,Auto" Margin="20,12,14,8">
-      <StackPanel Spacing="6">
+      <StackPanel Spacing="6" IsVisible="{Binding !Output.Monitoring}">
         <Grid IsVisible="{Binding Output.HasFilter}" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
           <TextBlock Text="Filter" Classes="note" VerticalAlignment="Center"/>
           <TextBlock Grid.Column="1" Text="{Binding Output.Heading}" Foreground="#FFD078" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
@@ -116,6 +116,24 @@
         </Grid>
       </StackPanel>
       <Grid Grid.Row="1" RowDefinitions="Auto,*,Auto" VerticalAlignment="Top">
+        <StackPanel IsVisible="{Binding Output.Monitoring}" Spacing="8" Margin="0,6,0,10">
+          <Grid ColumnDefinitions="Auto,*,Auto">
+            <TextBlock Text="MONITOR" Foreground="#FFCB70" FontWeight="Bold"/>
+            <TextBlock Grid.Column="1" Margin="16,0" Text="PAUSED" Classes="warning" IsVisible="{Binding Output.Paused}"/>
+            <TextBlock Grid.Column="2" Classes="note" Text="F8 pause/resume  ·  Esc exit"/>
+          </Grid>
+          <Border Height="1" Background="#30445A"/>
+        </StackPanel>
+        <ScrollViewer Grid.Row="1" IsVisible="{Binding Output.Monitoring}" VerticalScrollBarVisibility="Auto">
+          <ItemsControl ItemsSource="{Binding Output.MonitorLines}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="d:MonitorLine">
+                <TextBlock Text="{Binding Text}" TextWrapping="Wrap" Margin="0,3" Classes.note="{Binding Heading}"
+                           Classes.success="{Binding Ready}" Classes.warning="{Binding Warning}" Classes.error="{Binding Failed}"/>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
         <Grid IsVisible="{Binding Output.ShowIntro}" ColumnDefinitions="Auto,*" Margin="0,6,0,15" ColumnSpacing="22">
           <TextBlock Foreground="#FFCB70" FontFamily="Consolas" FontSize="11" LineHeight="11" Text="██╗  ██╗ ██████╗ ██████╗ ███████╗███╗   ██╗&#10;██║  ██║██╔═══██╗██╔══██╗██╔════╝████╗  ██║&#10;███████║██║   ██║██████╔╝█████╗  ██╔██╗ ██║&#10;╚════██║██║   ██║██╔═══╝ ██╔══╝  ██║╚██╗██║&#10;     ██║╚██████╔╝██║     ███████╗██║ ╚████║&#10;     ╚═╝ ╚═════╝ ╚═╝     ╚══════╝╚═╝  ╚═══╝"/>
           <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
@@ -124,7 +142,7 @@
             <TextBlock Text="Tab / Shift+Tab complete  ·  Ctrl+R history" Classes="note" FontSize="13"/>
           </StackPanel>
         </Grid>
-        <ListBox Grid.Row="1" Name="LogEvents" ItemsSource="{Binding Output.Events}" SelectedItem="{Binding Output.SelectedEvent, Mode=TwoWay}"
+        <ListBox Grid.Row="1" Name="LogEvents" IsVisible="{Binding !Output.Monitoring}" ItemsSource="{Binding Output.Events}" SelectedItem="{Binding Output.SelectedEvent, Mode=TwoWay}"
                  Background="Transparent" BorderThickness="0" Padding="0" SelectionMode="Multiple"
                  ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.VerticalScrollBarVisibility="Auto"
                  AutomationProperties.Name="Živý výpis událostí">
@@ -219,6 +237,7 @@
           <Button Name="FooterClose" Classes="keyAction emphasis" Click="Dismiss" AutomationProperties.Name="Esc Close">
             <Button.IsVisible>
               <MultiBinding Converter="{x:Static BoolConverters.Or}">
+                <Binding Path="Output.Monitoring"/>
                 <Binding ElementName="SearchBar" Path="IsVisible"/>
                 <Binding ElementName="QuickHelp" Path="IsVisible"/>
                 <Binding ElementName="OutputOptions" Path="IsVisible"/>

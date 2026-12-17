@@ -114,7 +114,7 @@ public sealed partial class OperationsConsole : ObservableObject
     private void UpdateCount()
     {
         HasHistory = _lines.Count > 0;
-        ShowIntro = _clearedThrough == 0 && !HasFilter && Search.Length == 0 && Events.Count <= 18;
+        ShowIntro = !Monitoring && _clearedThrough == 0 && !HasFilter && Search.Length == 0 && Events.Count <= 18;
         HasEvents = Events.Count > 0;
         Count = $"Rows {Events.Count} / {_frozen?.Length ?? _lines.Count}";
         if (Paused)
@@ -187,6 +187,7 @@ public sealed partial class OperationsConsole : ObservableObject
 
     internal void Reset()
     {
+        CloseMonitor();
         SessionRevision++;
         _source = null;
         _lastLive = null;

@@ -7,6 +7,20 @@ internal sealed record TerminalCommand(string Verb, string Argument)
 {
     internal static readonly Dictionary<string, (string Usage, string Description)> Commands = new()
     {
+        ["monitor"] = ("[infrastructure | services | maps | service] [--group name]", "Live view · F8 pause/resume · Esc exit"),
+        ["overview"] = ("", "Instance, system and service snapshot"),
+        ["infrastructure"] = ("", "System metrics as seen by the agent"),
+        ["cpu"] = ("", "CPU utilization and available processors"),
+        ["memory"] = ("", "Used and total physical memory"),
+        ["disk"] = ("", "Space on the agent volume"),
+        ["network"] = ("", "Receive and send rates"),
+        ["uptime"] = ("", "System uptime"),
+        ["latency"] = ("", "Service response times"),
+        ["connections"] = ("", "Service connections and sessions"),
+        ["dependencies"] = ("[service] [--group name]", "Dependency checks for visible services"),
+        ["registrations"] = ("", "Map registrations with Worlds"),
+        ["issues"] = ("", "Services requiring attention"),
+        ["restarts"] = ("", "Recent restart operations in this session"),
         ["status"] = ("[target] [--group name]", "Instance or target status"),
         ["services"] = ("", "Available services and command targets"),
         ["players"] = ("", "Online players by world and map"),
@@ -31,6 +45,9 @@ internal sealed record TerminalCommand(string Verb, string Argument)
     internal string? State { get; private set; }
     internal int? Last { get; private set; }
     internal TimeSpan? Since { get; private set; }
+    internal static bool InfrastructureCommand(string verb) =>
+        verb is "infrastructure" or "cpu" or "memory" or "disk" or "network" or "uptime";
+    internal bool MonitorList => Verb == "monitor" && Argument is "maps" or "services" or "infrastructure";
     internal bool Component => Argument is "agent" or "orchestrator";
     internal bool ChangesService => Verb is "start" or "stop" or "restart";
     internal string Action => char.ToUpperInvariant(Verb[0]) + Verb[1..];
@@ -55,12 +72,14 @@ internal sealed record TerminalCommand(string Verb, string Argument)
         while (i < args.Length && !args[i].StartsWith("--", StringComparison.Ordinal)) i++;
         var arg = string.Join(' ', args.Take(i)).ToLowerInvariant();
         var cmd = new TerminalCommand(verb, arg);
-        bool filter = verb is "status" or "health" or "log";
+        bool filter = verb is "status" or "health" or "log" or "monitor" or "dependencies";
         if (verb == "check" && arg != "patch" ||
             verb == "help" && arg != "" && !Commands.ContainsKey(arg) ||
             verb == "confirm" && (arg.Length != 8 || !arg.All(Uri.IsHexDigit)) ||
             verb is "verify" or "operations" && i > 1 ||
             verb is "cancel" or "clear" or "history" or "services" or "players" && i != 0 ||
+            (InfrastructureCommand(verb) || verb is "overview" or "latency" or "connections" or "registrations" or "issues" or "restarts") && i != 0 ||
+            verb is "monitor" or "dependencies" && cmd.Component ||
             cmd.ChangesService && (arg == "" || cmd.Component)) return null;
 
         var seen = new HashSet<string>();
@@ -78,7 +97,7 @@ internal sealed record TerminalCommand(string Verb, string Argument)
             if (string.IsNullOrWhiteSpace(value)) return null;
             switch (key)
             {
-                case "--group" when (filter || cmd.ChangesService) && arg != "" && !cmd.Component:
+                case "--group" when (filter || cmd.ChangesService) && arg != "" && !cmd.Component && arg != "infrastructure":
                     cmd.Group = value;
                     break;
                 case "--last" when verb == "log" || verb == "operations" && arg == "":
@@ -122,10 +141,13 @@ internal sealed record TerminalCommand(string Verb, string Argument)
         return name is "world" or "map" or "relay" ? $"{name} {item.Target.Number:00}" : name;
     }
 
+    internal bool MatchesGroup(ConsoleService item) =>
+        Group == null || string.Equals(Group, GroupName(item), StringComparison.OrdinalIgnoreCase) ||
+        Group == item.Target.Group.ToString(CultureInfo.InvariantCulture);
+
     internal bool Matches(ConsoleService item)
     {
-        if (Group != null && !string.Equals(Group, GroupName(item), StringComparison.OrdinalIgnoreCase) &&
-            Group != item.Target.Group.ToString(CultureInfo.InvariantCulture)) return false;
+        if (!MatchesGroup(item)) return false;
         var parts = Argument.Split(' ');
         if (parts[0] != ServiceName(item) || parts[0] == "") return false;
         return parts.Length == 1 ? parts[0] is "login" or "patch" or "tlog" :

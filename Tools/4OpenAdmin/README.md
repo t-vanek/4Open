@@ -6,7 +6,9 @@
 
 The [desktop terminal](docs/DOMAINS.md) is the only workspace after sign-in. Service operations, confirmations and results appear in the same feed. Item search, announcements and account management have no desktop commands yet.
 
-Run `overview` and `infrastructure` in the separate V2 command-line client. The corresponding client methods are `IInstanceReader.GetInstanceOverviewAsync()` and `IInfrastructureReader.GetInfrastructureAsync()`.
+In the desktop terminal, use `monitor` for a live system and service view, `monitor services` for services only, or `monitor map 02` for a single target. F8 freezes the display. Esc returns to the event feed. System metrics require agent access, group 0 and infrastructure support. See [monitoring commands](docs/DOMAINS.md).
+
+Both desktop and V2 console support `overview` and `infrastructure`. The desktop builds its summary from visible services and the infrastructure reading. In V2, the corresponding client methods are `IInstanceReader.GetInstanceOverviewAsync()` and `IInfrastructureReader.GetInfrastructureAsync()`.
 
 Read the current instance using `IInstanceReader.GetInstanceAsync()` or the V2 console command `instance`. See [infrastructure metrics and upgrade notes](docs/INFRASTRUCTURE.md).
 
@@ -49,7 +51,7 @@ An updated TWorld.Server reports individual Map registrations. Each entry includ
 
 The local admin profile includes Login, Patch and TLog in group 0. Run the setup script with -Admin again before rebuilding the Compose profile. The V2 console command "global" prints host metadata and group 0 telemetry. Stop and restart still require review and confirmation.
 
-With `services.read`, the desktop opens a single full-width [operations console](docs/DOMAINS.md). Use `help` to print all 16 commands or F1 for temporary help. F8 pauses and resumes the feed. Ctrl+F opens search and Ctrl+Shift+E opens copy and export options. Type `services` to find a target, `log world 01` to filter the feed, and `operations <id>` to inspect a recorded operation. The console keeps the last 1,500 events in session memory. The header shows the environment and a sign-out button. Accounts without monitoring access can sign out without seeing service data.
+With `services.read`, the desktop opens a single full-width [operations console](docs/DOMAINS.md). Use `help` to list commands or F1 for temporary help. F8 pauses and resumes the feed. Ctrl+F opens search and Ctrl+Shift+E opens copy and export options. Type `services` to find a target, `log world 01` to filter the feed, and `operations <id>` to inspect a recorded operation. The console keeps the last 1,500 events in session memory. The header shows the environment and a sign-out button. Accounts without monitoring access can sign out without seeing service data.
 
 Use desktop and 4OpenOrchestrator 0.6.3 with 4OpenAgent 0.6.1. Stop the host, back up the control database and run `dotnet FourOpen.Orchestrator.Host.dll --init-db` to add `AgentVerifications`. The console command `progress GUID` reads the saved verification for a single command. `ServiceReadinessEvaluator.Evaluate` separates the command receipt from the operational checks. In the desktop, review the impact of a service command in the terminal and use `confirm <code>` or `cancel`. See [the operator guide](docs/REMOTE-CONTROL.md).
 

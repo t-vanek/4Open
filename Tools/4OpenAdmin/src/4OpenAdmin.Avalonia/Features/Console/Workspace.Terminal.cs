@@ -68,7 +68,7 @@ public sealed partial class Workspace
                 Reject(preview ? "Invalid confirmation code. Preview cancelled. No action sent." + retry :
                     "No valid preview. No action sent.");
                 return;
-            case "operations" or "verify":
+            case "operations" or "verify" or "restarts":
                 await TerminalHistory(session, cmd, command);
                 return;
             case "cancel":
@@ -102,7 +102,7 @@ public sealed partial class Workspace
         }
 
         ConsoleService? item = null;
-        if (arg != "" && !cmd.Component)
+        if (arg != "" && !cmd.Component && !cmd.MonitorList)
         {
             var matches = Output.Services.Where(cmd.Matches).ToArray();
             if (matches is not [var match] || match.Target != match.Row.Target)
@@ -120,7 +120,11 @@ public sealed partial class Workspace
         }
         if (verb == "log") Output.ShowLog(item, cmd.Level is "warn", cmd);
         Output.Echo(Prompt, command);
-        if (verb == "log") Output.LogResult();
+        if (verb == "monitor" || verb == "overview" || TerminalCommand.InfrastructureCommand(verb))
+            await Output.OpenMonitor(session, cmd, item);
+        else if (verb is "latency" or "connections" or "dependencies" or "registrations" or "issues")
+            Output.ServiceReport(verb, item);
+        else if (verb == "log") Output.LogResult();
         else if (cmd.ChangesService) await PreviewTerminalAction(item!, cmd.Action);
         else if (verb is "status" or "health") TerminalStatus(session, cmd, item);
     }
@@ -193,7 +197,7 @@ public sealed partial class Workspace
         var canRead = CanReadServices && api != null && session.Permissions.Contains("operations.read.own") &&
             (api.ControlTarget == null || CanReadAgent(session));
         var canProbe = Agents.Supported && CanReadAgent(session) && (api == null || api.AllowsServiceGroup(0));
-        if (!canRead && !canProbe)
+        if (!canRead && (!canProbe || cmd.Verb == "restarts"))
         {
             Output.Answer("Operation history unavailable for this account.", "ERROR");
             return;
@@ -216,9 +220,10 @@ public sealed partial class Workspace
         var arg = cmd.Argument;
         var ids = rows.ToLookup(h => Short(h.Id));
         string Label(Guid id) => ids[Short(id)].Count() == 1 ? Short(id) : id.ToString();
-        if (cmd.Verb == "operations" && arg == "")
+        if (cmd.Verb is "operations" or "restarts" && arg == "")
         {
             Output.Echo(Prompt, command);
+            if (cmd.Verb == "restarts") rows = rows.Where(h => h.TerminalAction == "Restart").ToArray();
             if (cmd.State == "pending") rows = rows.Where(h => h.Pending).ToArray();
             if (cmd.State == "failed") rows = rows.Where(Problem).ToArray();
             if (rows.Length == 0) Output.Answer("No matching operations in this session.", "HINT");

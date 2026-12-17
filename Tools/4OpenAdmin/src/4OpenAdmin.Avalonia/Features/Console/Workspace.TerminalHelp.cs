@@ -20,6 +20,9 @@ public sealed partial class Workspace
     private static readonly string[] HelpLines =
     [
         "MONITORING    status    services    players    health    check",
+        "LIVE          monitor    overview    infrastructure",
+        "SYSTEM        cpu    memory    disk    network    uptime",
+        "SERVICES      latency    connections    dependencies    registrations    issues    restarts",
         "CONTROL       start     stop        restart    confirm   cancel",
         "OPERATIONS    operations    verify",
         "TERMINAL      log       clear       history    help",
@@ -35,20 +38,22 @@ public sealed partial class Workspace
         if (verb == "")
         {
             for (int i = 0; i < HelpLines.Length; i++)
-                Output.Answer(HelpLines[i], i < 4 ? "TEXT" : "NOTE");
+                Output.Answer(HelpLines[i], i < 7 ? "TEXT" : "NOTE");
             return;
         }
         var (usage, description) = TerminalCommand.Commands[verb];
         Output.Answer($"{verb} {usage}".TrimEnd(), "NOTE");
         Output.Answer(description);
         if (verb is "status" or "health" or "log") Output.Answer("target   orchestrator | agent | service");
-        if (verb is "status" or "health" or "log" or "start" or "stop" or "restart")
+        if (verb is "status" or "health" or "log" or "monitor" or "dependencies" or "start" or "stop" or "restart")
         {
             Output.Answer("service  world 01 | map 02 | login | patch | tlog  ·  type services for available targets");
             Output.Answer($"{verb} world 01 --group lapiris", "NOTE");
         }
         if (verb is "start" or "stop" or "restart")
             Output.Answer("Review the impact, then use confirm <code> or cancel.");
+        if (verb == "monitor")
+            Output.Answer("monitor · monitor infrastructure · monitor services · monitor maps --group lapiris", "NOTE");
         if (verb == "log")
         {
             Output.Answer("log map 02 --level warn --last 50 --since 10m --find \"registration\"", "NOTE");
@@ -91,12 +96,19 @@ public sealed partial class Workspace
             {
                 foreach (var name in TerminalCommand.Commands.Keys)
                 {
-                    if (name is "confirm" or "cancel" || name == "check" && !(Agents.CanRequest && Live) ||
+                    if (TerminalCommand.InfrastructureCommand(name) && !TerminalMonitor.CanMeasure(session) ||
+                        name is "confirm" or "cancel" || name == "check" && !(Agents.CanRequest && Live) ||
                         name is "operations" or "verify" && !CanReadServices && !Agents.Supported ||
                         name is "start" or "stop" or "restart" && !Output.Services.Any(s => Available(s, name, session, frame))) continue;
                     yield return name;
                 }
                 yield break;
+            }
+            if (verb == "monitor")
+            {
+                if (TerminalMonitor.CanMeasure(session)) yield return "monitor infrastructure";
+                yield return "monitor services";
+                yield return "monitor maps";
             }
             if (verb == "help")
                 foreach (var name in TerminalCommand.Commands.Keys) yield return "help " + name;
@@ -106,7 +118,7 @@ public sealed partial class Workspace
                 yield return verb + " orchestrator";
                 if (CanReadAgent(session)) yield return verb + " agent";
             }
-            if (verb is "status" or "health" or "log" or "start" or "stop" or "restart")
+            if (verb is "status" or "health" or "log" or "monitor" or "dependencies" or "start" or "stop" or "restart")
                 foreach (var s in Output.Services.Where(s => TerminalCommand.ServiceName(s) != "" && Available(s, verb, session, frame)))
                 {
                     var address = verb + " " + TerminalCommand.Address(s);

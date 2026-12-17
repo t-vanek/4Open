@@ -11,6 +11,8 @@ public sealed class ConsoleService(ServiceRowViewModel row)
 {
     public ServiceRowViewModel Row { get; } = row;
     internal ServiceTarget Target { get; } = row.Target;
+    // A previous operation can retain evidence after the live World report expires.
+    internal bool HasCurrentRegistrationReport { get; set; }
     internal RegistrationEvidence? Registration { get; set; }
     internal Guid? PendingRegistration => Registration is { Missing: true } issue ? issue.Operation : null;
     internal Guid? PendingAction { get; set; }
@@ -111,12 +113,14 @@ public sealed partial class OperationsConsole
 
     private void ObserveRegistration(MonitoringFrame frame, ConsoleService item)
     {
+        item.HasCurrentRegistrationReport = false;
         if (!item.Row.IsMap || !frame.Services.TryGetValue(item.Target.Id, out var map)) return;
         var worlds = frame.Services.Values.Where(x => x.GroupId == map.GroupId &&
             x.TypeId == (byte)InstanceServiceKind.World).Take(2).ToArray();
         if (worlds is not [var world] || !frame.Samples.TryGetValue(world.Id, out var sample) ||
             !WorldRegistration.IsCurrent(world, sample, frame.ServerNow, map.ConnectedAtUtc)) return;
         if (map.StatusCode == 1 || map.Automation?.Maintenance == true) return;
+        item.HasCurrentRegistrationReport = true;
         var previous = item.Registration;
         var measured = sample.ReceivedAt - TimeSpan.FromMilliseconds(sample.PingMs);
         if (previous != null && measured <= previous.At) return;

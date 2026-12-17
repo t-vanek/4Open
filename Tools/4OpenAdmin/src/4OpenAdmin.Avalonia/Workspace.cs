@@ -220,6 +220,8 @@ public sealed partial class Workspace : ObservableObject
             Output.Observe(frame, Services.AllServices, $"{groups}/{view}/{CanReadServices}/{session.Permissions.Contains("agents.read")}");
         }
         else if (TerminalAvailable) Output.Reset();
+        if (Page == TerminalPage && monitoring) Output.RefreshMonitor(session, frame);
+        else Output.CloseMonitor();
         TerminalAvailable = monitoring;
         BindHistory(session);
         if (Page != TerminalPage)

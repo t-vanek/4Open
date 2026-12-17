@@ -9,7 +9,7 @@ public partial class WorkspaceTests
     [Fact]
     public void OperationsConsoleGrammarIsEnglishAndRejectsPartialOrAmbiguousInput()
     {
-        Assert.Equal("cancel check clear confirm health help history log operations players restart services start status stop verify",
+        Assert.Equal("cancel check clear confirm connections cpu dependencies disk health help history infrastructure issues latency log memory monitor network operations overview players registrations restart restarts services start status stop uptime verify",
             string.Join(' ', TerminalCommand.Commands.Keys.Order(StringComparer.Ordinal)));
         foreach (var line in new[] { "stav", "hráči", "hraci", "pomoc", "historie", "potvrdit 12345678", "overit",
             "správa", "zrušit", "cls", "?", "agent start", "check agent", "check map 01", "restart", "start agent",

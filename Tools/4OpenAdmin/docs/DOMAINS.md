@@ -10,6 +10,14 @@ Pod poslední zprávou zadejte příkaz a stiskněte Enter. Příkazy, parametry
 
 | Příkaz | Výsledek |
 | --- | --- |
+| `monitor`, `monitor infrastructure`, `monitor services` | Živý přehled, samotná infrastruktura nebo služby |
+| `monitor maps --group lapiris`, `monitor map 02`, `monitor world 01`, `monitor login`, `monitor patch`, `monitor tlog` | Všechny Mapy vybrané skupiny nebo detail služby s odezvou a dostupnými statistikami |
+| `overview`, `infrastructure` | Jednorázový souhrn systému a služeb nebo pouze systému |
+| `cpu`, `memory`, `disk`, `network`, `uptime` | Vytížení CPU, využití RAM, svazek Agenta, přenosové rychlosti nebo doba běhu systému |
+| `latency`, `connections` | Odezvy služeb nebo stav spojení a počty relací |
+| `dependencies`, `dependencies world 01` | Kontroly závislostí dostupných služeb nebo jednoho cíle |
+| `registrations`, `issues` | Registrace Map ve Worldech nebo služby mimo stav READY |
+| `restarts` | Posledních 20 vlastních operací Restart v relaci včetně neúspěšných. Vyžaduje přístup k historii operací. |
 | `status`, `status agent`, `status orchestrator`, `status map 02` | Souhrn instance nebo vybraného cíle včetně provozních problémů |
 | `services` | Dostupné služby s názvy použitelnými v příkazech |
 | `players` | Celkem podle Worldů a rozpis podle služeb. Stejní hráči se mohou objevit na Worldu i na Mapě. |
@@ -26,6 +34,10 @@ Pod poslední zprávou zadejte příkaz a stiskněte Enter. Příkazy, parametry
 | `log`, `log map 02 --level warn --last 50 --since 10m --find "registration"` | Celý výpis nebo kombinace filtrů nad událostmi relace |
 | `clear` nebo **Ctrl+L** | Skrytí předchozích řádků. Obnovíte je příkazem `log`. |
 | `history` | Poslední zadané příkazy bez potvrzovacích kódů |
+
+Příkaz `monitor` aktualizuje přehled na místě. **F8** pozastaví nebo obnoví zobrazení, **Esc** vrátí výpis událostí. Nový příkaz, vyhledávání ve výpisu nebo otevření možností exportu ukončí monitor. Průběžná měření nezaplňují historii. Pro záznam do výpisu použijte `overview`. Detail služby počítá průměr a maximum odezvy z dostupných vzorků posledních 15 minut aktuální relace.
+
+[Infrastruktura](INFRASTRUCTURE.md) vyžaduje kromě `services.read` také `agents.read`, skupinu 0 a podporu měření. Při živém sledování se klient dotazuje nejvýše jednou za dvě sekundy. Údaje popisují prostředí viditelné Agentovi. V kontejneru mohou CPU a RAM odpovídat celému hostiteli. Svazek je ten, na kterém má Agent deník nebo aplikaci. Pomlčka značí nedostupnou hodnotu. Pokud infrastruktura není dostupná, služby lze dál sledovat přes `monitor services`.
 
 Pro služby použijte `world 01`, `map 02`, `login`, `patch` nebo `tlog`. Zápisy `map 2` a `map 02` jsou rovnocenné. Při shodě ve více skupinách doplňte `--group lapiris` nebo `--group "New Realm"`. Každý zásah vyžaduje jednoznačný cíl i při aktivním filtru. Jiný příkaz kromě `help`, změna cíle nebo vypršení platnosti náhled zruší. Pro `verify` a `operations` použijte prvních osm znaků ID zásahu nebo celé ID.
 
